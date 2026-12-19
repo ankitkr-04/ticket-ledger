@@ -6,7 +6,6 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import com.ticketledger.domain.entity.AdminTheaterAccess;
 import com.ticketledger.domain.entity.Theater;
@@ -15,7 +14,7 @@ import com.ticketledger.domain.entity.User;
 /**
  * Repository for AdminTheaterAccess entity operations.
  */
-@Repository
+
 public interface AdminTheaterAccessRepository extends JpaRepository<AdminTheaterAccess, UUID> {
 
     /**
