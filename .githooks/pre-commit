@@ -11,7 +11,8 @@ if [ -n "$staged_java" ]; then
 fi
 
 # Block accidental secrets or large local artifacts
-if git diff --cached --name-only | grep -E '(^|/)\.env($|\.)|keystore\.jks$'; then
+staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
+if echo "$staged_files" | grep -E '(^|/)\.env($|\.)|keystore\.jks$' | grep -vqE '(^|/)\.env\.(example|template|sample)$'; then
 	echo "Refusing to commit env/key material." >&2
 	exit 1
 fi
