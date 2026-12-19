@@ -11,7 +11,6 @@ import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.key.BookingSeatId;
 
-
 public interface BookingSeatRepository extends JpaRepository<BookingSeat, BookingSeatId> {
     List<BookingSeat> findByBookingId(UUID bookingId);
 

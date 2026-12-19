@@ -42,7 +42,8 @@ public class SeatReclamationService {
 
     @Transactional
     public void reclaimOrBumpSeats(UUID lateBookingId) {
-        Booking user1Booking = bookingRepository.findByIdWithLock(lateBookingId)
+        Booking user1Booking = bookingRepository
+                .findByIdWithLock(lateBookingId)
                 .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", lateBookingId)));
 
         List<UUID> seatIds = bookingSeatRepository.findSeatIdsByBookingId(lateBookingId);
@@ -52,8 +53,8 @@ public class SeatReclamationService {
             return;
         }
 
-        List<Booking> conflictingBookings = new ArrayList<>(
-                bookingSeatRepository.findConfirmedBookingsBySeatIds(seatIds).stream()
+        List<Booking> conflictingBookings =
+                new ArrayList<>(bookingSeatRepository.findConfirmedBookingsBySeatIds(seatIds).stream()
                         .filter(conflict -> !conflict.getId().equals(user1Booking.getId()))
                         .collect(
                                 LinkedHashMap<UUID, Booking>::new,
@@ -79,20 +80,19 @@ public class SeatReclamationService {
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 user1Booking.getId(),
                 user1Booking.getUser().getEmail(),
-                lockedSeats.stream().map(Seat::getTier)
-                        .map(t -> bookingProperties.defaultBasePrice()
-                                .multiply(t.getPriceMultiplier()))
+                lockedSeats.stream()
+                        .map(Seat::getTier)
+                        .map(t -> bookingProperties.defaultBasePrice().multiply(t.getPriceMultiplier()))
                         .reduce(BigDecimal.ZERO, BigDecimal::add),
                 Instant.now()));
     }
 
-    private void processReclamationBump(Booking user1Booking, List<Booking> conflictingBookings,
-            List<Seat> lockedSeats) {
+    private void processReclamationBump(
+            Booking user1Booking, List<Booking> conflictingBookings, List<Seat> lockedSeats) {
         conflictingBookings.forEach(conflict -> {
             conflict.transitionTo(BookingStatus.SYSTEM_CANCELLED);
             conflict.setDisplacedByBookingId(user1Booking.getId());
-            conflict.setSystemCancellationReason(
-                    "Seat reclaimed by original payer after late payment verification.");
+            conflict.setSystemCancellationReason("Seat reclaimed by original payer after late payment verification.");
             bookingRepository.save(conflict);
 
             eventPublisher.publishEvent(new BookingRefundEvent(

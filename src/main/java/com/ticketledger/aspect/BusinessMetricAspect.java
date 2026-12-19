@@ -35,10 +35,7 @@ public class BusinessMetricAspect {
     @Before("@annotation(businessMetric)")
     public void startInvocation(BusinessMetric businessMetric) {
         Timer.Sample sample = businessMetric.recordLatency() ? Timer.start(meterRegistry) : null;
-        invocationStack.get().push(new MetricInvocation(
-                businessMetric.name(),
-                businessMetric.recordLatency(),
-                sample));
+        invocationStack.get().push(new MetricInvocation(businessMetric.name(), businessMetric.recordLatency(), sample));
     }
 
     @AfterReturning("@annotation(businessMetric)")
@@ -57,15 +54,18 @@ public class BusinessMetricAspect {
         String metricName = invocation != null ? invocation.metricName() : fallbackMetricName;
         String theaterTag = requestContext.getTheaterTag();
 
-        meterRegistry.counter(metricName, List.of(
-                Tag.of("status", status),
-                Tag.of("reason", reason),
-                Tag.of("theater_id", theaterTag))).increment();
+        meterRegistry
+                .counter(
+                        metricName,
+                        List.of(Tag.of("status", status), Tag.of("reason", reason), Tag.of("theater_id", theaterTag)))
+                .increment();
 
         if (invocation != null && invocation.recordLatency() && invocation.sample() != null) {
-            invocation.sample().stop(meterRegistry.timer(metricName + ".latency", List.of(
-                    Tag.of("status", status),
-                    Tag.of("theater_id", theaterTag))));
+            invocation
+                    .sample()
+                    .stop(meterRegistry.timer(
+                            metricName + ".latency",
+                            List.of(Tag.of("status", status), Tag.of("theater_id", theaterTag))));
         }
     }
 
@@ -90,9 +90,5 @@ public class BusinessMetricAspect {
         return ErrorCodeConstant.INTERNAL_ERROR;
     }
 
-    private record MetricInvocation(
-            String metricName,
-            boolean recordLatency,
-            Timer.Sample sample) {
-    }
+    private record MetricInvocation(String metricName, boolean recordLatency, Timer.Sample sample) {}
 }

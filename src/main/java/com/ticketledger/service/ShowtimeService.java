@@ -24,7 +24,6 @@ import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.exception.BusinessException;
 import com.ticketledger.exception.common.NotFoundException;
-import com.ticketledger.service.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,7 +44,8 @@ public class ShowtimeService {
         log.info("Pausing showtime: {}", showtimeId);
 
         // 1. Lock Showtime
-        Showtime showtime = showtimeRepository.findByIdWithLock(showtimeId)
+        Showtime showtime = showtimeRepository
+                .findByIdWithLock(showtimeId)
                 .orElseThrow(() -> new NotFoundException("Showtime not found", Map.of("showtimeId", showtimeId)));
 
         // 2. Already Paused Check
@@ -87,16 +87,9 @@ public class ShowtimeService {
 
         // 6. Audit Log
         adminAuditLogService.createShowtimeLog(
-                showtimeId,
-                adminId,
-                AdminLogAction.PAUSE_SHOWTIME,
-                reason,
-                idempotencyKey);
+                showtimeId, adminId, AdminLogAction.PAUSE_SHOWTIME, reason, idempotencyKey);
 
         return new ShowtimePauseResponse(
-                showtimeId,
-                ShowtimeStatus.PAUSED.name(),
-                heldBookings.size(),
-                seatsReleased.get());
+                showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased.get());
     }
 }

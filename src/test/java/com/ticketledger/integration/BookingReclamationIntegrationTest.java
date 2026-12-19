@@ -116,8 +116,10 @@ class BookingReclamationIntegrationTest {
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
-        Booking user1 = bookingRepository.findById(fixture.user1Booking().getId()).orElseThrow();
-        Booking user2 = bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
+        Booking user1 =
+                bookingRepository.findById(fixture.user1Booking().getId()).orElseThrow();
+        Booking user2 =
+                bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
         Seat seat1 = seatRepository.findById(RECLAMATION_SEAT_1_ID).orElseThrow();
         Seat seat2 = seatRepository.findById(RECLAMATION_SEAT_2_ID).orElseThrow();
 
@@ -137,7 +139,8 @@ class BookingReclamationIntegrationTest {
         assertThat(applicationEvents.stream(BookingRefundEvent.class).count()).isGreaterThanOrEqualTo(1);
 
         Awaitility.await().untilAsserted(() -> {
-            Payment bumpedPayment = paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
+            Payment bumpedPayment =
+                    paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
             assertThat(bumpedPayment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
             assertThat(bumpedPayment.getProviderRefundId()).isEqualTo("reclaim_ref_123");
         });
@@ -155,7 +158,8 @@ class BookingReclamationIntegrationTest {
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
         Awaitility.await().untilAsserted(() -> {
-            Booking bumped = bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
+            Booking bumped =
+                    bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
             assertThat(bumped.getStatus()).isEqualTo(BookingStatus.REFUND_REQUIRED_MANUAL);
         });
 
@@ -164,8 +168,9 @@ class BookingReclamationIntegrationTest {
                     .filter(log -> log.getAction() == AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED)
                     .toList();
             assertThat(failureLogs).isNotEmpty();
-            assertThat(failureLogs).anySatisfy(
-                    log -> assertThat(log.getAdminUser().getId()).isEqualTo(adminProperties.systemUserId()));
+            assertThat(failureLogs)
+                    .anySatisfy(
+                            log -> assertThat(log.getAdminUser().getId()).isEqualTo(adminProperties.systemUserId()));
         });
     }
 
@@ -192,7 +197,8 @@ class BookingReclamationIntegrationTest {
 
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(RECLAMATION_SEAT_1_ID).orElseThrow();
-        Payment refreshedPayment = paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+        Payment refreshedPayment =
+                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
@@ -228,7 +234,8 @@ class BookingReclamationIntegrationTest {
 
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(RECLAMATION_SEAT_1_ID).orElseThrow();
-        Payment refreshedPayment = paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+        Payment refreshedPayment =
+                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
@@ -247,7 +254,8 @@ class BookingReclamationIntegrationTest {
 
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(RECLAMATION_SEAT_1_ID).orElseThrow();
-        Payment refreshedPayment = paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+        Payment refreshedPayment =
+                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.HELD);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.HELD);
@@ -269,16 +277,22 @@ class BookingReclamationIntegrationTest {
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
-        Booking user2 = bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
-        Booking user3 = bookingRepository.findById(fixture.user3Booking().getId()).orElseThrow();
+        Booking user2 =
+                bookingRepository.findById(fixture.user2Booking().getId()).orElseThrow();
+        Booking user3 =
+                bookingRepository.findById(fixture.user3Booking().getId()).orElseThrow();
         assertThat(user2.getStatus()).isEqualTo(BookingStatus.SYSTEM_CANCELLED);
         assertThat(user3.getStatus()).isEqualTo(BookingStatus.SYSTEM_CANCELLED);
-        assertThat(user2.getDisplacedByBookingId()).isEqualTo(fixture.user1Booking().getId());
-        assertThat(user3.getDisplacedByBookingId()).isEqualTo(fixture.user1Booking().getId());
+        assertThat(user2.getDisplacedByBookingId())
+                .isEqualTo(fixture.user1Booking().getId());
+        assertThat(user3.getDisplacedByBookingId())
+                .isEqualTo(fixture.user1Booking().getId());
 
         Awaitility.await().untilAsserted(() -> {
-            Payment user2Payment = paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
-            Payment user3Payment = paymentRepository.findById(fixture.user3Payment().getId()).orElseThrow();
+            Payment user2Payment =
+                    paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
+            Payment user3Payment =
+                    paymentRepository.findById(fixture.user3Payment().getId()).orElseThrow();
             assertThat(user2Payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
             assertThat(user3Payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         });
@@ -306,7 +320,8 @@ class BookingReclamationIntegrationTest {
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
         Awaitility.await().untilAsserted(() -> {
-            Payment bumpedPayment = paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
+            Payment bumpedPayment =
+                    paymentRepository.findById(fixture.user2Payment().getId()).orElseThrow();
             assertThat(bumpedPayment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         });
         verify(paymentGateway).refundPayment(anyString(), any(BigDecimal.class), anyString());
@@ -404,8 +419,8 @@ class BookingReclamationIntegrationTest {
         user3Payment.setProviderTransactionId("pi_confirmed_u3");
         user3Payment = paymentRepository.save(user3Payment);
 
-        return new MultiConflictFixture(base.user1Booking(), base.user2Booking(), base.user2Payment(), user3Booking,
-                user3Payment);
+        return new MultiConflictFixture(
+                base.user1Booking(), base.user2Booking(), base.user2Payment(), user3Booking, user3Payment);
     }
 
     private Booking createHeldBookingForCleanup(Instant lockedUntil, boolean withProviderTransactionId) {
@@ -440,17 +455,12 @@ class BookingReclamationIntegrationTest {
     }
 
     private record ReclamationConflictFixture(
-            Booking user1Booking,
-            Payment user1Payment,
-            Booking user2Booking,
-            Payment user2Payment) {
-    }
+            Booking user1Booking, Payment user1Payment, Booking user2Booking, Payment user2Payment) {}
 
     private record MultiConflictFixture(
             Booking user1Booking,
             Booking user2Booking,
             Payment user2Payment,
             Booking user3Booking,
-            Payment user3Payment) {
-    }
+            Payment user3Payment) {}
 }

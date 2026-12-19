@@ -14,7 +14,6 @@ import java.lang.annotation.Target;
  * When applied, it will automatically record success/failure counts and
  * optionally latency for the annotated method.
  */
-
 @Target(ElementType.METHOD) // STRICT: Method-level only
 @Retention(RetentionPolicy.RUNTIME)
 public @interface BusinessMetric {

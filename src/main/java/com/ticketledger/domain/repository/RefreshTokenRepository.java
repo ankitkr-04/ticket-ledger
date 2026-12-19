@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.Query;
 import com.ticketledger.domain.entity.RefreshToken;
 import com.ticketledger.domain.entity.User;
 
-
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
     Optional<RefreshToken> findByToken(String token);
 
@@ -23,5 +22,4 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     @Modifying
     void deleteByUser(User user);
-
 }

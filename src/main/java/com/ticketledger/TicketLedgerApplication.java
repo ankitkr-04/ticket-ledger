@@ -12,8 +12,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @ConfigurationPropertiesScan
 public class TicketLedgerApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(TicketLedgerApplication.class, args);
-	}
-
+    public static void main(String[] args) {
+        SpringApplication.run(TicketLedgerApplication.class, args);
+    }
 }

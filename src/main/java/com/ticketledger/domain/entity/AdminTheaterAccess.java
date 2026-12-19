@@ -2,11 +2,12 @@ package com.ticketledger.domain.entity;
 
 import java.time.Instant;
 
+import jakarta.persistence.*;
+
 import org.hibernate.annotations.CreationTimestamp;
 
 import com.ticketledger.domain.base.BaseEntity;
 
-import jakarta.persistence.*;
 import lombok.*;
 
 /**

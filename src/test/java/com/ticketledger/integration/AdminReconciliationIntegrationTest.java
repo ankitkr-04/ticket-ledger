@@ -58,166 +58,170 @@ import com.ticketledger.service.scheduler.AdminReconciliationScheduler;
 @RecordApplicationEvents
 class AdminReconciliationIntegrationTest {
 
-        private static final UUID SEEDED_USER_ID = UUID.fromString("01937b5c-a666-7000-8000-666666666666");
-        private static final UUID SEEDED_SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
-        private static final UUID SEEDED_SEAT_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
+    private static final UUID SEEDED_USER_ID = UUID.fromString("01937b5c-a666-7000-8000-666666666666");
+    private static final UUID SEEDED_SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
+    private static final UUID SEEDED_SEAT_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
 
-        @Autowired
-        private AdminReconciliationScheduler scheduler;
+    @Autowired
+    private AdminReconciliationScheduler scheduler;
 
-        @Autowired
-        private AdminAuditLogRepository adminAuditLogRepository;
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
 
-        @Autowired
-        private BookingRepository bookingRepository;
+    @Autowired
+    private BookingRepository bookingRepository;
 
-        @Autowired
-        private BookingSeatRepository bookingSeatRepository;
+    @Autowired
+    private BookingSeatRepository bookingSeatRepository;
 
-        @Autowired
-        private PaymentRepository paymentRepository;
+    @Autowired
+    private PaymentRepository paymentRepository;
 
-        @Autowired
-        private UserRepository userRepository;
+    @Autowired
+    private UserRepository userRepository;
 
-        @Autowired
-        private ShowtimeRepository showtimeRepository;
+    @Autowired
+    private ShowtimeRepository showtimeRepository;
 
-        @Autowired
-        private SeatRepository seatRepository;
+    @Autowired
+    private SeatRepository seatRepository;
 
-        @Autowired
-        private ApplicationEvents applicationEvents;
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
-        @MockitoBean
-        private PaymentGateway paymentGateway;
+    @MockitoBean
+    private PaymentGateway paymentGateway;
 
-        @Test
-        @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-        @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
-        void reconcile_stuckInitiatedLog_successfulGateway_shouldCompleteAndPublishEvent() {
-                TestFixture fixture = createStuckRefundFixture();
-                when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                                .thenReturn(new RefundResponse("re_test_123", GatewayStatus.SUCCEEDED,
-                                                fixture.payment().getAmount(), "{}"));
+    @Test
+    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    void reconcile_stuckInitiatedLog_successfulGateway_shouldCompleteAndPublishEvent() {
+        TestFixture fixture = createStuckRefundFixture();
+        when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
+                .thenReturn(new RefundResponse(
+                        "re_test_123",
+                        GatewayStatus.SUCCEEDED,
+                        fixture.payment().getAmount(),
+                        "{}"));
 
-                boolean processed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
+        boolean processed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
 
-                assertThat(processed).isTrue();
+        assertThat(processed).isTrue();
 
-                Booking updatedBooking = bookingRepository.findById(fixture.booking().getId()).orElseThrow();
-                AdminAuditLog updatedLog = adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
-                Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
+        Booking updatedBooking =
+                bookingRepository.findById(fixture.booking().getId()).orElseThrow();
+        AdminAuditLog updatedLog =
+                adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
+        Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
 
-                assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.REFUNDED);
-                assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.COMPLETED);
-                assertThat(updatedLog.getProviderRefundId()).isEqualTo("re_test_123");
-                assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+        assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.REFUNDED);
+        assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.COMPLETED);
+        assertThat(updatedLog.getProviderRefundId()).isEqualTo("re_test_123");
+        assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
 
-                long refundEvents = applicationEvents.stream(BookingRefundEvent.class).count();
-                assertThat(refundEvents).isEqualTo(1);
+        long refundEvents = applicationEvents.stream(BookingRefundEvent.class).count();
+        assertThat(refundEvents).isEqualTo(1);
 
-                verify(paymentGateway, times(1))
-                                .refundPayment(anyString(), any(BigDecimal.class), anyString());
-        }
+        verify(paymentGateway, times(1)).refundPayment(anyString(), any(BigDecimal.class), anyString());
+    }
 
-        @Test
-        @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-        @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
-        void reconcile_stuckInitiatedLog_permanentGatewayFailure_shouldMarkTerminalAndStopRetrying() {
-                TestFixture fixture = createStuckRefundFixture();
-                when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                                .thenThrow(new PermanentGatewayException(
-                                                "Invalid refund request",
-                                                "PAYMENT_GATEWAY_PERMANENT_ERROR",
-                                                HttpStatus.BAD_REQUEST));
+    @Test
+    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    void reconcile_stuckInitiatedLog_permanentGatewayFailure_shouldMarkTerminalAndStopRetrying() {
+        TestFixture fixture = createStuckRefundFixture();
+        when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
+                .thenThrow(new PermanentGatewayException(
+                        "Invalid refund request", "PAYMENT_GATEWAY_PERMANENT_ERROR", HttpStatus.BAD_REQUEST));
 
-                boolean firstRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
-                boolean secondRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
+        boolean firstRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
+        boolean secondRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
 
-                assertThat(firstRunProcessed).isTrue();
-                assertThat(secondRunProcessed).isFalse();
+        assertThat(firstRunProcessed).isTrue();
+        assertThat(secondRunProcessed).isFalse();
 
-                Booking updatedBooking = bookingRepository.findById(fixture.booking().getId()).orElseThrow();
-                AdminAuditLog updatedLog = adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
-                Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
+        Booking updatedBooking =
+                bookingRepository.findById(fixture.booking().getId()).orElseThrow();
+        AdminAuditLog updatedLog =
+                adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
+        Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
 
-                assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.REFUND_FAILED);
-                assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.PERMANENT_FAILURE);
-                assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
+        assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.REFUND_FAILED);
+        assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.PERMANENT_FAILURE);
+        assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
 
-                verify(paymentGateway, times(1))
-                                .refundPayment(anyString(), any(BigDecimal.class), anyString());
-        }
+        verify(paymentGateway, times(1)).refundPayment(anyString(), any(BigDecimal.class), anyString());
+    }
 
-        @Test
-        @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-        @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
-        void reconcile_stuckInitiatedLog_transientFailure_shouldMarkFailedAndRevertBooking() {
-                TestFixture fixture = createStuckRefundFixture();
-                when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                                .thenThrow(new RuntimeException("Gateway timeout"));
+    @Test
+    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    void reconcile_stuckInitiatedLog_transientFailure_shouldMarkFailedAndRevertBooking() {
+        TestFixture fixture = createStuckRefundFixture();
+        when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
+                .thenThrow(new RuntimeException("Gateway timeout"));
 
-                boolean processed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
+        boolean processed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
 
-                assertThat(processed).isTrue();
+        assertThat(processed).isTrue();
 
-                Booking updatedBooking = bookingRepository.findById(fixture.booking().getId()).orElseThrow();
-                AdminAuditLog updatedLog = adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
-                Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
+        Booking updatedBooking =
+                bookingRepository.findById(fixture.booking().getId()).orElseThrow();
+        AdminAuditLog updatedLog =
+                adminAuditLogRepository.findById(fixture.auditLog().getId()).orElseThrow();
+        Seat updatedSeat = seatRepository.findById(fixture.seat().getId()).orElseThrow();
 
-                assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
-                assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.FAILED);
-                assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
-        }
+        assertThat(updatedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(updatedLog.getStatus()).isEqualTo(AdminLogStatus.FAILED);
+        assertThat(updatedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
+    }
 
-        private TestFixture createStuckRefundFixture() {
-                User bookingUser = userRepository.findById(SEEDED_USER_ID).orElseThrow();
-                Showtime showtime = showtimeRepository.findById(SEEDED_SHOWTIME_ID).orElseThrow();
-                Seat seat = seatRepository.findById(SEEDED_SEAT_ID).orElseThrow();
+    private TestFixture createStuckRefundFixture() {
+        User bookingUser = userRepository.findById(SEEDED_USER_ID).orElseThrow();
+        Showtime showtime = showtimeRepository.findById(SEEDED_SHOWTIME_ID).orElseThrow();
+        Seat seat = seatRepository.findById(SEEDED_SEAT_ID).orElseThrow();
 
-                User adminUser = new User();
-                adminUser.setEmail("admin-reconcile-" + UUID.randomUUID() + "@test.local");
-                adminUser.setPasswordHash("irrelevant");
-                adminUser.setRole(UserRole.ADMIN);
-                adminUser.setVerified(true);
-                adminUser = userRepository.save(adminUser);
+        User adminUser = new User();
+        adminUser.setEmail("admin-reconcile-" + UUID.randomUUID() + "@test.local");
+        adminUser.setPasswordHash("irrelevant");
+        adminUser.setRole(UserRole.ADMIN);
+        adminUser.setVerified(true);
+        adminUser = userRepository.save(adminUser);
 
-                Booking booking = new Booking();
-                booking.setUser(bookingUser);
-                booking.setShowtime(showtime);
-                booking.setStatus(BookingStatus.REFUND_INITIATED);
-                booking = bookingRepository.save(booking);
+        Booking booking = new Booking();
+        booking.setUser(bookingUser);
+        booking.setShowtime(showtime);
+        booking.setStatus(BookingStatus.REFUND_INITIATED);
+        booking = bookingRepository.save(booking);
 
-                seat.setStatus(SeatStatus.SOLD);
-                seat = seatRepository.save(seat);
+        seat.setStatus(SeatStatus.SOLD);
+        seat = seatRepository.save(seat);
 
-                BookingSeat bookingSeat = new BookingSeat(booking, seat, BigDecimal.valueOf(15.00));
-                bookingSeatRepository.save(bookingSeat);
+        BookingSeat bookingSeat = new BookingSeat(booking, seat, BigDecimal.valueOf(15.00));
+        bookingSeatRepository.save(bookingSeat);
 
-                Payment payment = new Payment();
-                payment.setBooking(booking);
-                payment.setAmount(BigDecimal.valueOf(15.00));
-                payment.setCurrency("USD");
-                payment.setProvider(PaymentProvider.STRIPE);
-                payment.setStatus(PaymentStatus.SUCCESS);
-                payment.setProviderTransactionId("txn_" + UUID.randomUUID());
-                payment = paymentRepository.save(payment);
+        Payment payment = new Payment();
+        payment.setBooking(booking);
+        payment.setAmount(BigDecimal.valueOf(15.00));
+        payment.setCurrency("USD");
+        payment.setProvider(PaymentProvider.STRIPE);
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setProviderTransactionId("txn_" + UUID.randomUUID());
+        payment = paymentRepository.save(payment);
 
-                AdminAuditLog auditLog = AdminAuditLog.builder()
-                                .booking(booking)
-                                .adminUser(adminUser)
-                                .action(AdminLogAction.REFUND)
-                                .status(AdminLogStatus.INITIATED)
-                                .reason("Test stuck refund")
-                                .idempotencyKey(UUID.randomUUID().toString().replace("-", ""))
-                                .provider(PaymentProvider.STRIPE)
-                                .build();
-                auditLog = adminAuditLogRepository.save(auditLog);
+        AdminAuditLog auditLog = AdminAuditLog.builder()
+                .booking(booking)
+                .adminUser(adminUser)
+                .action(AdminLogAction.REFUND)
+                .status(AdminLogStatus.INITIATED)
+                .reason("Test stuck refund")
+                .idempotencyKey(UUID.randomUUID().toString().replace("-", ""))
+                .provider(PaymentProvider.STRIPE)
+                .build();
+        auditLog = adminAuditLogRepository.save(auditLog);
 
-                return new TestFixture(booking, payment, auditLog, seat);
-        }
+        return new TestFixture(booking, payment, auditLog, seat);
+    }
 
-        private record TestFixture(Booking booking, Payment payment, AdminAuditLog auditLog, Seat seat) {
-        }
+    private record TestFixture(Booking booking, Payment payment, AdminAuditLog auditLog, Seat seat) {}
 }

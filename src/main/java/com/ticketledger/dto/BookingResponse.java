@@ -15,86 +15,74 @@ import com.ticketledger.domain.enums.PaymentStatus;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record BookingResponse(
-                UUID bookingId,
-                BookingStatus status,
-                Instant expiresAt,
-                Instant confirmedAt,
-                Instant cancelledAt,
-                List<SeatDetails> seats,
-                AmountDetails amount,
-                PaymentDetails payment,
-                TicketDetails ticket) {
+        UUID bookingId,
+        BookingStatus status,
+        Instant expiresAt,
+        Instant confirmedAt,
+        Instant cancelledAt,
+        List<SeatDetails> seats,
+        AmountDetails amount,
+        PaymentDetails payment,
+        TicketDetails ticket) {
 
-        public static BookingResponse fromEntity(Booking booking, List<BookingSeat> bookingSeats, Payment payment) {
-                return fromEntity(booking, bookingSeats, payment, null, null);
-        }
+    public static BookingResponse fromEntity(Booking booking, List<BookingSeat> bookingSeats, Payment payment) {
+        return fromEntity(booking, bookingSeats, payment, null, null);
+    }
 
-        public static BookingResponse fromEntity(Booking booking, List<BookingSeat> bookingSeats, Payment payment,
-                        String clientSecret, String redirectUrl) {
+    public static BookingResponse fromEntity(
+            Booking booking, List<BookingSeat> bookingSeats, Payment payment, String clientSecret, String redirectUrl) {
 
-                var amountDetails = new AmountDetails(
-                                payment.getAmount(),
-                                payment.getCurrency(),
-                                bookingSeats.stream()
-                                                .map(bs -> new SeatPriceBreakdown(bs.getSeat().getId(),
-                                                                bs.getPriceAtBooking()))
-                                                .toList());
+        var amountDetails = new AmountDetails(
+                payment.getAmount(),
+                payment.getCurrency(),
+                bookingSeats.stream()
+                        .map(bs -> new SeatPriceBreakdown(bs.getSeat().getId(), bs.getPriceAtBooking()))
+                        .toList());
 
-                var paymentDetails = new PaymentDetails(
-                                payment.getId(),
-                                payment.getProvider(),
-                                payment.getStatus(),
-                                payment.getMethod(),
-                                clientSecret,
-                                redirectUrl,
-                                payment.getProviderCapturedAt(),
-                                null);
+        var paymentDetails = new PaymentDetails(
+                payment.getId(),
+                payment.getProvider(),
+                payment.getStatus(),
+                payment.getMethod(),
+                clientSecret,
+                redirectUrl,
+                payment.getProviderCapturedAt(),
+                null);
 
-                List<SeatDetails> seatDTOs = bookingSeats.stream()
-                                .map(bs -> new SeatDetails(
-                                                bs.getSeat().getId(),
-                                                bs.getSeat().getSeatRow(),
-                                                bs.getSeat().getSeatNumber(),
-                                                bs.getSeat().getTier().getName(),
-                                                bs.getPriceAtBooking()))
-                                .toList();
+        List<SeatDetails> seatDTOs = bookingSeats.stream()
+                .map(bs -> new SeatDetails(
+                        bs.getSeat().getId(),
+                        bs.getSeat().getSeatRow(),
+                        bs.getSeat().getSeatNumber(),
+                        bs.getSeat().getTier().getName(),
+                        bs.getPriceAtBooking()))
+                .toList();
 
-                return new BookingResponse(
-                                booking.getId(),
-                                booking.getStatus(),
-                                booking.getLockedUntil(),
-                                booking.getConfirmedAt(),
-                                booking.getCancelledAt(),
-                                seatDTOs,
-                                amountDetails,
-                                paymentDetails,
-                                null);
-        }
+        return new BookingResponse(
+                booking.getId(),
+                booking.getStatus(),
+                booking.getLockedUntil(),
+                booking.getConfirmedAt(),
+                booking.getCancelledAt(),
+                seatDTOs,
+                amountDetails,
+                paymentDetails,
+                null);
+    }
 
-        public record AmountDetails(
-                        BigDecimal total,
-                        String currency,
-                        List<SeatPriceBreakdown> breakdown) {
-        }
+    public record AmountDetails(BigDecimal total, String currency, List<SeatPriceBreakdown> breakdown) {}
 
-        public record SeatPriceBreakdown(
-                        UUID seatId,
-                        BigDecimal price) {
-        }
+    public record SeatPriceBreakdown(UUID seatId, BigDecimal price) {}
 
-        public record PaymentDetails(
-                        UUID paymentId,
-                        PaymentProvider provider,
-                        PaymentStatus status,
-                        String method,
-                        String clientSecret,
-                        String redirectUrl,
-                        Instant capturedAt,
-                        Integer attemptNumber) {
-        }
+    public record PaymentDetails(
+            UUID paymentId,
+            PaymentProvider provider,
+            PaymentStatus status,
+            String method,
+            String clientSecret,
+            String redirectUrl,
+            Instant capturedAt,
+            Integer attemptNumber) {}
 
-        public record TicketDetails(
-                        String qrCode,
-                        String ticketNumber) {
-        }
+    public record TicketDetails(String qrCode, String ticketNumber) {}
 }

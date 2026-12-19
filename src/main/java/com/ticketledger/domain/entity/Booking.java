@@ -3,12 +3,6 @@ package com.ticketledger.domain.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
-import com.ticketledger.domain.base.BaseEntity;
-import com.ticketledger.domain.enums.BookingStatus;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,6 +12,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import com.ticketledger.domain.base.BaseEntity;
+import com.ticketledger.domain.enums.BookingStatus;
+
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -75,8 +76,7 @@ public class Booking extends BaseEntity {
      */
     public void transitionTo(BookingStatus newStatus) {
         if (!this.status.canTransitionTo(newStatus)) {
-            throw new IllegalStateException(
-                    "Invalid booking status transition: " + this.status + " → " + newStatus);
+            throw new IllegalStateException("Invalid booking status transition: " + this.status + " → " + newStatus);
         }
         this.status = newStatus;
     }

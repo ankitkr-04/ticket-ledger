@@ -39,7 +39,8 @@ public class BookingExpirationService {
 
         Booking booking = bookingOpt.get();
 
-        if (booking.getStatus() != BookingStatus.HELD || booking.getLockedUntil().isAfter(Instant.now())) {
+        if (booking.getStatus() != BookingStatus.HELD
+                || booking.getLockedUntil().isAfter(Instant.now())) {
             return;
         }
 
@@ -47,8 +48,10 @@ public class BookingExpirationService {
         bookingRepository.save(booking);
 
         List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
-        List<Seat> seatToRelease = bookingSeats.stream().map(BookingSeat::getSeat)
-                .peek(seat -> seat.setStatus(SeatStatus.AVAILABLE)).toList();
+        List<Seat> seatToRelease = bookingSeats.stream()
+                .map(BookingSeat::getSeat)
+                .peek(seat -> seat.setStatus(SeatStatus.AVAILABLE))
+                .toList();
 
         if (!seatToRelease.isEmpty()) {
             seatRepository.saveAll(seatToRelease);

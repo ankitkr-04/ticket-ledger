@@ -35,41 +35,29 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
 
         try {
             event = Webhook.constructEvent(
-                    payload,
-                    signature,
-                    stripeProperties.webhook().secret());
+                    payload, signature, stripeProperties.webhook().secret());
         } catch (SignatureVerificationException e) {
             throw new InvalidWebhookSignatureException();
         }
 
         if (PAYMENT_INTENT_SUCCEEDED.equals(event.getType())) {
 
-            PaymentIntent intent = (PaymentIntent) event
-                    .getDataObjectDeserializer()
-                    .getObject()
-                    .orElseThrow();
+            PaymentIntent intent = (PaymentIntent)
+                    event.getDataObjectDeserializer().getObject().orElseThrow();
 
             UUID paymentId = UUID.fromString(intent.getMetadata().get(PAYMENT_ID_METADATA_KEY));
 
-            return new PaymentWebhookRequest(
-                    paymentId,
-                    PaymentStatus.SUCCESS,
-                    intent.getId());
+            return new PaymentWebhookRequest(paymentId, PaymentStatus.SUCCESS, intent.getId());
         }
 
         if (PAYMENT_INTENT_FAILED.equals(event.getType())) {
 
-            PaymentIntent intent = (PaymentIntent) event
-                    .getDataObjectDeserializer()
-                    .getObject()
-                    .orElseThrow();
+            PaymentIntent intent = (PaymentIntent)
+                    event.getDataObjectDeserializer().getObject().orElseThrow();
 
             UUID paymentId = UUID.fromString(intent.getMetadata().get(PAYMENT_ID_METADATA_KEY));
 
-            return new PaymentWebhookRequest(
-                    paymentId,
-                    PaymentStatus.FAILED,
-                    intent.getId());
+            return new PaymentWebhookRequest(paymentId, PaymentStatus.FAILED, intent.getId());
         }
 
         return null;

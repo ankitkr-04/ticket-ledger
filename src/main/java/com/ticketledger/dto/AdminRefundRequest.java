@@ -9,5 +9,4 @@ import jakarta.validation.constraints.Size;
  * @param reason Reason for the refund (required, 10-500 chars)
  */
 public record AdminRefundRequest(
-        @NotBlank(message = "Reason is required") @Size(min = 10, max = 500, message = "Reason must be between 10 and 500 characters") String reason) {
-}
+        @NotBlank(message = "Reason is required") @Size(min = 10, max = 500, message = "Reason must be between 10 and 500 characters") String reason) {}

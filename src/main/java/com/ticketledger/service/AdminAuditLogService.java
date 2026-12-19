@@ -45,7 +45,8 @@ public class AdminAuditLogService {
         User admin = userRepository.getReferenceById(actorId);
 
         // 2. Resolve Target Booking
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository
+                .findById(bookingId)
                 .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", bookingId)));
 
         // 3. Create Entry
@@ -53,8 +54,10 @@ public class AdminAuditLogService {
         logEntry.setBooking(booking);
 
         // Resolve theater id via query to avoid lazy graph traversal in async contexts.
-        UUID theaterId = bookingRepository.findTheaterIdById(bookingId)
-                .orElseThrow(() -> new NotFoundException("Theater not found for booking", Map.of("bookingId", bookingId)));
+        UUID theaterId = bookingRepository
+                .findTheaterIdById(bookingId)
+                .orElseThrow(
+                        () -> new NotFoundException("Theater not found for booking", Map.of("bookingId", bookingId)));
         logEntry.setTheater(theaterRepository.getReferenceById(theaterId));
 
         logEntry.setAdminUser(admin);
@@ -71,7 +74,8 @@ public class AdminAuditLogService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AdminAuditLog createRefundLog(UUID bookingId, UUID adminId, String reason, String idempotencyKey) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository
+                .findById(bookingId)
                 .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", bookingId)));
 
         User admin = userRepository.getReferenceById(adminId); // Optimized: no fetch needed if ID valid
@@ -93,7 +97,8 @@ public class AdminAuditLogService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void completeLog(UUID logId, String providerRefundId) {
-        AdminAuditLog logEntry = adminAuditLogRepository.findById(logId)
+        AdminAuditLog logEntry = adminAuditLogRepository
+                .findById(logId)
                 .orElseThrow(() -> new NotFoundException("Audit log not found", Map.of("logId", logId)));
 
         logEntry.setStatus(AdminLogStatus.COMPLETED);
@@ -105,7 +110,8 @@ public class AdminAuditLogService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void failLog(UUID logId, String errorReason) {
-        AdminAuditLog logEntry = adminAuditLogRepository.findById(logId)
+        AdminAuditLog logEntry = adminAuditLogRepository
+                .findById(logId)
                 .orElseThrow(() -> new NotFoundException("Audit log not found", Map.of("logId", logId)));
 
         logEntry.setStatus(AdminLogStatus.FAILED);
@@ -115,9 +121,10 @@ public class AdminAuditLogService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public AdminAuditLog createShowtimeLog(UUID showtimeId, UUID adminId, AdminLogAction action, String reason,
-            String idempotencyKey) {
-        Showtime showtime = showtimeRepository.findById(showtimeId)
+    public AdminAuditLog createShowtimeLog(
+            UUID showtimeId, UUID adminId, AdminLogAction action, String reason, String idempotencyKey) {
+        Showtime showtime = showtimeRepository
+                .findById(showtimeId)
                 .orElseThrow(() -> new NotFoundException("Showtime not found", Map.of("showtimeId", showtimeId)));
 
         User admin = userRepository.getReferenceById(adminId);

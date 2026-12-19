@@ -171,9 +171,9 @@ class AuthServiceTest {
         assertThat(response.expiresInMs()).isEqualTo(900000L);
 
         // Verify authentication was attempted
-        verify(authenticationManager).authenticate(
-                argThat(auth -> "test@example.com".equals(auth.getPrincipal()) &&
-                        "password123".equals(auth.getCredentials())));
+        verify(authenticationManager)
+                .authenticate(argThat(auth ->
+                        "test@example.com".equals(auth.getPrincipal()) && "password123".equals(auth.getCredentials())));
         verify(jwtService).generateToken("test@example.com");
     }
 
@@ -201,8 +201,7 @@ class AuthServiceTest {
         // Arrange
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token"))
-                .thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
         when(jwtService.generateToken("test@example.com")).thenReturn("new-access-token");
 
         RefreshToken newRefreshToken = new RefreshToken();
@@ -243,10 +242,8 @@ class AuthServiceTest {
         testRefreshToken.setRevoked(true);
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token"))
-                .thenReturn(Optional.of(testRefreshToken));
-        when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId()))
-                .thenReturn(List.of(testRefreshToken));
+        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId())).thenReturn(List.of(testRefreshToken));
 
         // Act & Assert
         assertThatThrownBy(() -> authService.refresh(request))
@@ -264,8 +261,7 @@ class AuthServiceTest {
         testRefreshToken.setExpiresAt(Instant.now().minusSeconds(3600)); // Expired 1 hour ago
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token"))
-                .thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
 
         // Act & Assert
         assertThatThrownBy(() -> authService.refresh(request))
@@ -286,8 +282,7 @@ class AuthServiceTest {
         token2.setRevoked(false);
 
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
-        when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId()))
-                .thenReturn(List.of(token1, token2));
+        when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId())).thenReturn(List.of(token1, token2));
 
         // Act
         authService.logout("test@example.com");
@@ -296,8 +291,7 @@ class AuthServiceTest {
         verify(refreshTokenRepository).findAllValidTokensByUser(testUser.getId());
         verify(refreshTokenRepository).saveAll(argThat(tokens -> {
             List<RefreshToken> tokenList = (List<RefreshToken>) tokens;
-            return tokenList.size() == 2 &&
-                    tokenList.stream().allMatch(RefreshToken::isRevoked);
+            return tokenList.size() == 2 && tokenList.stream().allMatch(RefreshToken::isRevoked);
         }));
     }
 

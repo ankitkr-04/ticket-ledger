@@ -2,9 +2,10 @@ package com.ticketledger.domain.entity;
 
 import java.time.Instant;
 
+import jakarta.persistence.*;
+
 import com.ticketledger.domain.base.BaseEntity;
 
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -27,5 +28,4 @@ public class RefreshToken extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
-
 }

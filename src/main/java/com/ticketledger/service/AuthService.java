@@ -44,7 +44,8 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
 
         // 2. Fetch Entity
-        var user = userRepository.findByEmail(request.email())
+        var user = userRepository
+                .findByEmail(request.email())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         // 3. Generate Tokens
@@ -52,27 +53,19 @@ public class AuthService {
         var refreshToken = createRefreshToken(user);
 
         // 4. Return Response (using the 3-arg constructor from DTO step)
-        return new AuthResponse(
-                accessToken,
-                refreshToken.getToken(),
-                jwtProperties.accessTokenExpiration());
+        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request.getRole() == UserRole.OWNER) {
             throw new BusinessException(
-                    "OWNER role cannot be self-registered",
-                    "ROLE_REGISTRATION_NOT_ALLOWED",
-                    HttpStatus.FORBIDDEN);
+                    "OWNER role cannot be self-registered", "ROLE_REGISTRATION_NOT_ALLOWED", HttpStatus.FORBIDDEN);
         }
 
         // 1. Check if email already exists
         if (userRepository.existsByEmail(request.email())) {
-            throw new BusinessException(
-                    "Email already in use",
-                    "EMAIL_ALREADY_EXISTS",
-                    HttpStatus.CONFLICT);
+            throw new BusinessException("Email already in use", "EMAIL_ALREADY_EXISTS", HttpStatus.CONFLICT);
         }
 
         // 2. Hash password
@@ -98,10 +91,7 @@ public class AuthService {
         var refreshToken = createRefreshToken(user);
 
         // 6. Return authentication response
-        return new AuthResponse(
-                accessToken,
-                refreshToken.getToken(),
-                jwtProperties.accessTokenExpiration());
+        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
     }
 
     @Transactional
@@ -109,7 +99,8 @@ public class AuthService {
         String incomingToken = request.refreshToken();
 
         // 1. Find token in DB
-        var refreshToken = refreshTokenRepository.findByToken(incomingToken)
+        var refreshToken = refreshTokenRepository
+                .findByToken(incomingToken)
                 .orElseThrow(() -> new RuntimeException("Refresh token not found"));
 
         // 2. Security: Verify if revoked
@@ -131,10 +122,7 @@ public class AuthService {
         var newAccessToken = jwtService.generateToken(user.getEmail());
         var newRefreshToken = createRefreshToken(user);
 
-        return new AuthResponse(
-                newAccessToken,
-                newRefreshToken.getToken(),
-                jwtProperties.accessTokenExpiration());
+        return new AuthResponse(newAccessToken, newRefreshToken.getToken(), jwtProperties.accessTokenExpiration());
     }
 
     private RefreshToken createRefreshToken(User user) {
@@ -152,16 +140,14 @@ public class AuthService {
 
     @Transactional
     public void logout(String email) {
-        var user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        var user = userRepository.findByEmail(email).orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         revokeAllUserTokens(user);
     }
 
     private void revokeAllUserTokens(User user) {
         var validTokens = refreshTokenRepository.findAllValidTokensByUser(user.getId());
-        if (validTokens.isEmpty())
-            return;
+        if (validTokens.isEmpty()) return;
         validTokens.forEach(t -> t.setRevoked(true));
         refreshTokenRepository.saveAll(validTokens);
     }

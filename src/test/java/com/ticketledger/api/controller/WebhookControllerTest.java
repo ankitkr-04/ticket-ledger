@@ -40,16 +40,13 @@ class WebhookControllerTest {
         String payload = "{\"type\":\"payment_intent.succeeded\",\"note\":\"Jos\u00e9 \u4f60\u597d\"}";
         String signature = "t=1710000000,v1=test-signature";
 
-        PaymentWebhookRequest parsedRequest = new PaymentWebhookRequest(
-                paymentId,
-                PaymentStatus.SUCCESS,
-                "pi_controller_test");
+        PaymentWebhookRequest parsedRequest =
+                new PaymentWebhookRequest(paymentId, PaymentStatus.SUCCESS, "pi_controller_test");
 
         when(webhookAdapter.parseWebhook(eq(payload), eq(signature))).thenReturn(parsedRequest);
 
-        ResponseEntity<Void> response = controller.handlePaymentWebhook(
-                payload.getBytes(StandardCharsets.UTF_8),
-                signature);
+        ResponseEntity<Void> response =
+                controller.handlePaymentWebhook(payload.getBytes(StandardCharsets.UTF_8), signature);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
 
@@ -66,9 +63,8 @@ class WebhookControllerTest {
 
         when(webhookAdapter.parseWebhook(eq(payload), eq(signature))).thenReturn(null);
 
-        ResponseEntity<Void> response = controller.handlePaymentWebhook(
-                payload.getBytes(StandardCharsets.UTF_8),
-                signature);
+        ResponseEntity<Void> response =
+                controller.handlePaymentWebhook(payload.getBytes(StandardCharsets.UTF_8), signature);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         verify(webhookAdapter).parseWebhook(eq(payload), eq(signature));

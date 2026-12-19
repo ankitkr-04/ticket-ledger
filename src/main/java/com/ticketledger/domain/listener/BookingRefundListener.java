@@ -38,7 +38,8 @@ public class BookingRefundListener {
         // Only reclamation bump events should trigger automatic gateway refunds.
         // Other refund events are already reconciled elsewhere and are notification-only.
         if (event.amount() == null || event.amount().compareTo(BigDecimal.ZERO) != 0) {
-            log.debug("Skipping automatic listener refund for booking {} (amount={})", event.bookingId(), event.amount());
+            log.debug(
+                    "Skipping automatic listener refund for booking {} (amount={})", event.bookingId(), event.amount());
             return;
         }
 
@@ -46,16 +47,14 @@ public class BookingRefundListener {
 
         try {
             // 1. Find the successful payment that needs to be reversed
-            Payment payment = paymentRepository.findFirstByBookingIdAndStatus(
-                    event.bookingId(), PaymentStatus.SUCCESS)
+            Payment payment = paymentRepository
+                    .findFirstByBookingIdAndStatus(event.bookingId(), PaymentStatus.SUCCESS)
                     .orElseThrow(() -> new IllegalStateException(
                             "No successful payment found to refund for booking " + event.bookingId()));
 
             // 2. Call Stripe Gateway (Using actual amount from the ledger)
             var response = paymentGateway.refundPayment(
-                    payment.getProviderTransactionId(),
-                    payment.getAmount(),
-                    "reclaim-refund-" + event.bookingId());
+                    payment.getProviderTransactionId(), payment.getAmount(), "reclaim-refund-" + event.bookingId());
 
             // 3. Update Financial Ledger
             payment.setStatus(PaymentStatus.REFUNDED);

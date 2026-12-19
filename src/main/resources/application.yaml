@@ -4,7 +4,7 @@ spring:
       enabled: true
   application:
     name: TicketLedger
-  
+
   main:
     banner-mode: "off"
 
@@ -14,18 +14,18 @@ spring:
 
   # JPA & FLYWAY (Common)
   jpa:
-    open-in-view: false               # CRITICAL: Keep false to prevent N+1 issues in View layer 
+    open-in-view: false               # CRITICAL: Keep false to prevent N+1 issues in View layer
     generate-ddl: false               # We use Flyway
     hibernate:
       ddl-auto: none              # Flyway handles schema migrations
     properties:
       hibernate:
-      
+
         jdbc:
           batch_size: 50
           order_inserts: true
           order_updates: true
-  
+
   flyway:
     enabled: true
     baseline-on-migrate: true

@@ -2,12 +2,13 @@ package com.ticketledger.domain.entity;
 
 import java.time.Instant;
 
+import jakarta.persistence.*;
+
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 
-import jakarta.persistence.*;
 import lombok.*;
 
 /**

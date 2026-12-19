@@ -41,7 +41,8 @@ public class BookingPaymentService {
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public void processPaymentWebhook(PaymentWebhookRequest request) {
-        Payment payment = paymentRepository.findByIdWithLock(request.paymentId())
+        Payment payment = paymentRepository
+                .findByIdWithLock(request.paymentId())
                 .orElseThrow(() -> new BusinessException(
                         "Payment not found",
                         "PAYMENT_NOT_FOUND",
@@ -52,7 +53,8 @@ public class BookingPaymentService {
             return;
         }
 
-        Booking booking = bookingRepository.findByIdWithLock(payment.getBooking().getId())
+        Booking booking = bookingRepository
+                .findByIdWithLock(payment.getBooking().getId())
                 .orElseThrow(() -> new BusinessException(
                         "Booking not found",
                         "BOOKING_NOT_FOUND",
@@ -91,8 +93,7 @@ public class BookingPaymentService {
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 booking.getId(),
                 booking.getUser().getEmail(),
-                bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO,
-                        BigDecimal::add),
+                bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO, BigDecimal::add),
                 Instant.now()));
     }
 

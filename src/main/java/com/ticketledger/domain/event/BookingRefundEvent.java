@@ -5,9 +5,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record BookingRefundEvent(
-        UUID bookingId,
-        String userEmail,
-        BigDecimal amount,
-        String reason,
-        Instant occurredAt) {
-}
+        UUID bookingId, String userEmail, BigDecimal amount, String reason, Instant occurredAt) {}

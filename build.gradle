@@ -43,7 +43,7 @@ spotless {
 
 	groovyGradle {
 		target '*.gradle', 'gradle/*.gradle'
-		greclipse()
+		leadingSpacesToTabs(4)
 		trimTrailingWhitespace()
 		endWithNewline()
 	}

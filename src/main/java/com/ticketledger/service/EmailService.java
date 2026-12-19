@@ -12,7 +12,7 @@ public interface EmailService {
 
     /**
      * Sends booking confirmation email to user.
-     * 
+     *
      * @param bookingId the booking identifier
      * @param userEmail recipient email address
      * @param amount    total booking amount
@@ -21,7 +21,7 @@ public interface EmailService {
 
     /**
      * Sends refunds notification email to user.
-     * 
+     *
      * @param bookingId the booking identifier
      * @param userEmail recipient email address
      * @param amount    refund amount

@@ -12,7 +12,11 @@ import lombok.Getter;
 public class AuthenticatedUser extends User {
     private final UUID id;
 
-    public AuthenticatedUser(UUID id, String username, String password, boolean enabled,
+    public AuthenticatedUser(
+            UUID id,
+            String username,
+            String password,
+            boolean enabled,
             Collection<? extends GrantedAuthority> authorities) {
         super(username, password, enabled, true, true, true, authorities);
         this.id = id;

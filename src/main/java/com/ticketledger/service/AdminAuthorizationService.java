@@ -58,7 +58,8 @@ public class AdminAuthorizationService {
 
     @Transactional(readOnly = true)
     public UUID assertScreenAccess(UUID screenId) {
-        UUID theaterId = screenRepository.findTheaterIdById(screenId)
+        UUID theaterId = screenRepository
+                .findTheaterIdById(screenId)
                 .orElseThrow(() -> new NotFoundException("Screen not found", Map.of("screenId", screenId)));
 
         return assertTheaterAccess(theaterId);
@@ -66,7 +67,8 @@ public class AdminAuthorizationService {
 
     @Transactional(readOnly = true)
     public UUID assertShowtimeAccess(UUID showtimeId) {
-        UUID theaterId = showtimeRepository.findTheaterIdById(showtimeId)
+        UUID theaterId = showtimeRepository
+                .findTheaterIdById(showtimeId)
                 .orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
 
         return assertTheaterAccess(theaterId);
@@ -74,7 +76,8 @@ public class AdminAuthorizationService {
 
     @Transactional(readOnly = true)
     public UUID assertBookingAccess(UUID bookingId) {
-        UUID theaterId = bookingRepository.findTheaterIdById(bookingId)
+        UUID theaterId = bookingRepository
+                .findTheaterIdById(bookingId)
                 .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", bookingId)));
 
         return assertTheaterAccess(theaterId);

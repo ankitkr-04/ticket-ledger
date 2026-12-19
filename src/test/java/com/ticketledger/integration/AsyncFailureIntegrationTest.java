@@ -7,8 +7,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -20,7 +20,7 @@ import com.ticketledger.exception.AsyncExceptionHandler;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
-@SpringJUnitConfig(classes = { AsyncFailureIntegrationTest.AsyncTestConfig.class })
+@SpringJUnitConfig(classes = {AsyncFailureIntegrationTest.AsyncTestConfig.class})
 class AsyncFailureIntegrationTest {
 
     @Autowired
@@ -38,7 +38,11 @@ class AsyncFailureIntegrationTest {
         // (Since it's async, we can't assert immediately)
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
             double failureCount = meterRegistry
-                    .counter("async.execution.failure", "method", "throwErrorInBackground", "exception",
+                    .counter(
+                            "async.execution.failure",
+                            "method",
+                            "throwErrorInBackground",
+                            "exception",
                             "RuntimeException")
                     .count();
 
@@ -51,7 +55,7 @@ class AsyncFailureIntegrationTest {
      * We don't want to break the real NotificationService.
      */
     @Configuration
-    @Import({ AsyncConfig.class, AsyncExceptionHandler.class })
+    @Import({AsyncConfig.class, AsyncExceptionHandler.class})
     static class AsyncTestConfig {
         @Bean
         public MeterRegistry meterRegistry() {

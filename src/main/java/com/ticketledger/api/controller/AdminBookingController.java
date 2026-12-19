@@ -2,6 +2,8 @@ package com.ticketledger.api.controller;
 
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,7 +21,6 @@ import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.booking.BookingRefundService;
 import com.ticketledger.service.context.BookingRequestContext;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -44,13 +45,9 @@ public class AdminBookingController {
 
         UUID adminId = adminAuthorizationService.assertBookingAccess(bookingId);
 
-        RefundResponse response = bookingRefundService.processAdminRefund(
-                bookingId,
-                request.reason(),
-                adminId,
-                idempotencyKey);
+        RefundResponse response =
+                bookingRefundService.processAdminRefund(bookingId, request.reason(), adminId, idempotencyKey);
 
         return ResponseEntity.ok(ApiResponse.success(response, requestContext.getRequestId()));
     }
 }
-

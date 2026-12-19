@@ -21,7 +21,8 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) {
-        var user = userRepository.findByEmail(email)
+        var user = userRepository
+                .findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + email));
 
         var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());

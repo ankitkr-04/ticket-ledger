@@ -49,13 +49,14 @@ public class IdempotencyService {
         } catch (DataIntegrityViolationException e) {
             log.warn("Concurrent attempt to create idempotency key {} resulted in conflict", key);
             // Refetch the existing key to validate hash
-            var detectedKeyOpt = repository.findById(key).orElseThrow(
-                    () -> new BusinessException("Idempotency key conflict detected but key not found after exception",
+            var detectedKeyOpt = repository
+                    .findById(key)
+                    .orElseThrow(() -> new BusinessException(
+                            "Idempotency key conflict detected but key not found after exception",
                             "IDEMPOTENCY_KEY_NOT_FOUND",
                             HttpStatus.INTERNAL_SERVER_ERROR));
             validateHash(detectedKeyOpt, requestHash);
             return false;
-
         }
     }
 
@@ -65,8 +66,10 @@ public class IdempotencyService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void saveResponse(UUID key, int status, JsonNode body) {
-        var existingKeyOpt = repository.findById(key)
-                .orElseThrow(() -> new BusinessException("Idempotency key not found when saving response",
+        var existingKeyOpt = repository
+                .findById(key)
+                .orElseThrow(() -> new BusinessException(
+                        "Idempotency key not found when saving response",
                         "IDEMPOTENCY_KEY_NOT_FOUND",
                         HttpStatus.INTERNAL_SERVER_ERROR));
 
@@ -78,7 +81,9 @@ public class IdempotencyService {
     private void validateHash(IdempotencyKey storedKey, String incomingHash) {
         if (storedKey.getRequestHash() != null && !storedKey.getRequestHash().equals(incomingHash)) {
 
-            log.warn("Idempotency key conflict: incoming hash {} does not match stored hash {}", incomingHash,
+            log.warn(
+                    "Idempotency key conflict: incoming hash {} does not match stored hash {}",
+                    incomingHash,
                     storedKey.getRequestHash());
             throw new IdempotencyConflictException(incomingHash, storedKey.getRequestHash());
         }

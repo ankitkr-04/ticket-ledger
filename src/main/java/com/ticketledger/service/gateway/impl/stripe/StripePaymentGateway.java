@@ -2,6 +2,8 @@ package com.ticketledger.service.gateway.impl.stripe;
 
 import java.math.BigDecimal;
 
+import jakarta.annotation.PostConstruct;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,6 @@ import com.ticketledger.exception.BusinessException;
 import com.ticketledger.exception.common.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
 
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -47,9 +48,8 @@ public class StripePaymentGateway implements PaymentGateway {
                     .setAmount(amount.multiply(BigDecimal.valueOf(100)).longValue()) // Stripe expects cents
                     .build();
 
-            RequestOptions options = RequestOptions.builder()
-                    .setIdempotencyKey(idempotencyKey)
-                    .build();
+            RequestOptions options =
+                    RequestOptions.builder().setIdempotencyKey(idempotencyKey).build();
 
             Refund refund = Refund.create(params, options);
 
@@ -95,7 +95,8 @@ public class StripePaymentGateway implements PaymentGateway {
     @Override
     public PaymentStatus verifyPaymentStatus(String providerTransactionId) throws PermanentGatewayException {
         if (providerTransactionId == null || providerTransactionId.isBlank()) {
-            throw new PermanentGatewayException("Provider Transaction ID is missing",
+            throw new PermanentGatewayException(
+                    "Provider Transaction ID is missing",
                     ErrorCodeConstant.INVALID_PROVIDER_ID,
                     HttpStatus.BAD_REQUEST);
         }
@@ -112,7 +113,8 @@ public class StripePaymentGateway implements PaymentGateway {
 
             // If Stripe explicitly says the ID doesn't exist, we can't confirm success.
             // We treat this as FAILED so the Reaper can reclaim the seat.
-            if (StripeErrorCode.RESOURCE_MISSING.equals(e.getStripeError() != null ? e.getStripeError().getCode() : null)) {
+            if (StripeErrorCode.RESOURCE_MISSING.equals(
+                    e.getStripeError() != null ? e.getStripeError().getCode() : null)) {
                 log.warn("Stripe transaction {} not found. Marking as FAILED for cleanup.", providerTransactionId);
                 return PaymentStatus.FAILED;
             }
@@ -132,7 +134,8 @@ public class StripePaymentGateway implements PaymentGateway {
     public RefundResponse fetchRefundStatus(String providerRefundId, String idempotencyKey) {
         try {
             if (providerRefundId == null) {
-                throw new BusinessException("Cannot fetch refund status without providerRefundId",
+                throw new BusinessException(
+                        "Cannot fetch refund status without providerRefundId",
                         ErrorCodeConstant.MISSING_REFUND_ID,
                         HttpStatus.BAD_REQUEST);
             }
@@ -147,8 +150,7 @@ public class StripePaymentGateway implements PaymentGateway {
         } catch (StripeException e) {
             log.error("Stripe refund fetch failed", e);
             if (e.getStatusCode() == 404) {
-                return new RefundResponse(null, GatewayStatus.UNKNOWN, BigDecimal.ZERO,
-                        "{}");
+                return new RefundResponse(null, GatewayStatus.UNKNOWN, BigDecimal.ZERO, "{}");
             }
             throw new BusinessException(
                     "Payment gateway error: " + e.getMessage(),

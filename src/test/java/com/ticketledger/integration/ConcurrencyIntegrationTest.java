@@ -74,7 +74,8 @@ public class ConcurrencyIntegrationTest {
             executor.submit(() -> {
                 try {
                     // Use RestTestClient for the request
-                    restClient.post()
+                    restClient
+                            .post()
                             .uri("/api/v1/bookings")
                             .header("Authorization", "Bearer " + authToken)
                             .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -122,28 +123,32 @@ public class ConcurrencyIntegrationTest {
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < numberOfThreads; i++) {
-                futures[i] = CompletableFuture.supplyAsync(() -> {
-                    try {
-                        latch.await();
+                futures[i] = CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                latch.await();
 
-                        CreateBookingRequest request = new CreateBookingRequest(
-                                SHOWTIME_ID,
-                                List.of(UUID.randomUUID()));
+                                CreateBookingRequest request =
+                                        new CreateBookingRequest(SHOWTIME_ID, List.of(UUID.randomUUID()));
 
-                        return restClient.post()
-                                .uri("/api/v1/bookings")
-                                .header("Authorization", "Bearer " + authToken)
-                                .header("Idempotency-Key", UUID.randomUUID().toString())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .body(request)
-                                .exchange()
-                                .returnResult(ApiResponse.class)
-                                .getResponseHeaders()
-                                .getFirst("X-Request-ID");
-                    } catch (Exception e) {
-                        return null;
-                    }
-                }, executor);
+                                return restClient
+                                        .post()
+                                        .uri("/api/v1/bookings")
+                                        .header("Authorization", "Bearer " + authToken)
+                                        .header(
+                                                "Idempotency-Key",
+                                                UUID.randomUUID().toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .body(request)
+                                        .exchange()
+                                        .returnResult(ApiResponse.class)
+                                        .getResponseHeaders()
+                                        .getFirst("X-Request-ID");
+                            } catch (Exception e) {
+                                return null;
+                            }
+                        },
+                        executor);
             }
 
             latch.countDown();
@@ -157,7 +162,6 @@ public class ConcurrencyIntegrationTest {
             traceIds.add(traceId);
         }
 
-        assertThat(traceIds).hasSize(numberOfThreads)
-                .as("Trace IDs must be unique per request (Context Leak check)");
+        assertThat(traceIds).hasSize(numberOfThreads).as("Trace IDs must be unique per request (Context Leak check)");
     }
 }

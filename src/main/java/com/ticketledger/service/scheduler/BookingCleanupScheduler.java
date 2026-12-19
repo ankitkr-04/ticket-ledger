@@ -1,4 +1,3 @@
-
 package com.ticketledger.service.scheduler;
 
 import java.time.Instant;
@@ -34,7 +33,10 @@ public class BookingCleanupScheduler {
     private final PaymentGateway paymentGateway;
 
     @Scheduled(fixedDelayString = "${booking.cleanup-interval-ms:60000}")
-    @SchedulerLock(name = "BookingCleanupScheduler_cleanupAndVerifyExpiredBookings", lockAtLeastFor = "${booking.cleanup.lock-at-least-for:PT30S}", lockAtMostFor = "${booking.cleanup.lock-at-most-for:PT10M}")
+    @SchedulerLock(
+            name = "BookingCleanupScheduler_cleanupAndVerifyExpiredBookings",
+            lockAtLeastFor = "${booking.cleanup.lock-at-least-for:PT30S}",
+            lockAtMostFor = "${booking.cleanup.lock-at-most-for:PT10M}")
     public void cleanupAndVerifyExpiredBookings() {
         Instant threshold = Instant.now().minusSeconds(bookingProperties.cleanupSafetyBufferSeconds());
         int pageSize = 50;

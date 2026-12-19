@@ -1,11 +1,12 @@
 package com.ticketledger.domain.entity;
 
+import jakarta.persistence.*;
+
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

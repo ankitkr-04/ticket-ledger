@@ -68,7 +68,8 @@ public class AdminReconciliationScheduler {
     @Scheduled(fixedDelay = 60000)
     @SchedulerLock(name = "AdminReconciliationScheduler_reconcilePayments")
     public void reconcileOrphanedRefunds() {
-        Instant threshold = Instant.now().minusSeconds(adminProperties.reconciliation().thresholdSeconds());
+        Instant threshold =
+                Instant.now().minusSeconds(adminProperties.reconciliation().thresholdSeconds());
         int processedCount = 0;
         int maxBatchSize = adminProperties.reconciliation().maxBatchSize();
 
@@ -90,7 +91,7 @@ public class AdminReconciliationScheduler {
     /**
      * Process ONE stuck job in a NEW transaction.
      * CRITICAL: This prevents holding DB connections during Stripe HTTP calls.
-     * 
+     *
      * @return true if a job was processed, false if no jobs remain
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -115,12 +116,14 @@ public class AdminReconciliationScheduler {
             RefundResponse response = executeRefund(ctx);
             completeRefund(ctx, response);
             log.info("✅ Reconciled ID {} as COMPLETED", auditLog.getId());
-            
-            alertAdmin(auditLog, "Refund Auto-Reconciled",
-                    "The system successfully reconciled a stuck refund operation.\n" +
-                            "Audit Log ID: " + auditLog.getId() + "\n" +
-                            "Booking ID: " + ctx.booking.getId() + "\n" +
-                            "Refund ID: " + response.providerRefundId());
+
+            alertAdmin(
+                    auditLog,
+                    "Refund Auto-Reconciled",
+                    "The system successfully reconciled a stuck refund operation.\n" + "Audit Log ID: "
+                            + auditLog.getId() + "\n" + "Booking ID: "
+                            + ctx.booking.getId() + "\n" + "Refund ID: "
+                            + response.providerRefundId());
 
         } catch (PermanentGatewayException e) {
             handlePermanentFailure(auditLog, e);
@@ -138,27 +141,26 @@ public class AdminReconciliationScheduler {
             throw new IllegalStateException("Skipping log ID " + auditLog.getId() + " - no booking target");
         }
 
-        Booking booking = bookingRepository.findByIdWithLock(auditLog.getBooking().getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "No booking found for booking ID: " + auditLog.getBooking().getId()));
+        Booking booking = bookingRepository
+                .findByIdWithLock(auditLog.getBooking().getId())
+                .orElseThrow(() -> new IllegalStateException("No booking found for booking ID: "
+                        + auditLog.getBooking().getId()));
 
-        Payment payment = paymentRepository.findByBookingId(booking.getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "No payment found for booking ID: " + booking.getId()));
+        Payment payment = paymentRepository
+                .findByBookingId(booking.getId())
+                .orElseThrow(() -> new IllegalStateException("No payment found for booking ID: " + booking.getId()));
 
         if (auditLog.getIdempotencyKey() == null) {
             markAsFailed(auditLog, booking, "No idempotency key found for reconciliation");
-             throw new IllegalStateException("No idempotency key found");
+            throw new IllegalStateException("No idempotency key found");
         }
-        
+
         return new ReconciliationContext(auditLog, booking, payment);
     }
 
     private RefundResponse executeRefund(ReconciliationContext ctx) {
         return paymentGateway.refundPayment(
-                ctx.payment.getProviderTransactionId(),
-                ctx.payment.getAmount(),
-                ctx.auditLog.getIdempotencyKey());
+                ctx.payment.getProviderTransactionId(), ctx.payment.getAmount(), ctx.auditLog.getIdempotencyKey());
     }
 
     private void completeRefund(ReconciliationContext ctx, RefundResponse response) {
@@ -168,33 +170,36 @@ public class AdminReconciliationScheduler {
     private void handlePermanentFailure(AdminAuditLog auditLog, Exception e) {
         log.error("Permanent error reconciling log ID: {}", auditLog.getId(), e);
         if (auditLog.getBooking() != null) {
-            bookingRepository.findByIdWithLock(auditLog.getBooking().getId())
+            bookingRepository
+                    .findByIdWithLock(auditLog.getBooking().getId())
                     .ifPresent(booking -> markAsPermanentFailure(
                             auditLog, booking, "Permanent reconciliation failure: " + e.getMessage()));
         }
-        alertAdmin(auditLog, "Refund Reconciliation Permanently Failed", 
-                   "Manual intervention required.\nError: " + e.getMessage());
+        alertAdmin(
+                auditLog,
+                "Refund Reconciliation Permanently Failed",
+                "Manual intervention required.\nError: " + e.getMessage());
     }
 
     private void handleRetryableFailure(AdminAuditLog auditLog, Exception e) {
-         log.error("Retryable/Business error reconciling log ID: {}", auditLog.getId(), e);
-         // Mark as failed in audit log but Booking stays CONFIRMED (reverted state)
-         if (auditLog.getBooking() != null) {
-             bookingRepository.findByIdWithLock(auditLog.getBooking().getId())
+        log.error("Retryable/Business error reconciling log ID: {}", auditLog.getId(), e);
+        // Mark as failed in audit log but Booking stays CONFIRMED (reverted state)
+        if (auditLog.getBooking() != null) {
+            bookingRepository
+                    .findByIdWithLock(auditLog.getBooking().getId())
                     .ifPresent(booking -> markAsFailed(auditLog, booking, "Reconciliation failed: " + e.getMessage()));
-         }
-         alertAdmin(auditLog, "Refund Reconciliation FAILED", 
-                    "Manual intervention required.\nError: " + e.getMessage());
+        }
+        alertAdmin(auditLog, "Refund Reconciliation FAILED", "Manual intervention required.\nError: " + e.getMessage());
     }
 
     private void handleUnknownFailure(AdminAuditLog auditLog, Exception e) {
         log.error("Unknown error reconciling log ID: {}", auditLog.getId(), e);
         if (auditLog.getBooking() != null) {
-             bookingRepository.findByIdWithLock(auditLog.getBooking().getId())
+            bookingRepository
+                    .findByIdWithLock(auditLog.getBooking().getId())
                     .ifPresent(booking -> markAsFailed(auditLog, booking, "Reconciliation failed: " + e.getMessage()));
         }
-        alertAdmin(auditLog, "Refund Reconciliation FAILED", 
-                   "Manual intervention required.\nError: " + e.getMessage());
+        alertAdmin(auditLog, "Refund Reconciliation FAILED", "Manual intervention required.\nError: " + e.getMessage());
     }
 
     /**
@@ -262,8 +267,10 @@ public class AdminReconciliationScheduler {
         auditLog.setReason(auditLog.getReason() + " | ERROR: " + reason);
         adminAuditLogRepository.save(auditLog);
 
-        log.warn("⚠️ Marked audit log {} as PERMANENT_FAILURE and moved booking {} to REFUND_FAILED",
-                auditLog.getId(), booking.getId());
+        log.warn(
+                "⚠️ Marked audit log {} as PERMANENT_FAILURE and moved booking {} to REFUND_FAILED",
+                auditLog.getId(),
+                booking.getId());
     }
 
     private void alertAdmin(AdminAuditLog auditLog, String subject, String body) {

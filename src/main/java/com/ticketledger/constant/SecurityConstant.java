@@ -1,6 +1,5 @@
 package com.ticketledger.constant;
 
-
 /**
  * Security-related constants including token prefixes and algorithms.
  * Centralizes crypto and authentication magic strings.
@@ -33,5 +32,4 @@ public final class SecurityConstant {
      * 32 bytes = 256 bits = sufficient entropy for refresh tokens.
      */
     public static final int SECURE_RANDOM_BYTES = 32;
-
 }

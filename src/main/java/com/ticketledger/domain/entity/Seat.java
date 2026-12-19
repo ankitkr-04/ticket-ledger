@@ -1,12 +1,13 @@
 package com.ticketledger.domain.entity;
 
+import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.SeatStatus;
 
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

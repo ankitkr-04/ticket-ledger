@@ -30,5 +30,4 @@ public class NotificationService {
     public void sendRefundNotification(BookingRefundEvent event) {
         emailService.sendRefundNotification(event.bookingId(), event.userEmail(), event.amount());
     }
-
 }

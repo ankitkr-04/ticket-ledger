@@ -2,6 +2,8 @@ package com.ticketledger.api.controller;
 
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,7 +17,6 @@ import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.booking.BookingCreationService;
 import com.ticketledger.service.context.BookingRequestContext;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -34,9 +35,6 @@ public class BookingController {
 
         BookingResponse booking = bookingCreationService.createBooking(request, currentUser.getId(), idempotencyKey);
 
-        return new ResponseEntity<>(
-                ApiResponse.success(booking, requestContext.getRequestId()),
-                HttpStatus.CREATED);
+        return new ResponseEntity<>(ApiResponse.success(booking, requestContext.getRequestId()), HttpStatus.CREATED);
     }
 }
-

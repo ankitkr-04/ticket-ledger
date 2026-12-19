@@ -2,6 +2,8 @@ package com.ticketledger.domain.entity;
 
 import java.time.Instant;
 
+import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
@@ -12,7 +14,6 @@ import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.exception.domain.ShowtimeClosedException;
 import com.ticketledger.exception.domain.ShowtimeExpiredException;
 
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

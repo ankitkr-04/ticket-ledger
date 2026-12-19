@@ -3,6 +3,8 @@ package com.ticketledger.exception;
 import java.util.HashMap;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -25,7 +27,6 @@ import com.ticketledger.constant.ErrorMessageConstant;
 import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.service.context.BookingRequestContext;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -44,40 +45,45 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex,
-            HttpHeaders headers,
-            HttpStatusCode status,
-            WebRequest request) {
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 
         Map<String, Object> errors = new HashMap<>();
-        ex.getBindingResult().getFieldErrors()
+        ex.getBindingResult()
+                .getFieldErrors()
                 .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
 
-        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCodeConstant.INVALID_REQUEST,
-                ErrorMessageConstant.VALIDATION_FAILED, errors);
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ErrorCodeConstant.INVALID_REQUEST,
+                ErrorMessageConstant.VALIDATION_FAILED,
+                errors);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
-        return buildResponse(HttpStatus.FORBIDDEN, ErrorCodeConstant.ACCESS_DENIED,
-                ErrorMessageConstant.ACCESS_DENIED, null);
+        return buildResponse(
+                HttpStatus.FORBIDDEN, ErrorCodeConstant.ACCESS_DENIED, ErrorMessageConstant.ACCESS_DENIED, null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        String detail = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
-        return buildResponse(HttpStatus.CONFLICT, ErrorCodeConstant.DATA_INTEGRITY_VIOLATION,
-                ErrorMessageConstant.DATA_INTEGRITY_VIOLATION, Map.of("detail", detail));
+        String detail =
+                ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ErrorCodeConstant.DATA_INTEGRITY_VIOLATION,
+                ErrorMessageConstant.DATA_INTEGRITY_VIOLATION,
+                Map.of("detail", detail));
     }
 
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
-            HttpMessageNotReadableException ex,
-            HttpHeaders headers,
-            HttpStatusCode status,
-            WebRequest request) {
-        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCodeConstant.MALFORMED_REQUEST,
-                ErrorMessageConstant.MALFORMED_REQUEST, null);
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ErrorCodeConstant.MALFORMED_REQUEST,
+                ErrorMessageConstant.MALFORMED_REQUEST,
+                null);
     }
 
     @Override
@@ -86,46 +92,48 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers,
             HttpStatusCode status,
             WebRequest request) {
-        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCodeConstant.MISSING_REQUEST_PARAMETER,
-                ex.getMessage(), Map.of("parameterName", ex.getParameterName(), "parameterType", ex.getParameterType()));
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ErrorCodeConstant.MISSING_REQUEST_PARAMETER,
+                ex.getMessage(),
+                Map.of("parameterName", ex.getParameterName(), "parameterType", ex.getParameterType()));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleAllUncaughtException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception: {}", ex.getClass().getName(), ex);
         Map<String, Object> context = Map.of(
-                "exceptionType", ex.getClass().getSimpleName(),
-                "exceptionMessage", ex.getMessage() == null ? "" : ex.getMessage());
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodeConstant.INTERNAL_ERROR,
-                ErrorMessageConstant.UNEXPECTED_ERROR, context);
+                "exceptionType",
+                ex.getClass().getSimpleName(),
+                "exceptionMessage",
+                ex.getMessage() == null ? "" : ex.getMessage());
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                ErrorCodeConstant.INTERNAL_ERROR,
+                ErrorMessageConstant.UNEXPECTED_ERROR,
+                context);
     }
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResponse<Void>> handleAuthenticationException(AuthenticationException ex) {
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ApiResponse.error(
-                        ErrorCodeConstant.UNAUTHORIZED,
-                        ex.getMessage(),
-                        requestContext.getRequestId(),
-                        null
-                ));
+                        ErrorCodeConstant.UNAUTHORIZED, ex.getMessage(), requestContext.getRequestId(), null));
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<Object> handleConcurrencyFailure(
             PessimisticLockingFailureException ex, HttpServletRequest request) {
-        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ErrorCodeConstant.CONCURRENCY_FAILURE,
-                ErrorMessageConstant.RESOURCE_LOCKED_RETRY, null);
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ErrorCodeConstant.CONCURRENCY_FAILURE,
+                ErrorMessageConstant.RESOURCE_LOCKED_RETRY,
+                null);
     }
 
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
-            Exception ex,
-            @Nullable Object body,
-            HttpHeaders headers,
-            HttpStatusCode status,
-            WebRequest request) {
+            Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         HttpStatus httpStatus = HttpStatus.resolve(status.value());
         if (httpStatus == null) {
             httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
@@ -134,10 +142,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ResponseEntity<Object> buildResponse(
-            HttpStatus status,
-            String code,
-            String message,
-            Map<String, Object> context) {
+            HttpStatus status, String code, String message, Map<String, Object> context) {
         String requestId = requestContext.getRequestId();
         return new ResponseEntity<>(ApiResponse.error(code, message, requestId, context), status);
     }

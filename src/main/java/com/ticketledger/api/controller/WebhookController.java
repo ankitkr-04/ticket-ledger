@@ -26,8 +26,7 @@ public class WebhookController {
 
     @PostMapping("/payment")
     public ResponseEntity<Void> handlePaymentWebhook(
-            @RequestBody byte[] rawPayload,
-            @RequestHeader(STRIPE_SIGNATURE_HEADER) String signature) {
+            @RequestBody byte[] rawPayload, @RequestHeader(STRIPE_SIGNATURE_HEADER) String signature) {
 
         String payload = new String(rawPayload, StandardCharsets.UTF_8);
         PaymentWebhookRequest request = webhookAdapter.parseWebhook(payload, signature);

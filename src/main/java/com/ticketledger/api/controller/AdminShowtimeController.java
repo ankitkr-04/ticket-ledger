@@ -2,6 +2,8 @@ package com.ticketledger.api.controller;
 
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,7 +26,6 @@ import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.ShowtimeService;
 import com.ticketledger.service.context.BookingRequestContext;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -48,11 +49,8 @@ public class AdminShowtimeController {
         validateStatusRequest(request.status());
         UUID adminId = adminAuthorizationService.assertShowtimeAccess(showtimeId);
 
-        ShowtimePauseResponse response = showtimeService.pauseShowtime(
-                showtimeId,
-                request.reason(),
-                adminId,
-                idempotencyKey);
+        ShowtimePauseResponse response =
+                showtimeService.pauseShowtime(showtimeId, request.reason(), adminId, idempotencyKey);
 
         return ResponseEntity.ok(ApiResponse.success(response, requestContext.getRequestId()));
     }

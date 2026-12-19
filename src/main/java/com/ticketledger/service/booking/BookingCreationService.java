@@ -65,7 +65,6 @@ public class BookingCreationService {
     private final JsonMapper jsonMapper;
     private final BookingRequestContext requestContext;
 
-
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3)
     @BusinessMetric(name = "business.booking.attempt")
@@ -83,7 +82,7 @@ public class BookingCreationService {
 
         Booking booking = createAndSaveBooking(user, showtime);
         List<BookingSeat> bookingSeats = createAndSaveBookingSeats(booking, lockedSeats);
-        
+
         BigDecimal totalAmount = calculateTotalAmount(bookingSeats);
         Payment payment = createPendingPayment(booking, totalAmount);
 
@@ -94,8 +93,7 @@ public class BookingCreationService {
     }
 
     private void setTheaterContext(UUID showtimeId) {
-         showtimeRepository.findTheaterIdById(showtimeId)
-                 .ifPresent(requestContext::setTheaterId);
+        showtimeRepository.findTheaterIdById(showtimeId).ifPresent(requestContext::setTheaterId);
     }
 
     private List<Seat> reserveSeats(CreateBookingRequest request) {
@@ -108,9 +106,9 @@ public class BookingCreationService {
     }
 
     private Showtime verifyShowtime(UUID showtimeId) {
-        Showtime showtime = showtimeRepository.findById(showtimeId)
-                .orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
-        
+        Showtime showtime =
+                showtimeRepository.findById(showtimeId).orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
+
         // Context might depend on loaded showtime if not set earlier, but we set it from repo query
         requestContext.setTheaterId(showtime.getScreen().getTheater().getId());
         showtime.checkBookable();
@@ -118,12 +116,10 @@ public class BookingCreationService {
     }
 
     private User verifyUser(UUID userId) {
-        return userRepository.findById(userId)
+        return userRepository
+                .findById(userId)
                 .orElseThrow(() -> new BusinessException(
-                        "User not found",
-                        "USER_NOT_FOUND",
-                        HttpStatus.NOT_FOUND,
-                        Map.of("userId", userId)));
+                        "User not found", "USER_NOT_FOUND", HttpStatus.NOT_FOUND, Map.of("userId", userId)));
     }
 
     private Booking createAndSaveBooking(User user, Showtime showtime) {
@@ -149,9 +145,7 @@ public class BookingCreationService {
     }
 
     private BigDecimal calculateTotalAmount(List<BookingSeat> bookingSeats) {
-        return bookingSeats.stream()
-                .map(BookingSeat::getPriceAtBooking)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private void saveIdempotencyResponse(UUID idempotencyKey, BookingResponse response) {
@@ -190,12 +184,11 @@ public class BookingCreationService {
 
     private BookingResponse handleIdempotencyHit(UUID idempotencyKey) {
         var existingKeyOpt = idempotencyService.findKey(idempotencyKey);
-        if (existingKeyOpt.isEmpty() || existingKeyOpt.get().getResponseStatus() == null
+        if (existingKeyOpt.isEmpty()
+                || existingKeyOpt.get().getResponseStatus() == null
                 || existingKeyOpt.get().getResponseBody() == null) {
             throw new BusinessException(
-                    "Idempotent request in progress",
-                    ErrorCodeConstant.IDEMPOTENCY_IN_PROGRESS,
-                    HttpStatus.CONFLICT);
+                    "Idempotent request in progress", ErrorCodeConstant.IDEMPOTENCY_IN_PROGRESS, HttpStatus.CONFLICT);
         }
 
         var existingKey = existingKeyOpt.get();
@@ -217,7 +210,8 @@ public class BookingCreationService {
     }
 
     private BigDecimal calculatePrice(Seat seat) {
-        return bookingProperties.defaultBasePrice()
+        return bookingProperties
+                .defaultBasePrice()
                 .multiply(seat.getTier().getPriceMultiplier())
                 .setScale(2, java.math.RoundingMode.HALF_UP);
     }
@@ -235,12 +229,10 @@ public class BookingCreationService {
     private void validateSeats(List<UUID> requestedIds, List<Seat> lockedSeats, UUID requestShowtimeId) {
         if (lockedSeats.size() != requestedIds.size()) {
             List<UUID> foundIds = lockedSeats.stream().map(Seat::getId).toList();
-            List<UUID> missing = requestedIds.stream()
-                    .filter(id -> !foundIds.contains(id))
-                    .toList();
+            List<UUID> missing =
+                    requestedIds.stream().filter(id -> !foundIds.contains(id)).toList();
             throw new BusinessException(
-                    "Seats not found", "SEATS_NOT_FOUND",
-                    HttpStatus.BAD_REQUEST, Map.of("missingIds", missing));
+                    "Seats not found", "SEATS_NOT_FOUND", HttpStatus.BAD_REQUEST, Map.of("missingIds", missing));
         }
 
         List<UUID> unavailableIds = lockedSeats.stream()
@@ -252,15 +244,15 @@ public class BookingCreationService {
             throw new SeatAlreadyBookedException(unavailableIds);
         }
 
-        boolean allMatchShowtime = lockedSeats.stream()
-                .allMatch(s -> s.getShowtime().getId().equals(requestShowtimeId));
+        boolean allMatchShowtime =
+                lockedSeats.stream().allMatch(s -> s.getShowtime().getId().equals(requestShowtimeId));
 
         if (!allMatchShowtime) {
             throw new BusinessException(
-                    "Seats mismatch showtime", "INVALID_SHOWTIME_SEATS",
+                    "Seats mismatch showtime",
+                    "INVALID_SHOWTIME_SEATS",
                     HttpStatus.BAD_REQUEST,
                     Map.of("requestShowtimeId", requestShowtimeId));
         }
     }
 }
-

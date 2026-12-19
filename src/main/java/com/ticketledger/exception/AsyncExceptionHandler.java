@@ -19,16 +19,18 @@ public class AsyncExceptionHandler implements AsyncUncaughtExceptionHandler {
 
     @Override
     public void handleUncaughtException(Throwable ex, java.lang.reflect.Method method, Object... params) {
-        log.error("ASYNC FAILURE | Method: {} | Error: {} | Params: {}",
+        log.error(
+                "ASYNC FAILURE | Method: {} | Error: {} | Params: {}",
                 method.getName(),
                 ex.getMessage(),
                 Arrays.toString(params),
                 ex); // Exception as last arg ensures stack trace printing
-        meterRegistry.counter("async.execution.failure",
-
-                List.of(
-                        Tag.of("method", method.getName()),
-                        Tag.of("exception", ex.getClass().getSimpleName())))
+        meterRegistry
+                .counter(
+                        "async.execution.failure",
+                        List.of(
+                                Tag.of("method", method.getName()),
+                                Tag.of("exception", ex.getClass().getSimpleName())))
                 .increment();
     }
 }

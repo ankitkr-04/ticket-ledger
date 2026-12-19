@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.Query;
 
 import com.ticketledger.domain.entity.Screen;
 
-
 public interface ScreenRepository extends JpaRepository<Screen, UUID> {
 
     @Query("SELECT s.theater.id FROM Screen s WHERE s.id = :id")

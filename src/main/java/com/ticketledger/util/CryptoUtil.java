@@ -23,7 +23,7 @@ public final class CryptoUtil {
 
     /**
      * Generates a SHA-256 hash of the input string.
-     * 
+     *
      * @param input the string to hash
      * @return lowercase hex-encoded hash (64 characters)
      * @throws IllegalStateException if SHA-256 algorithm is not available
@@ -41,7 +41,7 @@ public final class CryptoUtil {
     /**
      * Generates a cryptographically secure opaque token using SecureRandom.
      * Suitable for refresh tokens, API keys, etc.
-     * 
+     *
      * @return Base64 URL-safe encoded string (43 characters)
      */
     public static String generateOpaqueToken() {
@@ -52,7 +52,7 @@ public final class CryptoUtil {
 
     /**
      * Converts byte array to lowercase hex string.
-     * 
+     *
      * @param bytes the byte array to convert
      * @return hex-encoded string
      */

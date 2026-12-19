@@ -116,10 +116,11 @@ class CryptoUtilTest {
     void constructor_ShouldThrowException_WhenInstantiated() {
         // Assert
         assertThatThrownBy(() -> {
-            // Use reflection to invoke private constructor
-            var constructor = CryptoUtil.class.getDeclaredConstructor();
-            constructor.setAccessible(true);
-            constructor.newInstance();
-        }).hasCauseInstanceOf(UnsupportedOperationException.class);
+                    // Use reflection to invoke private constructor
+                    var constructor = CryptoUtil.class.getDeclaredConstructor();
+                    constructor.setAccessible(true);
+                    constructor.newInstance();
+                })
+                .hasCauseInstanceOf(UnsupportedOperationException.class);
     }
 }

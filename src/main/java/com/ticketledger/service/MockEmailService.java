@@ -5,8 +5,6 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
-import com.ticketledger.service.EmailService;
-
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -40,8 +38,10 @@ public class MockEmailService implements EmailService {
 
         try {
             Thread.sleep(SMTP_LATENCY_MS);
-            log.info("💸 [Email Sent] To: {}, Subject: 'Booking Failed - Refund Initiated'. Amount: ${}",
-                    userEmail, amount);
+            log.info(
+                    "💸 [Email Sent] To: {}, Subject: 'Booking Failed - Refund Initiated'. Amount: ${}",
+                    userEmail,
+                    amount);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("❌ [Mock Email] Interrupted while sending refund email", e);

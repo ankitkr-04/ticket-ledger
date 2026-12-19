@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -13,9 +15,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.enums.BookingStatus;
-
-import jakarta.persistence.LockModeType;
-
 
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
@@ -30,7 +29,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /**
      * Find bookings by status that have expired (lockedUntil before now).
-     * 
+     *
      * @param status
      * @param now
      * @param pageable
@@ -50,11 +49,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
      * Check if showtime has any confirmed or completed bookings (sold tickets).
      * CRITICAL: Used to prevent pausing showtimes with active sold tickets.
      */
-    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED')")
+    @Query(
+            "SELECT COUNT(b) > 0 FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED')")
     boolean hasConfirmedBookings(@Param("showtimeId") UUID showtimeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD'")
     List<Booking> findHeldBookingsByShowtimeIdWithLock(UUID showtimeId);
-
 }

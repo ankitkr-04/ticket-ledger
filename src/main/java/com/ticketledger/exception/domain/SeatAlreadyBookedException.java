@@ -11,7 +11,10 @@ import com.ticketledger.exception.ApplicationException;
 
 public class SeatAlreadyBookedException extends ApplicationException {
     public SeatAlreadyBookedException(List<UUID> seatIds) {
-        super("Selected seats are already booked", ErrorCodeConstant.SEAT_ALREADY_BOOKED, HttpStatus.CONFLICT,
+        super(
+                "Selected seats are already booked",
+                ErrorCodeConstant.SEAT_ALREADY_BOOKED,
+                HttpStatus.CONFLICT,
                 Map.of("rejectedSeatIds", seatIds));
     }
 }

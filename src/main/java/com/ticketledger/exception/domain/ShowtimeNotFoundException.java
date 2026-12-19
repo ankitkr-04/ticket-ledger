@@ -10,7 +10,10 @@ import com.ticketledger.exception.ApplicationException;
 
 public class ShowtimeNotFoundException extends ApplicationException {
     public ShowtimeNotFoundException(UUID showtimeId) {
-        super("Showtime not found", ErrorCodeConstant.SHOWTIME_NOT_FOUND, HttpStatus.NOT_FOUND,
+        super(
+                "Showtime not found",
+                ErrorCodeConstant.SHOWTIME_NOT_FOUND,
+                HttpStatus.NOT_FOUND,
                 Map.of("showtimeId", showtimeId));
     }
 }

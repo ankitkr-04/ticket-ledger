@@ -3,6 +3,8 @@ package com.ticketledger.domain.repository;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -10,9 +12,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.PaymentStatus;
-
-import jakarta.persistence.LockModeType;
-
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
@@ -29,7 +28,6 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> findFirstByBookingIdOrderByCreatedAtDesc(@Param("bookingId") UUID bookingId);
 
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.status = :status")
-    Optional<Payment> findFirstByBookingIdAndStatus(@Param("bookingId") UUID bookingId,
-            @Param("status") PaymentStatus status);
-
+    Optional<Payment> findFirstByBookingIdAndStatus(
+            @Param("bookingId") UUID bookingId, @Param("status") PaymentStatus status);
 }

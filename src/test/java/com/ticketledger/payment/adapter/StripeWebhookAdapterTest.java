@@ -38,10 +38,7 @@ class StripeWebhookAdapterTest {
     @BeforeEach
     void setUp() {
         StripeProperties properties = new StripeProperties(
-                "sk_test_dummy",
-                new StripeProperties.Webhook(WEBHOOK_SECRET),
-                "INR",
-                "admin@test.local");
+                "sk_test_dummy", new StripeProperties.Webhook(WEBHOOK_SECRET), "INR", "admin@test.local");
         adapter = new StripeWebhookAdapter(properties, bookingPaymentService);
     }
 
@@ -50,7 +47,8 @@ class StripeWebhookAdapterTest {
         UUID paymentId = UUID.randomUUID();
         String providerTransactionId = "pi_3MtwBwLkdIwHu7ix28a3tqPa";
         String payload = successEventPayload(paymentId, providerTransactionId);
-        String signatureHeader = stripeSignatureHeader(payload, WEBHOOK_SECRET, Instant.now().getEpochSecond());
+        String signatureHeader =
+                stripeSignatureHeader(payload, WEBHOOK_SECRET, Instant.now().getEpochSecond());
 
         PaymentWebhookRequest request = adapter.parseWebhook(payload, signatureHeader);
 
@@ -66,8 +64,8 @@ class StripeWebhookAdapterTest {
         String payload = successEventPayload(paymentId, "pi_invalid_sig_case");
 
         // Signed with a different secret on purpose.
-        String invalidSignatureHeader = stripeSignatureHeader(payload, "whsec_wrong_secret",
-                Instant.now().getEpochSecond());
+        String invalidSignatureHeader = stripeSignatureHeader(
+                payload, "whsec_wrong_secret", Instant.now().getEpochSecond());
 
         assertThatThrownBy(() -> adapter.parseWebhook(payload, invalidSignatureHeader))
                 .isInstanceOf(InvalidWebhookSignatureException.class);
@@ -78,7 +76,8 @@ class StripeWebhookAdapterTest {
         UUID paymentId = UUID.randomUUID();
         String providerTransactionId = "pi_3MtwBwLkdIwHu7ix28a3tqPb";
         String payload = failedEventPayload(paymentId, providerTransactionId);
-        String signatureHeader = stripeSignatureHeader(payload, WEBHOOK_SECRET, Instant.now().getEpochSecond());
+        String signatureHeader =
+                stripeSignatureHeader(payload, WEBHOOK_SECRET, Instant.now().getEpochSecond());
 
         PaymentWebhookRequest request = adapter.parseWebhook(payload, signatureHeader);
 
@@ -90,10 +89,8 @@ class StripeWebhookAdapterTest {
 
     @Test
     void dispatchWebhook_shouldDelegateToBookingPaymentService() {
-        PaymentWebhookRequest request = new PaymentWebhookRequest(
-                UUID.randomUUID(),
-                PaymentStatus.SUCCESS,
-                "pi_dispatch_test");
+        PaymentWebhookRequest request =
+                new PaymentWebhookRequest(UUID.randomUUID(), PaymentStatus.SUCCESS, "pi_dispatch_test");
 
         adapter.dispatchWebhook(request);
 

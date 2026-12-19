@@ -3,6 +3,10 @@ package com.ticketledger.security;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -12,9 +16,6 @@ import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.service.context.BookingRequestContext;
 
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,14 +28,10 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     @Override
     public void commence(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            AuthenticationException authException) throws IOException, ServletException {
+            HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
+            throws IOException, ServletException {
         ApiResponse<Void> error = ApiResponse.error(
-                ErrorCodeConstant.UNAUTHORIZED,
-                authException.getMessage(),
-                requestContext.getRequestId(),
-                null);
+                ErrorCodeConstant.UNAUTHORIZED, authException.getMessage(), requestContext.getRequestId(), null);
 
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

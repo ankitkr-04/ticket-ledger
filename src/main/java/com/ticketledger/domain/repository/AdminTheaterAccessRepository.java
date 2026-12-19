@@ -14,13 +14,13 @@ import com.ticketledger.domain.entity.User;
 /**
  * Repository for AdminTheaterAccess entity operations.
  */
-
 public interface AdminTheaterAccessRepository extends JpaRepository<AdminTheaterAccess, UUID> {
 
     /**
      * Check if a user has access to a specific theater (active only)
      */
-    @Query("SELECT COUNT(ata) > 0 FROM AdminTheaterAccess ata WHERE ata.user.id = :userId AND ata.theater.id = :theaterId AND ata.revokedAt IS NULL")
+    @Query(
+            "SELECT COUNT(ata) > 0 FROM AdminTheaterAccess ata WHERE ata.user.id = :userId AND ata.theater.id = :theaterId AND ata.revokedAt IS NULL")
     boolean existsByUserIdAndTheaterId(@Param("userId") UUID userId, @Param("theaterId") UUID theaterId);
 
     /**

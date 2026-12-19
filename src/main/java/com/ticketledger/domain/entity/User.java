@@ -1,5 +1,7 @@
 package com.ticketledger.domain.entity;
 
+import jakarta.persistence.*;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
@@ -8,7 +10,6 @@ import org.hibernate.type.SqlTypes;
 import com.ticketledger.domain.base.SoftDeletableEntity;
 import com.ticketledger.domain.enums.UserRole;
 
-import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

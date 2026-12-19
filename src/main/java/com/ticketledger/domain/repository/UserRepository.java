@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.ticketledger.domain.entity.User;
 
-
 public interface UserRepository extends JpaRepository<User, UUID> {
 
     /**
