@@ -27,15 +27,16 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdWithLock(@Param("id") UUID id);
 
-    /**
-     * Find bookings by status that have expired (lockedUntil before now).
-     *
-     * @param status
-     * @param now
-     * @param pageable
-     * @return
-     */
-    List<Booking> findByStatusAndLockedUntilBefore(BookingStatus status, Instant now, Pageable pageable);
+    @Query("""
+            SELECT b FROM Booking b
+            WHERE b.status = :status AND b.lockedUntil < :threshold AND b.id > :afterId
+            ORDER BY b.id ASC
+            """)
+    List<Booking> findExpiredPage(
+            @Param("status") BookingStatus status,
+            @Param("threshold") Instant threshold,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
 
     /**
      * Magic method for user history, ordered by creation time descending.

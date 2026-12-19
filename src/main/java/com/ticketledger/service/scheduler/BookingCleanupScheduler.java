@@ -2,6 +2,7 @@ package com.ticketledger.service.scheduler;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,6 +26,9 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 @RequiredArgsConstructor
 @Slf4j
 public class BookingCleanupScheduler {
+    private static final int PAGE_SIZE = 50;
+    private static final UUID NIL_UUID = new UUID(0L, 0L);
+
     private final BookingProperties bookingProperties;
     private final BookingExpirationService bookingExpirationService;
     private final SeatReclamationService seatReclamationService;
@@ -39,16 +43,19 @@ public class BookingCleanupScheduler {
             lockAtMostFor = "${booking.cleanup.lock-at-most-for:PT10M}")
     public void cleanupAndVerifyExpiredBookings() {
         Instant threshold = Instant.now().minusSeconds(bookingProperties.cleanupSafetyBufferSeconds());
-        int pageSize = 50;
+        UUID cursor = NIL_UUID;
         int totalProcessed = 0;
 
-        // Process ALL pages — always re-query page 0 since processed bookings
-        // change status and drop out of the result set.
+        // Bookings left HELD (gateway PENDING, or processing threw) must not re-enter
+        // this sweep,
+        // otherwise the loop never drains while holding the ShedLock. The next
+        // scheduled run retries them.
         List<Booking> batch;
         do {
-            batch = bookingRepository.findByStatusAndLockedUntilBefore(
-                    BookingStatus.HELD, threshold, PageRequest.of(0, pageSize));
+            batch = bookingRepository.findExpiredPage(
+                    BookingStatus.HELD, threshold, cursor, PageRequest.ofSize(PAGE_SIZE));
             for (Booking booking : batch) {
+                cursor = booking.getId();
                 try {
                     processCleanup(booking);
                     totalProcessed++;
@@ -56,7 +63,7 @@ public class BookingCleanupScheduler {
                     log.error("Cleanup failed for booking {}: {}", booking.getId(), e.getMessage());
                 }
             }
-        } while (!batch.isEmpty());
+        } while (batch.size() == PAGE_SIZE);
 
         if (totalProcessed > 0) {
             log.info("Cleanup processed {} expired bookings", totalProcessed);
