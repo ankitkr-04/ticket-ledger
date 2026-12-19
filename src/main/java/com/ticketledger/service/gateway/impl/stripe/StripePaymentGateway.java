@@ -44,7 +44,7 @@ public class StripePaymentGateway implements PaymentGateway {
     public RefundResponse refundPayment(String providerTransactionId, BigDecimal amount, String idempotencyKey) {
         try {
             RefundCreateParams params = RefundCreateParams.builder()
-                    .setCharge(providerTransactionId)
+                    .setPaymentIntent(providerTransactionId)
                     .setAmount(amount.movePointRight(2).longValueExact()) // Stripe expects cents
                     .build();
 
