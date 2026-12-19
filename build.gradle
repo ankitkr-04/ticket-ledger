@@ -1,9 +1,10 @@
 import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
+
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.0.1'
+	id 'org.springframework.boot' version '4.2.1'
 	id 'io.spring.dependency-management' version '1.1.7'
-	id 'com.github.ben-manes.versions' version '0.53.0'
+	id 'io.github.ben-manes.versions' version '0.67.0'
 }
 
 group = 'com.ticketledger'
@@ -34,32 +35,30 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-	implementation 'org.springframework.boot:spring-boot-starter-json'
-
-	implementation 'io.micrometer:micrometer-registry-prometheus'
-	implementation libs.micrometer.tracing
-
-	implementation libs.flyway.postgres
-	implementation libs.uuid
-
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 
-	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
-	developmentOnly libs.dotenv
+	// Boot BOM-managed (no versions)
+	implementation 'io.micrometer:micrometer-registry-prometheus'
+	implementation 'io.micrometer:micrometer-tracing'
+	implementation 'org.flywaydb:flyway-database-postgresql'
 
-	implementation libs.jjwt.api
-	runtimeOnly libs.jjwt.impl
-	runtimeOnly libs.jjwt.jackson
-
+	// Manually versioned (libs.versions.toml)
+	implementation libs.uuid
 	implementation libs.shedlock.spring
 	implementation libs.shedlock.jdbc
-
 	implementation libs.stripe
+	developmentOnly libs.dotenv
+
+	// JWT: Gson, not Jackson (Boot 4 is Jackson 3 only)
+	implementation libs.jjwt.api
+	runtimeOnly libs.jjwt.impl
+	runtimeOnly libs.jjwt.gson
+
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
 
 	compileOnly 'org.projectlombok:lombok'
-	runtimeOnly 'org.postgresql:postgresql'
-
 	annotationProcessor 'org.projectlombok:lombok'
+	runtimeOnly 'org.postgresql:postgresql'
 
 	testCompileOnly 'org.projectlombok:lombok'
 	testAnnotationProcessor 'org.projectlombok:lombok'
@@ -75,9 +74,9 @@ dependencies {
 	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 	testImplementation 'org.testcontainers:testcontainers-postgresql'
 
-	testImplementation libs.mockito.core
-	testImplementation libs.mockito.junit
-	testImplementation libs.awaitility
+	testImplementation 'org.mockito:mockito-core'
+	testImplementation 'org.mockito:mockito-junit-jupiter'
+	testImplementation 'org.awaitility:awaitility'
 
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -91,14 +90,13 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 def isNonStable = { String version ->
-    def stableKeyword = ['RELEASE', 'FINAL', 'GA'].any { version.toUpperCase().contains(it) }
-    def regex = /^[0-9,.v-]+(-r)?$/
-    return !stableKeyword && !(version ==~ regex)
+	def stableKeyword = ['RELEASE', 'FINAL', 'GA'].any { version.toUpperCase().contains(it) }
+	def regex = /^[0-9,.v-]+(-r)?$/
+	return !stableKeyword && !(version ==~ regex)
 }
 
 tasks.named("dependencyUpdates", DependencyUpdatesTask).configure {
-
-    rejectVersionIf {
-        isNonStable(candidate.version) && !isNonStable(currentVersion)
-    }
+	rejectVersionIf {
+		isNonStable(candidate.version) && !isNonStable(currentVersion)
+	}
 }
