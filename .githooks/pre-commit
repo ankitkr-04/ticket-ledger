@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged_java=$(git diff --cached --name-only --diff-filter=ACMR -- '*.java' || true)
+
+if [ -n "$staged_java" ]; then
+	# Run Spotless check/apply on the build, then re-stage formatted Java files
+	./gradlew --offline spotlessApply --daemon || ./gradlew spotlessApply --daemon
+	# shellcheck disable=SC2086
+	git add -- $staged_java
+fi
+
+# Block accidental secrets or large local artifacts
+if git diff --cached --name-only | grep -E '(^|/)\.env($|\.)|keystore\.jks$'; then
+	echo "Refusing to commit env/key material." >&2
+	exit 1
+fi
