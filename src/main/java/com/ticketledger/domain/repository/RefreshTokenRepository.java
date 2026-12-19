@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.RefreshToken;
 import com.ticketledger.domain.entity.User;
@@ -18,7 +19,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
             SELECT rt FROM RefreshToken rt
             WHERE rt.user.id = :userId AND rt.revoked = false AND rt.expiresAt > CURRENT_TIMESTAMP
                 """)
-    List<RefreshToken> findAllValidTokensByUser(UUID userId);
+    List<RefreshToken> findAllValidTokensByUser(@Param("userId") UUID userId);
 
     @Modifying
     void deleteByUser(User user);

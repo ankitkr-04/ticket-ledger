@@ -28,10 +28,10 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     Optional<Booking> findByIdWithLock(@Param("id") UUID id);
 
     @Query("""
-            SELECT b FROM Booking b
-            WHERE b.status = :status AND b.lockedUntil < :threshold AND b.id > :afterId
-            ORDER BY b.id ASC
-            """)
+                        SELECT b FROM Booking b
+                        WHERE b.status = :status AND b.lockedUntil < :threshold AND b.id > :afterId
+                        ORDER BY b.id ASC
+                        """)
     List<Booking> findExpiredPage(
             @Param("status") BookingStatus status,
             @Param("threshold") Instant threshold,
@@ -56,5 +56,5 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD'")
-    List<Booking> findHeldBookingsByShowtimeIdWithLock(UUID showtimeId);
+    List<Booking> findHeldBookingsByShowtimeIdWithLock(@Param("showtimeId") UUID showtimeId);
 }

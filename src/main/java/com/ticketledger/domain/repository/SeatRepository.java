@@ -28,7 +28,7 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
             "LEFT JOIN FETCH s.showtime "
             + // Fetch Showtime in same query
             "WHERE s.id IN :seatIds")
-    List<Seat> lockSeats(List<UUID> seatIds);
+    List<Seat> lockSeats(@Param("seatIds") List<UUID> seatIds);
 
     /**
      * Magic method to find available seats for a specific showtime.
