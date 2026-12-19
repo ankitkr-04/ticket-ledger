@@ -38,3 +38,5 @@ out/
 .agent/
 ### ENV files ###
 .env
+.env.*
+!.env.example
