@@ -6,8 +6,10 @@ import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.AdminProperties;
 import com.ticketledger.config.StripeProperties;
@@ -54,6 +56,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 @Slf4j
 public class AdminReconciliationScheduler {
 
+    public final PlatformTransactionManager transactionManager;
     private final AdminAuditLogRepository adminAuditLogRepository;
     private final BookingRepository bookingRepository;
     private final BookingSeatRepository bookingSeatRepository;
@@ -89,23 +92,24 @@ public class AdminReconciliationScheduler {
     }
 
     /**
-     * Process ONE stuck job in a NEW transaction.
-     * CRITICAL: This prevents holding DB connections during Stripe HTTP calls.
+     * Programmatic transaction: this method is also called from within this class,
+     * where a
+     * {@code @Transactional} proxy would be bypassed.
      *
      * @return true if a job was processed, false if no jobs remain
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean processNextStuckJob(Instant threshold) {
-        // Fetch ONE record with lock
-        var stuckLogOpt = adminAuditLogRepository.findNextStuckJobWithLock(threshold);
+        TransactionTemplate requiresNew = new TransactionTemplate(
+                transactionManager, new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW));
 
-        if (stuckLogOpt.isEmpty()) {
-            return false; // No more stuck jobs
-        }
-
-        AdminAuditLog auditLog = stuckLogOpt.get();
-        processStuckLog(auditLog);
-        return true;
+        return Boolean.TRUE.equals(requiresNew.execute(status -> {
+            var stuckLogOpt = adminAuditLogRepository.findNextStuckJobWithLock(threshold);
+            if (stuckLogOpt.isEmpty()) {
+                return false;
+            }
+            processStuckLog(stuckLogOpt.get());
+            return true;
+        }));
     }
 
     private void processStuckLog(AdminAuditLog auditLog) {
