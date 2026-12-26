@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="TicketLedger: cinema booking where a seat is sold exactly once. Java 25, Spring Boot 4.2, PostgreSQL 19, Stripe."></p>
+<p align="center"><picture><source media="(max-width: 767px)" srcset="docs/assets/banner-phone.svg"><img src="docs/assets/banner.svg" width="100%" alt="TicketLedger: Cinema booking where a seat is sold exactly once. Java 25, Spring Boot 4.2, PostgreSQL 19, Stripe."></picture></p>
 
 TicketLedger is the backend of a cinema booking platform. Selling a ticket looks simple until two people tap the same seat, a client retries after a timeout, or Stripe confirms a payment after the seat was released and sold to someone else. This project is about those moments. PostgreSQL is the only source of truth: there is no Redis, no message broker, and no lock outside the database.
 
