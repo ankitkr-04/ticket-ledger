@@ -1,31 +1,27 @@
 package com.ticketledger.service.booking;
 
-import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.domain.entity.Booking;
-import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.entity.Seat;
+import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.BookingRepository;
-import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.domain.repository.SeatRepository;
+import com.ticketledger.domain.repository.ShowtimeRepository;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.refund.RefundLedger;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,21 +31,26 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class BookingPaymentService {
 
+    private static final String NOT_ON_SALE =
+            "The payment came after the hold had ended, and the showtime is not on sale.";
+
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
-    private final BookingSeatRepository bookingSeatRepository;
-    private final SeatRepository seatRepository;
+    private final ShowtimeRepository showtimeRepository;
+    private final SeatOwnershipService seatOwnershipService;
+    private final RefundLedger refundLedger;
     private final ApplicationEventPublisher eventPublisher;
-    private final SeatReclamationService seatReclamationService;
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    /** Reads each row only after it is locked, so equal messages at the same time wait and then find the work done. */
+    @Transactional
     public void processPaymentWebhook(PaymentWebhookRequest request) {
         Payment payment = paymentRepository
                 .findByIdWithLock(request.paymentId())
                 .orElseThrow(() -> new ApplicationException(
                         ErrorCode.PAYMENT_NOT_FOUND, Map.of("paymentId", request.paymentId())));
 
-        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+        // Paid or refunded already: Stripe repeats messages, also days later. After FAILED the customer can try again.
+        if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
             return;
         }
 
@@ -66,9 +67,8 @@ public class BookingPaymentService {
             paymentRepository.save(payment);
 
             switch (booking.getStatus()) {
-                case HELD -> confirmBooking(booking);
-                case EXPIRED -> seatReclamationService.reclaimOrBumpSeats(booking.getId());
-                case SYSTEM_CANCELLED -> refundDisplacedCustomer(booking);
+                case HELD -> handlePaymentOfHold(booking, payment);
+                case EXPIRED -> handleLatePayment(booking, payment);
                 default ->
                     log.error("Payment {} succeeded for a booking in state {}", payment.getId(), booking.getStatus());
             }
@@ -79,31 +79,52 @@ public class BookingPaymentService {
         }
     }
 
-    /** The seats went to an earlier payer while this customer was still paying. */
-    private void refundDisplacedCustomer(Booking booking) {
-        eventPublisher.publishEvent(new BookingRefundEvent(
-                booking.getId(),
-                booking.getUser().getEmail(),
-                BigDecimal.ZERO,
-                "The seats were given to an earlier payer.",
-                Instant.now()));
+    private void handlePaymentOfHold(Booking booking, Payment payment) {
+        Instant heldUntil = booking.getLockedUntil();
+        boolean isLate = heldUntil != null && heldUntil.isBefore(Instant.now());
+
+        // Without a lock on the showtime: pausing takes that lock first and then waits for this booking. It cannot be
+        // paused either, because a pause would have ended the hold.
+        if (isLate
+                && !isOnSale(showtimeRepository.findById(booking.getShowtime().getId()))) {
+            booking.transitionTo(BookingStatus.EXPIRED);
+            seatOwnershipService.release(booking.getId());
+            refundLedger.requestForLatePayment(booking, payment, NOT_ON_SALE);
+        } else {
+            confirmBooking(booking, payment);
+        }
     }
 
-    private void confirmBooking(Booking booking) {
+    private static boolean isOnSale(Optional<Showtime> showtime) {
+        return showtime.map(Showtime::isBookable).orElse(false);
+    }
+
+    /**
+     * The hold was over, so whoever has a seat now keeps it, also if they are still paying. The late customer gets
+     * all seats back or the money.
+     */
+    private void handleLatePayment(Booking booking, Payment payment) {
+        if (!isOnSale(
+                showtimeRepository.findByIdWithSharedLock(booking.getShowtime().getId()))) {
+            refundLedger.requestForLatePayment(booking, payment, NOT_ON_SALE);
+        } else if (seatOwnershipService.takeBack(booking.getId())) {
+            confirmBooking(booking, payment);
+        } else {
+            refundLedger.requestForLatePayment(
+                    booking, payment, "The payment came after the hold had ended, and a seat is taken.");
+        }
+    }
+
+    private void confirmBooking(Booking booking, Payment payment) {
         booking.transitionTo(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
 
-        List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
-        bookingSeats.forEach(bs -> {
-            Seat seat = bs.getSeat();
-            seat.setStatus(SeatStatus.SOLD);
-            seatRepository.save(seat);
-        });
+        seatOwnershipService.markSold(booking.getId());
 
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 booking.getId(),
                 booking.getUser().getEmail(),
-                bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO, BigDecimal::add),
+                new Money(payment.getAmount(), payment.getCurrency()),
                 Instant.now()));
     }
 }

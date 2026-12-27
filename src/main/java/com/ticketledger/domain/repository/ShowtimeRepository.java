@@ -20,4 +20,9 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Showtime s WHERE s.id = :id")
     Optional<Showtime> findByIdWithLock(@Param("id") UUID id);
+
+    /** Many bookings can hold this lock together, but nobody can pause the showtime until they are done. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT s FROM Showtime s WHERE s.id = :id")
+    Optional<Showtime> findByIdWithSharedLock(@Param("id") UUID id);
 }

@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,6 +19,12 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payment p WHERE p.id = :id")
     Optional<Payment> findByIdWithLock(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId ORDER BY p.id")
+    List<Payment> lockAllOfBooking(@Param("bookingId") UUID bookingId);
+
+    Optional<Payment> findFirstByProviderTransactionId(String providerTransactionId);
 
     Optional<Payment> findByBookingId(UUID bookingId);
 

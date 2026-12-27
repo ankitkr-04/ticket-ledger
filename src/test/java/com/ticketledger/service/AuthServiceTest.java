@@ -104,7 +104,7 @@ class AuthServiceTest {
         assertThat(response.accessToken()).isEqualTo("mock-access-token");
         verify(refreshTokenRepository)
                 .save(argThat(token -> token.getTokenHash().equals(CryptoUtil.sha256(response.refreshToken()))));
-        assertThat(response.expiresInMs()).isEqualTo(900000L);
+        assertThat(response.expiresIn()).isEqualTo(900L);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());
@@ -147,7 +147,7 @@ class AuthServiceTest {
         assertThat(response.accessToken()).isEqualTo("mock-access-token");
         verify(refreshTokenRepository)
                 .save(argThat(token -> token.getTokenHash().equals(CryptoUtil.sha256(response.refreshToken()))));
-        assertThat(response.expiresInMs()).isEqualTo(900000L);
+        assertThat(response.expiresIn()).isEqualTo(900L);
 
         verify(authenticationManager)
                 .authenticate(argThat(auth ->

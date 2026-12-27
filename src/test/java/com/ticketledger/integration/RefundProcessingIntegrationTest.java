@@ -1,0 +1,512 @@
+package com.ticketledger.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.event.AdminAlertEvent;
+import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.dto.Money;
+import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.RefundAnswer.Unclear;
+import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.service.refund.RefundLedger;
+import com.ticketledger.service.refund.RefundProcessor;
+import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.PaidBookings;
+import com.ticketledger.support.PaidBookings.Ticket;
+import com.ticketledger.support.RefundSteps;
+
+import io.micrometer.core.instrument.MeterRegistry;
+
+/** A refund that did not finish at once: it is repeated without paying twice, and in the end a person is told. */
+@IntegrationTest
+@RecordApplicationEvents
+@Sql("/sql/seed_test_data.sql")
+class RefundProcessingIntegrationTest {
+
+    @Autowired
+    private PaidBookings bookings;
+
+    @Autowired
+    private RefundSteps steps;
+
+    @Autowired
+    private PaymentGateway gateway;
+
+    @Autowired
+    private RefundProcessor processor;
+
+    @Autowired
+    private RefundLedger ledger;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private ApplicationEvents events;
+
+    @BeforeEach
+    void createAdmin() {
+        bookings.createAdmin();
+    }
+
+    @Test
+    void refundAfterATimeoutIsFoundAtStripeAndNotSentAgain() {
+        Ticket ticket = refundWithUnclearAnswer();
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+        assertThat(bookings.paymentStatus(ticket)).isEqualTo("REFUNDED");
+        assertThat(bookings.seatStatus(ticket)).isEqualTo("AVAILABLE");
+        assertThat(events.stream(BookingRefundEvent.class))
+                .singleElement()
+                .satisfies(event -> assertThat(event.amount())
+                        .isEqualTo(new Money(event.amount().amount(), "INR")))
+                .satisfies(event -> assertThat(event.amount().amount()).isEqualByComparingTo("250.00"));
+    }
+
+    /** Stripe only repeats a stored 500, so the refund can come to light through the list alone. */
+    @Test
+    void storedErrorIsRepeatedWithTheSameKeyUntilTheRefundIsFound() {
+        Ticket ticket = refundWithUnclearAnswer();
+        steps.runJobWhenDue();
+        steps.runJobWhenDue();
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.runJobWhenDue();
+
+        var orders = ArgumentCaptor.forClass(RefundOrder.class);
+        verify(gateway, times(3)).refund(orders.capture());
+        assertThat(orders.getAllValues()).containsOnly(orders.getValue());
+        assertThat(orders.getValue().idempotencyKey()).isEqualTo("refund-" + steps.refundId(ticket));
+        verify(gateway, times(4)).findRefund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void nothingIsSentWhileStripeCannotListItsRefunds() {
+        Ticket ticket = refundWithUnclearAnswer();
+        when(gateway.findRefund(any())).thenReturn(Optional.of(new Unclear("down")));
+
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("OPEN");
+    }
+
+    @Test
+    void nothingIsSentOnceStripeMayHaveForgottenTheKey() {
+        Ticket ticket = refundWithUnclearAnswer();
+
+        steps.letHoursPass(ticket, 22);
+        steps.runJobWhenDue();
+        verify(gateway, times(2)).refund(any());
+
+        steps.letHoursPass(ticket, 1);
+        steps.runJobWhenDue();
+
+        verify(gateway, times(2)).refund(any());
+        verify(gateway, times(3)).findRefund(any());
+        assertThat(steps.status(ticket)).isEqualTo("OPEN");
+    }
+
+    @Test
+    void refundThatIsNeverFoundNeedsAPersonAfterADay() {
+        Ticket ticket = refundWithUnclearAnswer();
+        steps.letHoursPass(ticket, 25);
+
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_FAILED");
+        assertThat(bookings.seatStatus(ticket)).isEqualTo("SOLD");
+        assertThat(steps.auditOf(ticket)).containsExactly("REFUND PERMANENT_FAILURE");
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isEqualTo(PaidBookings.ADMIN_EMAIL))
+                .satisfies(alert ->
+                        assertThat(alert.message()).contains(ticket.bookingId().toString(), ticket.transactionId()));
+
+        steps.runJobWhenDue();
+        verify(gateway, times(2)).findRefund(any());
+    }
+
+    @Test
+    void refundIsStillFoundAfterALongOutage() {
+        Ticket ticket = refundWithUnclearAnswer();
+        steps.letHoursPass(ticket, 72);
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void refundThatWasNeverSentIsStillSentAfterALongOutage() {
+        Ticket ticket = refundWithUnclearAnswer();
+        reset(gateway);
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.letHoursPass(ticket, 72);
+        jdbc.update("UPDATE refunds SET attempts = 0, first_sent_at = NULL");
+
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void pendingRefundIsAskedAboutUntilItSucceedsAndNeverSentAgain() {
+        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        steps.stripeListsNothing();
+        steps.runJobWhenDue();
+        assertThat(steps.status(ticket)).isEqualTo("PENDING");
+
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void pendingRefundThatFailsMakesTheTicketValidAgain() {
+        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        steps.stripeLists(GatewayStatus.FAILED);
+
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(ticket)).isEqualTo("REFUSED");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+        assertThat(bookings.ownerOfSeat(ticket)).isEqualTo(ticket.bookingId());
+        assertThat(events.stream(BookingRefundEvent.class)).isEmpty();
+    }
+
+    @Test
+    void pendingRefundAlertsOncePerPersonAfterADayAndGoesOn() {
+        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeLists(GatewayStatus.PENDING);
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        steps.runJobWhenDue();
+        assertThat(events.stream(AdminAlertEvent.class)).isEmpty();
+
+        steps.letHoursPass(ticket, 25);
+        steps.runJobWhenDue();
+        steps.runJobWhenDue();
+
+        assertThat(events.stream(AdminAlertEvent.class)).hasSize(1);
+        assertThat(steps.status(ticket)).isEqualTo("PENDING");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 60", "3, 240", "7, 3600", "500, 3600"})
+    void pauseGrowsUpToAnHourWithSomeSpread(int attempts, int seconds) {
+        Ticket ticket = refundWithUnclearAnswer();
+        jdbc.update("UPDATE refunds SET attempts = ?", attempts - 1);
+
+        steps.runJobWhenDue();
+
+        long pause = jdbc.queryForObject("SELECT extract(epoch FROM next_attempt_at - now()) FROM refunds", Long.class);
+        assertThat(pause).isBetween(seconds - 10L, (long) (seconds * 1.2));
+        assertThat(steps.column(ticket, "attempts")).isEqualTo(String.valueOf(attempts));
+    }
+
+    @Test
+    void oneBadRefundDoesNotStopTheOthers() {
+        Ticket bad = refundWithUnclearAnswer();
+        Ticket good = refundWithUnclearAnswer();
+        jdbc.update("UPDATE bookings SET status = 'CONFIRMED' WHERE id = ?", bad.bookingId());
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(good)).isEqualTo("SUCCEEDED");
+        assertThat(steps.status(bad)).isEqualTo("OPEN");
+        assertThat(steps.column(bad, "last_error")).contains("Invalid booking status transition");
+        assertThat(steps.column(bad, "next_attempt_at > now()")).isEqualTo("true");
+        assertThat(events.stream(AdminAlertEvent.class)).isEmpty();
+
+        steps.letHoursPass(bad, 25);
+        steps.runJobWhenDue();
+        steps.runJobWhenDue();
+        assertThat(events.stream(AdminAlertEvent.class)).hasSize(1);
+    }
+
+    @Test
+    void jobCallsStripeOutsideOfATransaction() {
+        refundWithUnclearAnswer();
+        reset(gateway);
+        var inTransaction = new AtomicBoolean();
+        when(gateway.findRefund(any())).thenAnswer(call -> {
+            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return Optional.of(RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED));
+        });
+
+        steps.runJobWhenDue();
+
+        verify(gateway).findRefund(any());
+        assertThat(inTransaction).isFalse();
+    }
+
+    /** While the request waits for Stripe, the job runs and somebody else tries the same refund. */
+    @Test
+    void onlyOneAtATimeAsksStripe() throws Exception {
+        var stripeIsAsked = new CountDownLatch(1);
+        var stripeAnswers = new CountDownLatch(1);
+        when(gateway.refund(any())).thenAnswer(call -> {
+            stripeIsAsked.countDown();
+            assertThat(stripeAnswers.await(10, TimeUnit.SECONDS)).isTrue();
+            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED);
+        });
+        Ticket ticket = bookings.ticket();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> request = executor.submit(() -> steps.refund(ticket));
+            assertThat(stripeIsAsked.await(10, TimeUnit.SECONDS)).isTrue();
+
+            processor.process(steps.refundId(ticket));
+            assertThat(ledger.claim(steps.refundId(ticket))).isEmpty();
+            assertThat(steps.column(ticket, "next_attempt_at > now() + interval '100 seconds'"))
+                    .isEqualTo("true");
+
+            stripeAnswers.countDown();
+            request.get();
+        }
+
+        verify(gateway, times(1)).refund(any());
+        verify(gateway, times(1)).findRefund(any());
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void refundThatIsDueIsReservedOnlyOnce() throws Exception {
+        Ticket ticket = refundWithUnclearAnswer();
+        UUID refundId = steps.refundId(ticket);
+        jdbc.update("UPDATE refunds SET next_attempt_at = now() - interval '1 second'");
+        reset(gateway);
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 8; i++) {
+                executor.execute(() -> processor.process(refundId));
+            }
+        }
+
+        verify(gateway, times(1)).findRefund(any());
+        assertThat(events.stream(BookingRefundEvent.class).count()).isLessThanOrEqualTo(1);
+        assertThat(steps.auditOf(ticket)).containsExactly("REFUND COMPLETED");
+    }
+
+    /** An error, unlike an exception, ends the thread the way a stopped server does. */
+    @Test
+    void adminRefundSurvivesAServerThatStops() {
+        when(gateway.refund(any())).thenThrow(new StackOverflowError("the server stops"));
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        assertThat(steps.status(ticket)).isEqualTo("OPEN");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");
+
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.runJobWhenDue();
+
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void latePaymentIsRefundedAtOnce() {
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        Ticket late = bookings.tooLate();
+        UUID owner = bookings.ownerOfSeat(late);
+
+        steps.pay(late);
+
+        awaitStatus(late, "SUCCEEDED");
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED");
+        assertThat(bookings.paymentStatus(late)).isEqualTo("REFUNDED");
+        assertThat(bookings.ownerOfSeat(late)).isEqualTo(owner);
+        assertThat(bookings.seatStatus(late)).isEqualTo("SOLD");
+        assertThat(steps.auditOf(late)).containsExactly("AUTO_RECLAMATION_CONFLICT COMPLETED", "REFUND COMPLETED");
+    }
+
+    @Test
+    void refundOfALatePaymentSurvivesAServerThatStops() {
+        when(gateway.refund(any())).thenThrow(new StackOverflowError("the server stops"));
+        Ticket late = bookings.tooLate();
+        steps.pay(late);
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> verify(gateway).refund(any()));
+        assertThat(steps.status(late)).isEqualTo("OPEN");
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
+
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.runJobWhenDue();
+
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED");
+        assertThat(bookings.paymentStatus(late)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void refundOfALatePaymentThatCouldNotBeSavedIsFoundAgain() {
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        Ticket late = bookings.tooLate();
+        jdbc.execute("ALTER TABLE payments ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
+        try {
+            steps.pay(late);
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .untilAsserted(
+                            () -> assertThat(steps.column(late, "last_error")).contains("saving_fails"));
+        } finally {
+            jdbc.execute("ALTER TABLE payments DROP CONSTRAINT saving_fails");
+        }
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
+
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.runJobWhenDue();
+
+        verify(gateway, times(1)).refund(any());
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED");
+        assertThat(steps.column(late, "provider_refund_id")).isEqualTo("re_1");
+    }
+
+    /** A late payer has no ticket that could become valid again, so the money is still owed. */
+    @Test
+    void refusedRefundOfALatePaymentNeedsAPerson() {
+        steps.stripeIsUnclear();
+        Ticket late = bookings.tooLate();
+        steps.pay(late);
+        awaitFirstAttempt(late);
+        steps.stripeRefuses();
+
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(late)).isEqualTo("NEEDS_PERSON");
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED_MANUAL");
+        assertThat(steps.auditOf(late))
+                .containsExactly(
+                        "AUTO_RECLAMATION_CONFLICT COMPLETED", "AUTO_RECLAMATION_REFUND_FAILED PERMANENT_FAILURE");
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isNull());
+    }
+
+    @Test
+    void refundOfALatePaymentThatIsNeverFoundNeedsAPersonAfterADay() {
+        steps.stripeIsUnclear();
+        Ticket late = bookings.tooLate();
+        steps.pay(late);
+        awaitFirstAttempt(late);
+        steps.letHoursPass(late, 25);
+
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(late)).isEqualTo("NEEDS_PERSON");
+        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED_MANUAL");
+    }
+
+    @Test
+    void metricCountsWhatIsStillOwed() {
+        refundWithUnclearAnswer();
+        refundWithUnclearAnswer();
+        Ticket forAPerson = refundWithUnclearAnswer();
+        steps.letHoursPass(forAPerson, 25);
+        jdbc.update("UPDATE refunds SET next_attempt_at = now() - interval '1 second'");
+        processor.process(steps.refundId(forAPerson));
+        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.refund(bookings.ticket());
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.refund(bookings.ticket());
+
+        assertThat(openRefunds("open")).isEqualTo(2);
+        assertThat(openRefunds("pending")).isEqualTo(1);
+        assertThat(openRefunds("needs_person")).isEqualTo(1);
+    }
+
+    @Test
+    void databaseRefusesASecondRefundOfOnePayment() {
+        Ticket ticket = refundWithUnclearAnswer();
+        String copy = "INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason,"
+                + " booking_status_before, provider_idempotency_key) SELECT booking_id, payment_id, amount, currency,"
+                + " kind, reason, booking_status_before, 'another key' FROM refunds WHERE booking_id = ?";
+
+        assertThat(catchThrowable(() -> jdbc.update(copy, ticket.bookingId())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbc.update("UPDATE refunds SET status = 'REFUSED'");
+        assertThat(jdbc.update(copy, ticket.bookingId())).isEqualTo(1);
+    }
+
+    private Ticket refundWithUnclearAnswer() {
+        steps.stripeIsUnclear();
+        Ticket ticket = bookings.ticket();
+        assertThat(steps.refund(ticket).getStatus().value()).isEqualTo(202);
+        return ticket;
+    }
+
+    private void awaitFirstAttempt(Ticket ticket) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(
+                        () -> assertThat(steps.column(ticket, "last_error")).isNotNull());
+    }
+
+    private void awaitStatus(Ticket ticket, String status) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(steps.status(ticket)).isEqualTo(status));
+    }
+
+    private double openRefunds(String status) {
+        return meterRegistry
+                .get("business.refund.open")
+                .tag("status", status)
+                .gauge()
+                .value();
+    }
+}

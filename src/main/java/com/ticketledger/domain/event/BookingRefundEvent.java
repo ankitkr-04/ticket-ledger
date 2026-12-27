@@ -1,8 +1,9 @@
 package com.ticketledger.domain.event;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-public record BookingRefundEvent(
-        UUID bookingId, String userEmail, BigDecimal amount, String reason, Instant occurredAt) {}
+import com.ticketledger.dto.Money;
+
+/** The customer has the money back. */
+public record BookingRefundEvent(UUID bookingId, String userEmail, Money amount, String reason, Instant occurredAt) {}

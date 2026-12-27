@@ -8,8 +8,8 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 
 - **No double booking.** Seat rows are locked before their status is checked. In the test, five simultaneous requests for one seat give one booking and four conflicts.
 - **Safe retries.** Every booking carries an `Idempotency-Key`. A repeat returns the stored response, and the same key with a different body is rejected.
-- **The original payer wins.** If a payment is confirmed after the hold expired, the first customer gets the seat back, and anyone who bought it since is cancelled and refunded.
-- **Failures leave a trail.** A refund that fails becomes `REFUND_REQUIRED_MANUAL` with an audit entry, not a lost log line.
+- **Nobody loses a seat to a late payment.** If a payment is confirmed after the hold expired, the customer gets the seats only if all are still free, and otherwise the money back.
+- **A refund is never lost and never paid twice.** It is stored before Stripe is asked, repeated until the answer is clear, and given to a person after a day.
 - **Honest about its state.** What is missing or known to be wrong is written down in the [roadmap](docs/roadmap.md).
 
 ## The hard cases
@@ -21,9 +21,11 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | The client retries a booking | The first response is returned. No second booking. |
 | Stripe sends the same success twice | The payment row is locked first, and a payment already successful is left alone |
 | The customer leaves without paying | A job expires the hold and releases the seats |
-| Payment succeeds after the hold expired | Seats are reclaimed for the original payer in one transaction |
-| That seat was already resold | The later booking becomes `SYSTEM_CANCELLED` and is refunded after commit |
-| The automatic refund fails | `REFUND_REQUIRED_MANUAL`, plus an audit entry for an admin |
+| Payment succeeds after the hold expired | The customer gets the seats if all are still free |
+| One of the seats was taken since | Whoever has it keeps it, and the late payment is refunded after commit |
+| A bug tries to give a seat to a second booking | A unique index in PostgreSQL refuses it |
+| Stripe does not answer a refund | It stays open. A job looks it up at Stripe and repeats it only if it is not there. |
+| Stripe refuses a refund | An admin's ticket is valid again. A late payer has no ticket, so a person is told. |
 | Several servers run the same job | ShedLock lets one node run it |
 | Two shows overlap on one screen | A PostgreSQL exclusion constraint rejects the second |
 
@@ -59,26 +61,27 @@ stateDiagram-v2
     [*] --> HELD
     HELD --> CONFIRMED: payment succeeded
     HELD --> EXPIRED: hold ran out
-    HELD --> SYSTEM_CANCELLED: displaced while still paying
-    EXPIRED --> CONFIRMED: late payment, seats reclaimed
-    CONFIRMED --> SYSTEM_CANCELLED: displaced by the original payer
-    SYSTEM_CANCELLED --> REFUND_REQUIRED_MANUAL: refund failed
+    EXPIRED --> CONFIRMED: late payment, seats still free
+    EXPIRED --> REFUND_REQUIRED: late payment, a seat is taken
+    REFUND_REQUIRED --> REFUNDED
+    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused or unclear
     CONFIRMED --> REFUND_INITIATED: admin refund
     REFUND_INITIATED --> REFUNDED
-    REFUND_INITIATED --> REFUND_FAILED
+    REFUND_INITIATED --> CONFIRMED: refused
+    REFUND_INITIATED --> REFUND_FAILED: unclear
 ```
 
 `Booking.transitionTo` refuses any step that is not on the allowed list, so an illegal jump fails instead of being saved. The diagram shows the main paths; all of them are in [booking lifecycle](docs/booking-lifecycle.md).
 
-### Reclaiming a seat
+### When a hold runs out
 
 Every minute, a job looks at holds that ran out at least 30 seconds ago. If it knows the Stripe payment, it asks Stripe what happened before touching anything:
 
 - **Failed:** the booking expires and the seats are released.
 - **Still pending:** nothing changes until the next run.
-- **Succeeded:** the seats go to the original payer. If someone else bought them since, that booking is cancelled in the same transaction, and its refund starts only after the commit.
+- **Succeeded:** the booking is confirmed, because the seats were still held for it.
 
-The buffer covers slow webhooks and clock differences. The trade-offs are in [decision 007](docs/decisions/007_reclamation_and_lock_strategy.md).
+The buffer covers slow webhooks and clock differences. If a payment arrives after the seats were released, [decision 008](docs/decisions/008_late_payments_never_displace.md) says who gets them.
 
 ### Why these choices
 
@@ -111,7 +114,7 @@ curl -X POST localhost:8080/api/v1/bookings \
   -d '{"showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"]}'
 ```
 
-Every answer has the same shape: `success`, `data`, `error` with a machine-readable code, and `meta` with a request ID. Details: [API guide](docs/api.md).
+Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
 **Security:** access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
 
@@ -140,14 +143,16 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flywa
 ./gradlew test    # needs Docker
 ```
 
-66 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 180 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
 | `ConcurrencyIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
-| `BookingReclamationIntegrationTest` | Late payments, displaced bookings, failed refunds, the 30-second buffer, repeated reclaims |
+| `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
+| `BookingCleanupIntegrationTest` | Expired holds, verification at Stripe, the 30-second buffer |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
-| `AdminReconciliationIntegrationTest`, `AdminSecurityIntegrationTest` | Recovery of stuck refunds, and theatre-level access |
+| `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
+| `AdminSecurityIntegrationTest` | Theatre-level access |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
 
 ## Project layout

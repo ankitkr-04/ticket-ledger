@@ -17,7 +17,7 @@ import com.ticketledger.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
-/** Joins the transaction of the booking, so that the key and the booking are saved together or not at all. */
+/** Joins the transaction of the caller, so that the key and what it did are saved together or not at all. */
 @Service
 @RequiredArgsConstructor
 public class IdempotencyService {

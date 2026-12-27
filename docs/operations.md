@@ -30,18 +30,22 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `JWT_ACCESS_TOKEN_TTL` | no | Default `15m` |
 | `JWT_REFRESH_TOKEN_TTL` | no | Default `7d` |
 
+Settings of refunds are under `ticketledger.refund`: the pauses, and after how long a person is told. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
+
 Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=10m`.
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
 
-At Stripe, send `payment_intent.succeeded` and `payment_intent.payment_failed` to `/api/v1/webhooks/payment`. Set the endpoint's API version to the one of the `stripe-java` library in use; events of another version may not be readable.
+At Stripe, send these events to `/api/v1/webhooks/payment`: `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.created`, `refund.updated` and `refund.failed`. Without `refund.failed` nobody notices that a refund came back after it had worked. Set the endpoint's API version to the one of the `stripe-java` library in use; events of another version may not be readable.
+
+Keep some money in the Stripe balance. If it is too low for a refund, the customer waits.
 
 ## Background jobs
 
 | Job | Every | Does |
 |---|---|---|
 | `BookingCleanupScheduler` | minute | Releases holds that ran out more than 30 seconds ago, after asking Stripe where possible |
-| `AdminReconciliationScheduler` | minute | Finishes admin refunds that have been open for more than a minute, 50 at most |
+| `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 
 Each runs on one server at a time and may safely run twice. Expired idempotency keys and refresh tokens are not deleted yet, so these two tables grow.
 
@@ -58,6 +62,7 @@ Metrics of our own, next to the usual ones of Spring Boot:
 |---|---|---|
 | `business.booking.attempt` | `status`, `reason`, `theater_id` | `reason` is the error code. Many `SEAT_ALREADY_BOOKED` are normal in a rush; `INTERNAL_ERROR` never is. |
 | `business.booking.attempt.latency` | `status`, `theater_id` | Rises when customers wait for locks |
+| `business.refund.open` | `status` | Refunds that customers do not have yet. `needs_person` above zero: [somebody has to act](#who-is-still-owed-money). `open` that keeps growing: Stripe does not answer. Every server reports the same number, so do not add them up. |
 | `async.execution.failure` | `method`, `exception` | An email or another task after the commit failed |
 
 `theater_id` is `global` if the theatre is not known. A booking that needed retries counts once.
@@ -71,17 +76,42 @@ To find a request, search the log for the `X-Request-ID` that the client got. Re
 ### Who is still owed money
 
 ```sql
-SELECT b.id, b.status, p.id AS payment_id, p.amount, p.currency, p.provider_transaction_id
-FROM bookings b
-JOIN payments p ON p.booking_id = b.id
-WHERE b.status IN ('REFUND_REQUIRED_MANUAL', 'REFUND_FAILED')
-   OR (b.status = 'SYSTEM_CANCELLED' AND p.status = 'SUCCESS'
-       AND p.updated_at < now() - INTERVAL '10 minutes');
+SELECT r.id, r.status, r.kind, r.booking_id, r.amount, r.currency, p.provider_transaction_id, r.last_error, r.created_at
+FROM refunds r
+JOIN payments p ON p.id = r.payment_id
+WHERE r.status IN ('OPEN', 'PENDING', 'NEEDS_PERSON')
+ORDER BY r.status, r.created_at;
 ```
 
-Look up `provider_transaction_id` in Stripe's dashboard first: the refund may have worked without our knowing. Refund it there if it did not. The reason for a failure is in `admin_audit_log.reason`.
+`OPEN` and `PENDING` go on by themselves. `NEEDS_PERSON` waits for you, and an alert was sent to the admin who asked for the refund, or to `ADMIN_ALERT_EMAIL`.
 
-The last condition finds customers whose automatic refund never started because the server stopped. Run this query regularly until the [roadmap](roadmap.md#known-gaps) closes that gap.
+To solve a case:
+
+1. Look up `provider_transaction_id` in Stripe's dashboard. **The refund may have worked without our knowing.**
+2. If there is no refund that worked, make one there over the full amount. Stripe tells us, and the refund, the booking and the seats are finished by themselves.
+3. If a refund did work there and our row still says `NEEDS_PERSON`, its message was lost. Open the event at Stripe and send it again; Stripe allows this for 15 days. After that, close the case by hand as below, with the name of the refund (`re_...`).
+4. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand:
+
+```sql
+BEGIN;
+UPDATE payments SET status = 'REFUNDED', version = version + 1
+WHERE id = (SELECT payment_id FROM refunds WHERE id = '<refund>');
+UPDATE bookings SET status = 'REFUNDED', version = version + 1
+WHERE id = (SELECT booking_id FROM refunds WHERE id = '<refund>');
+WITH given_back AS (
+    UPDATE booking_seats SET released_at = now()
+    WHERE released_at IS NULL AND booking_id = (SELECT booking_id FROM refunds WHERE id = '<refund>')
+    RETURNING seat_id
+)
+UPDATE seats SET status = 'AVAILABLE', version = version + 1 WHERE id IN (SELECT seat_id FROM given_back);
+UPDATE refunds SET status = 'SUCCEEDED', provider_refund_id = '<how it was paid>', finished_at = now(), version = version + 1
+WHERE id = '<refund>';
+COMMIT;
+```
+
+A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but sends an alert. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
+
+Bookings that were already `REFUNDED` before the table `refunds` existed are not checked, because nothing had been released then.
 
 ### Give an admin a theatre
 

@@ -1,83 +1,25 @@
 package com.ticketledger.domain.listener;
 
-import java.math.BigDecimal;
-import java.util.UUID;
-
-import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.enums.AdminLogAction;
-import com.ticketledger.domain.enums.AdminLogStatus;
-import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.domain.event.BookingRefundEvent;
-import com.ticketledger.domain.repository.BookingRepository;
-import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.service.AdminAuditLogService;
-import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.domain.event.LatePaymentRefusedEvent;
+import com.ticketledger.service.refund.RefundProcessor;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class BookingRefundListener {
 
-    private final PaymentGateway paymentGateway;
-    private final PaymentRepository paymentRepository;
-    private final BookingRepository bookingRepository;
-    private final AdminAuditLogService adminAuditLogService;
+    private final RefundProcessor refundProcessor;
 
+    /** Only saves the customer a minute: if this is lost, the job finds the refund in the table. */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void handleRefundEvent(BookingRefundEvent event) {
-        // Only reclamation bump events should trigger automatic gateway refunds.
-        // Other refund events are already reconciled elsewhere and are notification-only.
-        if (event.amount() == null || event.amount().compareTo(BigDecimal.ZERO) != 0) {
-            log.debug(
-                    "Skipping automatic listener refund for booking {} (amount={})", event.bookingId(), event.amount());
-            return;
-        }
-
-        log.info("Processing async refund for bumped booking: {}", event.bookingId());
-
-        try {
-            Payment payment = paymentRepository
-                    .findFirstByBookingIdAndStatus(event.bookingId(), PaymentStatus.SUCCESS)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "No successful payment found to refund for booking " + event.bookingId()));
-
-            var response = paymentGateway.refundPayment(
-                    payment.requireProviderTransactionId(), payment.getAmount(), "reclaim-refund-" + event.bookingId());
-
-            payment.setStatus(PaymentStatus.REFUNDED);
-            payment.setProviderRefundId(response.providerRefundId());
-            paymentRepository.save(payment);
-
-            log.info("Refund successful for booking {}. Refund ID: {}", event.bookingId(), response.providerRefundId());
-
-        } catch (Exception e) {
-            log.error("Automated reclamation refund failed for booking {}: {}", event.bookingId(), e.getMessage());
-            handleRefundFailure(event.bookingId(), e.getMessage());
-        }
-    }
-
-    private void handleRefundFailure(UUID bookingId, @Nullable String error) {
-        // The customer is owed money, so an admin has to see it. See docs/failure-recovery.md.
-        bookingRepository.findById(bookingId).ifPresent(booking -> {
-            booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
-            bookingRepository.save(booking);
-
-            adminAuditLogService.logSystemAction(
-                    bookingId,
-                    AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED,
-                    AdminLogStatus.FAILED,
-                    "Automated refund failed. Manual intervention required. Reason: " + error);
-        });
+    public void refundLatePayment(LatePaymentRefusedEvent event) {
+        refundProcessor.process(event.refundId());
     }
 }

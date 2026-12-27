@@ -1,111 +1,107 @@
 package com.ticketledger.service.booking;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.domain.entity.Booking;
-import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.entity.Seat;
+import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.domain.enums.SeatStatus;
-import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.BookingRepository;
-import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.domain.repository.SeatRepository;
+import com.ticketledger.domain.repository.RefundRepository;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
-import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.IdempotencyService;
+import com.ticketledger.service.refund.RefundLedger;
+import com.ticketledger.service.refund.RefundProcessor;
+import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
 
+/** Refunds that an admin asks for. The request tries Stripe once; after that the refund goes on without it. */
 @Service
 @RequiredArgsConstructor
 public class BookingRefundService {
 
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
-    private final SeatRepository seatRepository;
-    private final BookingSeatRepository bookingSeatRepository;
+    private final RefundRepository refundRepository;
     private final TransactionTemplate transactionTemplate;
-    private final PaymentGateway paymentGateway;
-    private final AdminAuditLogService adminAuditLogService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final IdempotencyService idempotencyService;
+    private final RefundLedger refundLedger;
+    private final RefundProcessor refundProcessor;
 
-    public RefundResponse processAdminRefund(UUID bookingId, String reason, UUID adminId, String idempotencyKey) {
+    private record Request(UUID refundId, boolean isRepeat) {}
 
-        record RefundContext(Payment payment, UUID logId) {}
+    public RefundResponse refund(UUID bookingId, String reason, UUID adminId, UUID idempotencyKey) {
+        Request request = Objects.requireNonNull(
+                transactionTemplate.execute(status -> request(bookingId, reason, adminId, idempotencyKey)));
+        if (!request.isRepeat()) {
+            refundProcessor.process(request.refundId());
+        }
+        return answer(bookingId, request.refundId());
+    }
 
-        RefundContext context = Objects.requireNonNull(transactionTemplate.execute(status -> {
-            Booking booking = bookingRepository
-                    .findByIdWithLock(bookingId)
-                    .orElseThrow(() ->
-                            new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
+    private Request request(UUID bookingId, String reason, UUID adminId, UUID idempotencyKey) {
+        // Equal requests at the same time wait here for each other. The result is not needed: the refund itself says
+        // whether this is a repeat, also after the key was deleted.
+        String requestHash =
+                CryptoUtil.sha256(String.join("|", "refund", adminId.toString(), bookingId.toString(), reason));
+        idempotencyService.lock(idempotencyKey, adminId, requestHash);
 
-            if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.COMPLETED) {
-                throw new ApplicationException(ErrorCode.INVALID_REFUND_STATE, Map.of("status", booking.getStatus()));
-            }
+        List<Payment> payments = paymentRepository.lockAllOfBooking(bookingId);
+        Booking booking = bookingRepository
+                .findByIdWithLock(bookingId)
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
 
-            booking.transitionTo(BookingStatus.REFUND_INITIATED);
-            bookingRepository.save(booking);
-
-            var log = adminAuditLogService.createRefundLog(bookingId, adminId, reason, idempotencyKey);
-
-            Payment payment = paymentRepository
-                    .findByBookingId(booking.getId())
-                    .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
-                    .orElseThrow(() ->
-                            new ApplicationException(ErrorCode.PAYMENT_NOT_FOUND, Map.of("bookingId", bookingId)));
-
-            return new RefundContext(payment, log.getId());
-        }));
-
-        RefundResponse refundResponse;
-        try {
-            refundResponse = paymentGateway.refundPayment(
-                    context.payment().requireProviderTransactionId(),
-                    context.payment().getAmount(),
-                    idempotencyKey);
-        } catch (Exception e) {
-            transactionTemplate.executeWithoutResult(status -> {
-                Booking booking = bookingRepository.findByIdWithLock(bookingId).orElseThrow();
-                booking.transitionTo(BookingStatus.CONFIRMED);
-                bookingRepository.save(booking);
-
-                adminAuditLogService.failLog(context.logId(), e.getMessage());
-            });
-            throw e;
+        Optional<Refund> earlier = refundRepository.findByRequestKey(idempotencyKey);
+        if (earlier.isPresent()) {
+            requireSameRequest(earlier.get(), bookingId, reason, adminId);
+            return new Request(earlier.get().getId(), true);
         }
 
-        transactionTemplate.executeWithoutResult(status -> {
-            Booking booking = bookingRepository.findByIdWithLock(bookingId).orElseThrow();
-            booking.transitionTo(BookingStatus.REFUNDED);
-            bookingRepository.save(booking);
+        if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new ApplicationException(ErrorCode.INVALID_REFUND_STATE, Map.of("status", booking.getStatus()));
+        }
+        Payment payment = payments.stream()
+                .filter(candidate -> candidate.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst()
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.PAYMENT_NOT_FOUND, Map.of("bookingId", bookingId)));
 
-            List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(bookingId);
-            bookingSeats.forEach(bs -> {
-                Seat seat = bs.getSeat();
-                seat.setStatus(SeatStatus.AVAILABLE);
-                seatRepository.save(seat);
-            });
+        return new Request(refundLedger.requestByAdmin(booking, payment, reason, adminId, idempotencyKey), false);
+    }
 
-            adminAuditLogService.completeLog(context.logId(), refundResponse.providerRefundId());
+    private static void requireSameRequest(Refund earlier, UUID bookingId, String reason, UUID adminId) {
+        boolean isSame = earlier.getBooking().getId().equals(bookingId)
+                && earlier.getReason().equals(reason)
+                && earlier.getRequestedBy() != null
+                && earlier.getRequestedBy().getId().equals(adminId);
+        if (!isSame) {
+            throw new ApplicationException(ErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+    }
 
-            eventPublisher.publishEvent(new BookingRefundEvent(
-                    booking.getId(), booking.getUser().getEmail(), refundResponse.amount(), reason, Instant.now()));
-        });
-
-        return refundResponse;
+    /** Says how the refund stands now, whoever has worked on it. */
+    private RefundResponse answer(UUID bookingId, UUID refundId) {
+        Refund refund = refundRepository.findById(refundId).orElseThrow();
+        RefundResponse.Status status = switch (refund.getStatus()) {
+            case OPEN, PENDING -> RefundResponse.Status.IN_PROGRESS;
+            case SUCCEEDED -> RefundResponse.Status.SUCCEEDED;
+            case NEEDS_PERSON -> RefundResponse.Status.NEEDS_PERSON;
+            case REFUSED -> throw new ApplicationException(ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR);
+        };
+        return new RefundResponse(bookingId, refundId, status, new Money(refund.getAmount(), refund.getCurrency()));
     }
 }

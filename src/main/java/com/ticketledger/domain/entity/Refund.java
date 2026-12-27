@@ -1,0 +1,119 @@
+package com.ticketledger.domain.entity;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+
+import com.ticketledger.domain.base.BaseEntity;
+import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.enums.RefundKind;
+import com.ticketledger.domain.enums.RefundStatus;
+
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** Money that we owe a customer, from the moment we know it until they have it. */
+@Entity
+@Table(name = "refunds")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Refund extends BaseEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_id", nullable = false)
+    private Booking booking;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payment_id", nullable = false)
+    private Payment payment;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal amount;
+
+    @Column(nullable = false, length = 3)
+    private String currency;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RefundKind kind;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String reason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "requested_by")
+    private @Nullable User requestedBy;
+
+    /** The Idempotency-Key of the admin. */
+    @Column(name = "request_key")
+    private @Nullable UUID requestKey;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "booking_status_before", nullable = false, columnDefinition = "booking_status")
+    private BookingStatus bookingStatusBefore;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RefundStatus status = RefundStatus.OPEN;
+
+    /** Never changes: with a new key, Stripe could pay a second time. */
+    @Column(name = "provider_idempotency_key", nullable = false, updatable = false)
+    private String providerIdempotencyKey;
+
+    @Column(nullable = false)
+    private int attempts;
+
+    @Column(name = "first_sent_at")
+    private @Nullable Instant firstSentAt;
+
+    @Column(name = "next_attempt_at", nullable = false)
+    private Instant nextAttemptAt;
+
+    @Column(name = "provider_refund_id")
+    private @Nullable String providerRefundId;
+
+    /** Kept, because Stripe can still send us an older "succeeded" for a refund that has failed since. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "failed_provider_refund_ids", nullable = false, columnDefinition = "text[]")
+    private List<String> failedProviderRefundIds = new ArrayList<>();
+
+    @Column(name = "last_error", columnDefinition = "TEXT")
+    private @Nullable String lastError;
+
+    @Column(name = "alerted_at")
+    private @Nullable Instant alertedAt;
+
+    @Column(name = "finished_at")
+    private @Nullable Instant finishedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
+
+    public boolean isInProgress() {
+        return status == RefundStatus.OPEN || status == RefundStatus.PENDING;
+    }
+
+    public boolean hasFailed(String providerRefundId) {
+        return failedProviderRefundIds.contains(providerRefundId);
+    }
+}

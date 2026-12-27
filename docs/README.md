@@ -16,14 +16,14 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008, 009 and 010 are newer and right. Known differences:
 
 | Document | What is different today |
 |---|---|
-| [002 Lifecycle states](architecture/002_lifecycle_states.md) | A hold can also end as `SYSTEM_CANCELLED` |
+| [002 Lifecycle states](architecture/002_lifecycle_states.md) | Nobody is displaced any more, see [decision 008](decisions/008_late_payments_never_displace.md) |
 | [003 Sequence flows](architecture/003_sequence_flows.md) | A hold lasts 15 minutes, not 10. Flows A.1, C, E and F are not built, and flow A does not call Stripe yet. |
-| [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. |
-| [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. |
+| [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
+| [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. The format changed too, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
 | [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt |
 | [003 Concurrency](decisions/003_concurrency_model.md) | Since Java 24, `synchronized` no longer pins a virtual thread |
 | [005 Observability](decisions/005_observability_strategy.md) | There is one request ID per request, but no tracing and no JSON logs |
@@ -33,3 +33,4 @@ Pick the page that matches what you want to do. These pages describe the code as
 - Change the page in the same commit as the behaviour.
 - Do not copy lists that the code already holds. Link to the enum, the migration or Swagger.
 - A decision record is not rewritten when the decision changes. Add a new one and link both.
+- Write a decision record together with the change, and only for a choice that is hard to undo or that a new developer would ask about.

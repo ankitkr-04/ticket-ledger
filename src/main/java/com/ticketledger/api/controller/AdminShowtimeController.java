@@ -8,14 +8,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminShowtimeApi;
 import com.ticketledger.domain.enums.ShowtimeStatus;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.ShowtimeService;
-import com.ticketledger.service.context.BookingRequestContext;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,12 +25,11 @@ public class AdminShowtimeController implements AdminShowtimeApi {
 
     private final ShowtimeService showtimeService;
     private final AdminAuthorizationService adminAuthorizationService;
-    private final BookingRequestContext requestContext;
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<ShowtimePauseResponse>> updateShowtimeStatus(
-            UUID showtimeId, UpdateShowtimeStatusRequest request, String idempotencyKey) {
+    public ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
+            UUID showtimeId, UpdateShowtimeStatusRequest request, UUID idempotencyKey) {
 
         validateStatusRequest(request.status());
         UUID adminId = adminAuthorizationService.assertShowtimeAccess(showtimeId);
@@ -40,7 +37,7 @@ public class AdminShowtimeController implements AdminShowtimeApi {
         ShowtimePauseResponse response =
                 showtimeService.pauseShowtime(showtimeId, request.reason(), adminId, idempotencyKey);
 
-        return ResponseEntity.ok(ApiResponse.success(response, requestContext.getRequestId()));
+        return ResponseEntity.ok(response);
     }
 
     private static void validateStatusRequest(ShowtimeStatus requestedStatus) {

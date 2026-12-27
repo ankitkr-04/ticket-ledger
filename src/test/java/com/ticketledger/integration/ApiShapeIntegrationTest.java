@@ -1,0 +1,241 @@
+package com.ticketledger.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderRefund;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
+import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.support.IntegrationTest;
+
+import tools.jackson.databind.JsonNode;
+
+/** The JSON that clients rely on. It is read as plain JSON here, because our own records would hide a renamed field. */
+@IntegrationTest
+class ApiShapeIntegrationTest {
+
+    private static final String SHOWTIME = "01937b5c-a444-7000-8000-444444444444";
+    private static final String SEAT_1 = "01937b5c-a555-7000-8000-555555555551";
+    private static final String SEAT_2 = "01937b5c-a555-7000-8000-555555555552";
+    private static final String BOOKING_OF_THEATER_B = "01937b5c-8888-7000-8000-999999999999";
+
+    @Autowired
+    private RestTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PaymentGateway paymentGateway;
+
+    @Test
+    void tokensUseCamelCaseAndSeconds() {
+        JsonNode tokens = register();
+
+        assertThat(tokens.propertyNames())
+                .containsExactlyInAnyOrder("accessToken", "refreshToken", "tokenType", "expiresIn");
+        assertThat(tokens.get("expiresIn").asLong()).isEqualTo(900);
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void bookingIsTheWholeAnswerAndEachPriceNamesItsCurrency() {
+        var answer = book(token(), UUID.randomUUID(), SEAT_1, SEAT_2);
+
+        assertThat(answer.getStatus().value()).isEqualTo(201);
+        JsonNode booking = answer.getResponseBody();
+        assertThat(booking.propertyNames())
+                .containsExactlyInAnyOrder("bookingId", "status", "expiresAt", "seats", "total", "payment");
+        assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
+        assertMoney(booking.get("total"));
+        assertMoney(booking.at("/seats/0/price"));
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void errorFollowsTheStandardAndNamesTheSeats() {
+        String token = token();
+        book(token, UUID.randomUUID(), SEAT_1);
+
+        var answer = book(token, UUID.randomUUID(), SEAT_1, SEAT_2);
+
+        assertProblem(answer, 409, "SEAT_ALREADY_BOOKED");
+        assertThat(answer.getResponseBody().at("/context/rejectedSeatIds/0").asString())
+                .isEqualTo(SEAT_1);
+    }
+
+    @Test
+    void validationNamesEachWrongField() {
+        var answer = client.post()
+                .uri("/api/v1/auth/login")
+                .body(Map.of("email", "no-address"))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+
+        assertProblem(answer, 400, "INVALID_REQUEST");
+        JsonNode errors = answer.getResponseBody().get("errors");
+        assertThat(errors.valueStream().map(error -> error.get("field").asString()))
+                .contains("email", "password");
+        assertThat(errors.valueStream().map(error -> error.get("message").asString()))
+                .allMatch(message -> !message.isBlank());
+    }
+
+    @Test
+    void refusalByTheSecurityFiltersLooksTheSame() {
+        var answer = client.post()
+                .uri("/api/v1/auth/logout")
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+
+        assertProblem(answer, 401, "UNAUTHORIZED");
+        assertThat(answer.getResponseHeaders().getFirst("WWW-Authenticate")).startsWith("Bearer");
+    }
+
+    @Test
+    void refusalBySpringLooksTheSame() {
+        var answer = client.get()
+                .uri("/api/v1/auth/login")
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+
+        assertProblem(answer, 405, "METHOD_NOT_ALLOWED");
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void sameKeyForAnotherRequestIsUnprocessable() {
+        String token = token();
+        UUID key = UUID.randomUUID();
+        book(token, key, SEAT_1);
+
+        assertProblem(book(token, key, SEAT_2), 422, "IDEMPOTENCY_CONFLICT");
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void aShowThatIsNotOnSaleIsAConflict() {
+        String token = token();
+
+        jdbcTemplate.update("UPDATE showtimes SET status = 'PAUSED' WHERE id = ?::uuid", SHOWTIME);
+        assertProblem(book(token, UUID.randomUUID(), SEAT_1), 409, "SHOWTIME_CLOSED");
+
+        jdbcTemplate.update(
+                "UPDATE showtimes SET status = 'ACTIVE', start_time = now() - interval '5 minutes' WHERE id = ?::uuid",
+                SHOWTIME);
+        assertProblem(book(token, UUID.randomUUID(), SEAT_1), 409, "SHOWTIME_STARTED");
+    }
+
+    @Test
+    @Sql("/sql/seed_admin_security.sql")
+    void refundNamesTheAmountAndNothingInternal() {
+        jdbcTemplate.update("UPDATE bookings SET status = 'CONFIRMED' WHERE id = ?::uuid", BOOKING_OF_THEATER_B);
+        jdbcTemplate.update(
+                "UPDATE payments SET status = 'SUCCESS', currency = 'INR', provider_transaction_id = 'pi_1' "
+                        + "WHERE booking_id = ?::uuid",
+                BOOKING_OF_THEATER_B);
+        when(paymentGateway.refund(any())).thenAnswer(call -> {
+            RefundOrder order = call.getArgument(0);
+            return new Accepted(new ProviderRefund(
+                    "re_1", order.refundId(), "pi_1", GatewayStatus.SUCCEEDED, order.amount(), null));
+        });
+        String token = client.post()
+                .uri("/api/v1/auth/login")
+                .body(Map.of("email", "adminB@example.com", "password", "password"))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody()
+                .path("accessToken")
+                .asString();
+
+        var answer = refund(token);
+
+        assertThat(answer.getStatus().value()).isEqualTo(200);
+        JsonNode refund = answer.getResponseBody();
+        assertThat(refund.propertyNames()).containsExactlyInAnyOrder("bookingId", "refundId", "status", "amount");
+        assertMoney(refund.get("amount"));
+        assertThat(refund.toString()).doesNotContain("re_1");
+        assertThat(UUID.fromString(refund.path("refundId").asString())).isNotNull();
+
+        assertProblem(refund(token), 409, "INVALID_REFUND_STATE");
+    }
+
+    private EntityExchangeResult<JsonNode> refund(String token) {
+        return client.post()
+                .uri("/api/v1/admin/bookings/{id}/refund", BOOKING_OF_THEATER_B)
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .body(Map.of("reason", "The projector is broken"))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+    }
+
+    private static void assertMoney(JsonNode money) {
+        assertThat(money.propertyNames()).containsExactlyInAnyOrder("amount", "currency");
+        // A string, because many clients read a JSON number as a binary fraction.
+        assertThat(money.get("amount").isString()).isTrue();
+        assertThat(money.get("amount").asString()).matches("\\d+\\.\\d{2}");
+        assertThat(money.get("currency").asString()).isEqualTo("INR");
+    }
+
+    private static void assertProblem(EntityExchangeResult<JsonNode> answer, int status, String code) {
+        assertThat(answer.getStatus().value()).isEqualTo(status);
+        assertThat(answer.getResponseHeaders().getContentType())
+                .satisfies(type -> assertThat(type.isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .isTrue());
+        JsonNode problem = answer.getResponseBody();
+        assertThat(problem.propertyNames())
+                .containsAll(List.of("title", "status", "detail", "code", "requestId"))
+                .isSubsetOf("title", "status", "detail", "code", "requestId", "context", "errors");
+        assertThat(problem.path("status").asInt()).isEqualTo(status);
+        assertThat(problem.path("title").asString()).isNotBlank();
+        assertThat(problem.path("detail").asString()).isNotBlank();
+        assertThat(problem.path("code").asString()).isEqualTo(code);
+        assertThat(problem.path("requestId").asString())
+                .isEqualTo(answer.getResponseHeaders().getFirst("X-Request-ID"));
+    }
+
+    private EntityExchangeResult<JsonNode> book(String token, UUID key, String... seats) {
+        return client.post()
+                .uri("/api/v1/bookings")
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", key.toString())
+                .body(Map.of("showtimeId", SHOWTIME, "seatIds", List.of(seats)))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+    }
+
+    private String token() {
+        return register().path("accessToken").asString();
+    }
+
+    private JsonNode register() {
+        return client.post()
+                .uri("/api/v1/auth/register")
+                .body(Map.of("email", "shape@example.com", "password", "SecurePass123"))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+    }
+}

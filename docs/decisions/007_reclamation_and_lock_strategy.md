@@ -1,5 +1,7 @@
 # Decision 007: Reclamation & Lock Strategy (Late Payments)
 
+> **Partly replaced by [decision 008](008_late_payments_never_displace.md):** the original payer no longer takes the seat from somebody else.
+
 ## 📋 Purpose
 
 This document records the **trade-offs and implementation strategy** for handling late gateway confirmations in the critical window:

@@ -46,7 +46,7 @@ docker exec -i ticketledger-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
   < src/test/resources/sql/seed_test_data.sql
 ```
 
-Create an account. The answer contains an `access_token`:
+Create an account. The answer contains an `accessToken`:
 
 ```sh
 curl -X POST localhost:8080/api/v1/auth/register \
@@ -57,7 +57,7 @@ curl -X POST localhost:8080/api/v1/auth/register \
 Hold two seats with it:
 
 ```sh
-TOKEN=<access_token>
+TOKEN=<accessToken>
 curl -X POST localhost:8080/api/v1/bookings \
   -H "Authorization: Bearer $TOKEN" \
   -H "Idempotency-Key: $(uuidgen)" \
@@ -101,7 +101,8 @@ src/main/java/com/ticketledger
 ├── api/              one interface per area: routes and API documentation
 │   └── controller/   their implementations, kept thin
 ├── service/          the rules
-│   ├── booking/      create, pay, expire, reclaim, refund
+│   ├── booking/      create, pay, expire, ask for a refund, who owns a seat
+│   ├── refund/       pay money back and keep track of it
 │   ├── scheduler/    background jobs
 │   └── gateway/      calls to Stripe
 ├── payment/          calls from Stripe (webhooks)

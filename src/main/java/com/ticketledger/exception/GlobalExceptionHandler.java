@@ -1,7 +1,8 @@
 package com.ticketledger.exception;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -11,6 +12,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,7 +24,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.service.context.BookingRequestContext;
 
 import lombok.RequiredArgsConstructor;
@@ -82,9 +83,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        Map<String, Object> errors = new TreeMap<>();
-        ex.getFieldErrors().forEach(error -> errors.put(error.getField(), String.valueOf(error.getDefaultMessage())));
-        return answer(ErrorCode.INVALID_REQUEST, errors);
+        List<FieldProblem> errors = ex.getFieldErrors().stream()
+                .map(error -> new FieldProblem(error.getField(), String.valueOf(error.getDefaultMessage())))
+                .sorted(Comparator.comparing(FieldProblem::field).thenComparing(FieldProblem::message))
+                .toList();
+        ProblemDetail problem = Problem.of(ErrorCode.INVALID_REQUEST, requestContext.getRequestId());
+        problem.setProperty("errors", errors);
+        return ResponseEntity.of(problem).build();
     }
 
     @Override
@@ -113,7 +118,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case NOT_ACCEPTABLE -> ErrorCode.NOT_ACCEPTABLE;
             default -> status.is5xxServerError() ? ErrorCode.INTERNAL_ERROR : ErrorCode.API_ERROR;
         };
-        return ResponseEntity.status(status).headers(headers).body(body(code, Map.of()));
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .body(Problem.of(code, status, requestContext.getRequestId()));
     }
 
     private ResponseEntity<Object> answer(ErrorCode code) {
@@ -121,10 +128,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ResponseEntity<Object> answer(ErrorCode code, Map<String, Object> context) {
-        return ResponseEntity.status(code.getStatus()).body(body(code, context));
+        return ResponseEntity.status(code.getStatus()).body(Problem.of(code, requestContext.getRequestId(), context));
     }
 
-    private ApiResponse<Void> body(ErrorCode code, Map<String, Object> context) {
-        return ApiResponse.error(code, requestContext.getRequestId(), context);
-    }
+    record FieldProblem(String field, String message) {}
 }

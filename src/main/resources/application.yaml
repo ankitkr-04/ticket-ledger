@@ -32,6 +32,7 @@ spring:
       "[hibernate.order_updates]": true
 
 springdoc: # Documentation is switched on in the dev profile only.
+  default-produces-media-type: application/json
   api-docs:
     enabled: false
   swagger-ui:
@@ -72,11 +73,21 @@ ticketledger:
   admin:
     system-user-id: 00000000-0000-0000-0000-000000000000 # Created by migration V3
     alert-email: ${ADMIN_ALERT_EMAIL}
-    reconciliation:
-      interval: 1m
-      stuck-after: 1m
-      max-batch-size: 50
+
+  refund:
+    interval: 1m
+    batch-size: 50
+    time-budget: 1m # All jobs share one thread. What is left stays due for the next run.
+    lease: 2m # Longer than the three calls to Stripe that one attempt can make.
+    first-pause: 1m
+    longest-pause: 1h
+    send-for: 23h # Stripe forgets an idempotency key after 24 hours and would then pay again.
+    alert-after: 24h
+    lock-at-least-for: 30s
+    lock-at-most-for: 10m
 
   stripe:
     secret-key: ${STRIPE_SECRET_KEY}
     webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+    connect-timeout: 5s
+    read-timeout: 20s

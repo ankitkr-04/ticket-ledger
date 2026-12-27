@@ -1,9 +1,10 @@
 package com.ticketledger.service;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+
+import com.ticketledger.dto.Money;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -15,12 +16,12 @@ public class MockEmailService implements EmailService {
     private static final int SMTP_LATENCY_MS = 1000;
 
     @Override
-    public void sendBookingConfirmation(UUID bookingId, String userEmail, BigDecimal amount) {
+    public void sendBookingConfirmation(UUID bookingId, String userEmail, Money amount) {
         log.info("[Mock Email] Preparing confirmation for Booking ID: {}", bookingId);
 
         try {
             Thread.sleep(SMTP_LATENCY_MS);
-            log.info("[Mock Email] Sent to {} for amount ${}", userEmail, amount);
+            log.info("[Mock Email] Sent to {} for {} {}", userEmail, amount.amount(), amount.currency());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("[Mock Email] Interrupted while sending email", e);
@@ -28,15 +29,16 @@ public class MockEmailService implements EmailService {
     }
 
     @Override
-    public void sendRefundNotification(UUID bookingId, String userEmail, BigDecimal amount) {
+    public void sendRefundNotification(UUID bookingId, String userEmail, Money amount) {
         log.warn("[Mock Email] Sending REFUND NOTICE for Booking ID: {}", bookingId);
 
         try {
             Thread.sleep(SMTP_LATENCY_MS);
             log.info(
-                    "[Mock Email] To: {}, Subject: 'Booking Failed - Refund Initiated'. Amount: ${}",
+                    "[Mock Email] To: {}, Subject: 'Your money was paid back'. Amount: {} {}",
                     userEmail,
-                    amount);
+                    amount.amount(),
+                    amount.currency());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("[Mock Email] Interrupted while sending refund email", e);

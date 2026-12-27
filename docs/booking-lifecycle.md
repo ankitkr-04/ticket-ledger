@@ -6,7 +6,7 @@ How a seat is sold exactly once: the states, the steps between them, and the loc
 
 A booking is a record that is never deleted, only moved to another state. A seat has a status of its own (`AVAILABLE`, `HELD`, `SOLD`), so that one row per seat can be locked. **Whoever holds the lock on the seat row decides about the seat.** Everybody else waits, and then sees the new status.
 
-Both change in the same transaction. If they ever disagree, the booking is right.
+Both change in the same transaction. Which booking has a seat is written in `booking_seats`: the row without `released_at` is the owner, and the database allows only one for each seat.
 
 ## From click to ticket
 
@@ -18,7 +18,7 @@ sequenceDiagram
     participant S as Stripe
     C->>A: POST /bookings with Idempotency-Key
     A->>DB: insert the key, unless it exists
-    A->>DB: lock the seat rows, ordered by ID
+    A->>DB: lock the showtime (shared), then the seat rows, ordered by ID
     alt every seat is AVAILABLE
         A->>DB: seats HELD, booking HELD, payment PENDING
         A-->>C: 201
@@ -39,9 +39,8 @@ sequenceDiagram
 
 | Booking is | A successful payment does this |
 |---|---|
-| `HELD` | Confirms it and marks the seats as sold |
-| `EXPIRED` | Gives the seats back to this customer, see [late payments](failure-recovery.md#late-payments) |
-| `SYSTEM_CANCELLED` | Refunds, because an earlier payer has the seats |
+| `HELD` | Confirms it and marks the seats as sold. If the hold is over and the show has begun, it refunds |
+| `EXPIRED` | Gives the seats back if all are still free, otherwise refunds, see [late payments](failure-recovery.md#late-payments) |
 | Anything else | Records the payment and logs an error for a person to look at |
 
 **Expiring** (`BookingCleanupScheduler`) runs every minute and looks at holds that ran out more than 30 seconds ago. If a Stripe payment is known, it asks Stripe first and expires only what was not paid.
@@ -53,14 +52,17 @@ stateDiagram-v2
     [*] --> HELD
     HELD --> CONFIRMED: paid
     HELD --> EXPIRED: hold ran out, or showtime paused
-    HELD --> SYSTEM_CANCELLED: earlier payer takes the seats
-    EXPIRED --> CONFIRMED: paid late, seats taken back
-    CONFIRMED --> SYSTEM_CANCELLED: earlier payer takes the seats
-    SYSTEM_CANCELLED --> REFUND_REQUIRED_MANUAL: automatic refund failed
+    EXPIRED --> CONFIRMED: paid late, seats still free
+    EXPIRED --> REFUND_REQUIRED: paid late, seats taken or show not on sale
+    REFUND_REQUIRED --> REFUNDED: paid back
+    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused, or unclear for a day
     CONFIRMED --> REFUND_INITIATED: admin refund
-    REFUND_INITIATED --> REFUNDED: Stripe agreed
-    REFUND_INITIATED --> CONFIRMED: Stripe not reached
-    REFUND_INITIATED --> REFUND_FAILED: Stripe refused for good
+    REFUND_INITIATED --> REFUNDED: paid back
+    REFUND_INITIATED --> CONFIRMED: Stripe refused
+    REFUND_INITIATED --> REFUND_FAILED: unclear for a day, or the show began
+    REFUNDED --> REFUND_REQUIRED_MANUAL: the money came back to us
+    REFUND_FAILED --> REFUNDED: a person paid it back
+    REFUND_REQUIRED_MANUAL --> REFUNDED: a person paid it back
 ```
 
 `Booking.transitionTo` refuses every other step with an exception. The full list is in [BookingStatus](../src/main/java/com/ticketledger/domain/enums/BookingStatus.java).
@@ -70,18 +72,21 @@ stateDiagram-v2
 | `HELD` | Held | Not paid |
 | `CONFIRMED` | Sold | Paid |
 | `EXPIRED` | Released | Not paid, as far as we know |
-| `SYSTEM_CANCELLED` | Belong to someone else | Refunded automatically if it was paid |
-| `REFUND_INITIATED` | Still sold | Refund is running |
+| `REFUND_REQUIRED` | Released | Paid too late; the automatic refund is on its way |
+| `REFUND_INITIATED` | Still sold | Refund is running, which can take weeks if Stripe has to wait for our money |
 | `REFUNDED` | Released | Paid back |
 | `REFUND_FAILED` | Still sold | **Needs a person** |
-| `REFUND_REQUIRED_MANUAL` | Belong to someone else | **Needs a person: we owe this customer money** |
+| `REFUND_REQUIRED_MANUAL` | Released | **Needs a person: we owe this customer money** |
 
-`CANCELLED`, `COMPLETED` and `REFUND_REQUIRED` exist in the list, but no code reaches them yet. They belong to features on the [roadmap](roadmap.md).
+A refund that Stripe refuses puts the booking back to what it was before. `confirmed_at`, `completed_at` and `cancelled_at` are set by the step that they are named after, and a refused refund does not change them.
+
+`CANCELLED`, `COMPLETED` and `SYSTEM_CANCELLED` exist in the list, but no code reaches them. The first two belong to features on the [roadmap](roadmap.md).
 
 ## States of the others
 
-- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED` after an automatic refund. A `SUCCESS` is never taken back by a later webhook. After a refund by an admin the payment still says `SUCCESS`; that is a known gap.
-- **Showtime:** `ACTIVE` or `PAUSED`. Only an active showtime that has not begun can be booked. `INACTIVE` is not used yet.
+- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again.
+- **Refund:** a row of its own in `refunds`, see [failure recovery](failure-recovery.md#while-money-goes-back).
+- **Showtime:** `ACTIVE` or `PAUSED`. Only an active showtime that has not begun can be booked. It cannot be paused while tickets are sold or a refund by an admin is not finished, because the ticket is valid again if the refund is refused. `INACTIVE` is not used yet.
 
 ## Lock order
 
@@ -89,9 +94,11 @@ Two transactions that lock the same rows in a different order can wait for each 
 
 1. **Payment**
 2. **Booking**
-3. **Seats**, sorted by ID
+3. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
+4. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
+5. **Seats**, sorted by ID
 
-Two older places differ: expiring a booking changes the payment after the booking, and taking seats back changes the other customer's booking after the seats. If one of them meets a webhook at the wrong moment, PostgreSQL ends one of the two transactions. Nothing is lost, because Stripe repeats the webhook and the job runs again a minute later. Fixing the order is on the [roadmap](roadmap.md#known-gaps).
+Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
 
 And two rules that make the locks worth something:
 

@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface WebhookApi {
 
     @Operation(
-            summary = "Receive a payment result from Stripe",
+            summary = "Receive the result of a payment or refund from Stripe",
             description = "Only for Stripe, which signs the raw body. Event types that we do not use are accepted "
                     + "and ignored, because Stripe repeats every call that is not answered with 2xx.")
     @ApiError(value = ErrorCode.INVALID_WEBHOOK_SIGNATURE, when = "the signature does not match the body")
