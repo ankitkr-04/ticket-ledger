@@ -27,8 +27,8 @@ erDiagram
 | Table | What to know |
 |---|---|
 | `seats` | One row per seat **per showtime**, not per room. This is the row that gets locked. |
-| `bookings` | Never deleted. `locked_until` is the end of the hold. `displaced_by_booking_id` names the booking that took the seats. |
-| `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, for example after an expired hold. |
+| `bookings` | Never deleted. `locked_until` is the end of the hold. |
+| `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The schema allows several per booking, for later retries. The code creates one and in places expects one. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
 | `refresh_tokens` | Only a SHA-256 hash of the token. |
@@ -43,6 +43,7 @@ These hold even if the Java code has a bug:
 | Rule | How |
 |---|---|
 | Two showtimes on one screen cannot overlap | Exclusion constraint `no_screen_overlap` |
+| A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
 | A seat exists once per showtime | Unique on showtime, row and number |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
 | One active account per email | Unique index that ignores deleted users |
