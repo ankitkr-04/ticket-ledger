@@ -1,20 +1,84 @@
 [versions]
-jjwt = "0.13.0"
-stripe = "31.2.0"
-uuid = "5.2.0"
-shedlock = "7.6.0"
+# Tools
+spring-boot = "4.2.1"
+spotless = "8.12.0"
+palantir-java-format = "2.103.0"
+versions-plugin = "0.67.0"
+errorprone-plugin = "5.2.0"
+errorprone = "2.54.0"
+nullaway = "0.14.4"
+
+# Libraries that the Spring Boot BOM does not manage
 dotenv = "5.1.0"
+java-uuid-generator = "5.2.1"
+jjwt = "0.13.0"
+shedlock = "7.13.0"
+stripe = "35.0.0"
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+versions = { id = "io.github.ben-manes.versions", version.ref = "versions-plugin" }
+errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
 
 [libraries]
-uuid = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "uuid" }
+# Versions come from the Spring Boot BOM
+boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
+boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
+boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+boot-configuration-processor = { module = "org.springframework.boot:spring-boot-configuration-processor" }
+flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+lombok = { module = "org.projectlombok:lombok" }
+micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
+micrometer-tracing = { module = "io.micrometer:micrometer-tracing" }
+postgresql = { module = "org.postgresql:postgresql" }
 
+boot-starter-actuator-test = { module = "org.springframework.boot:spring-boot-starter-actuator-test" }
+boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
+boot-starter-flyway-test = { module = "org.springframework.boot:spring-boot-starter-flyway-test" }
+boot-starter-security-test = { module = "org.springframework.boot:spring-boot-starter-security-test" }
+boot-starter-validation-test = { module = "org.springframework.boot:spring-boot-starter-validation-test" }
+boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+awaitility = { module = "org.awaitility:awaitility" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+
+# Versions come from this file
+dotenv = { module = "me.paulschwarz:springboot4-dotenv", version.ref = "dotenv" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
 jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }
-jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
 jjwt-gson = { module = "io.jsonwebtoken:jjwt-gson", version.ref = "jjwt" }
-
-shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
+jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 shedlock-jdbc = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }
-
+shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
 stripe = { module = "com.stripe:stripe-java", version.ref = "stripe" }
 
-dotenv = { module = "me.paulschwarz:springboot4-dotenv", version.ref = "dotenv" }
+[bundles]
+boot-starters = [
+    "boot-starter-actuator",
+    "boot-starter-aspectj",
+    "boot-starter-data-jpa",
+    "boot-starter-flyway",
+    "boot-starter-security",
+    "boot-starter-validation",
+    "boot-starter-webmvc",
+]
+boot-starters-test = [
+    "boot-starter-actuator-test",
+    "boot-starter-data-jpa-test",
+    "boot-starter-flyway-test",
+    "boot-starter-security-test",
+    "boot-starter-validation-test",
+    "boot-starter-webmvc-test",
+]
+jjwt-runtime = ["jjwt-impl", "jjwt-gson"]
+shedlock = ["shedlock-spring", "shedlock-jdbc"]
+testcontainers = ["boot-testcontainers", "testcontainers-junit", "testcontainers-postgresql"]

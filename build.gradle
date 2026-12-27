@@ -1,14 +1,12 @@
 import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.2.1'
-	id 'io.spring.dependency-management' version '1.1.7'
-	id 'io.github.ben-manes.versions' version '0.67.0'
-	id 'com.diffplug.spotless' version '8.12.0'
+	alias(libs.plugins.spring.boot)
+	alias(libs.plugins.spotless)
+	alias(libs.plugins.versions)
 }
-
-
 
 group = 'com.ticketledger'
 version = '0.0.1-SNAPSHOT'
@@ -24,16 +22,57 @@ repositories {
 	mavenCentral()
 }
 
-configurations {
-	compileOnly {
-		extendsFrom annotationProcessor
-	}
+dependencies {
+	def bootBom = platform(SpringBootPlugin.BOM_COORDINATES)
+
+	implementation bootBom
+	implementation libs.bundles.boot.starters
+	implementation libs.flyway.postgresql
+	implementation libs.micrometer.prometheus
+	implementation libs.micrometer.tracing
+	implementation libs.java.uuid.generator
+	implementation libs.bundles.shedlock
+	implementation libs.stripe
+	runtimeOnly libs.postgresql
+
+	// JJWT reads JSON with Gson: its Jackson module needs Jackson 2, and Boot 4 ships Jackson 3.
+	implementation libs.jjwt.api
+	runtimeOnly libs.bundles.jjwt.runtime
+
+	// Loads .env in development. Not part of the packaged application.
+	developmentOnly bootBom
+	developmentOnly libs.dotenv
+
+	compileOnly libs.lombok
+	annotationProcessor bootBom
+	annotationProcessor libs.lombok
+	annotationProcessor libs.boot.configuration.processor
+
+	testImplementation libs.bundles.boot.starters.test
+	testImplementation libs.bundles.testcontainers
+	testImplementation libs.awaitility
+	testRuntimeOnly libs.junit.platform.launcher
+
+	testCompileOnly libs.lombok
+	testAnnotationProcessor bootBom
+	testAnnotationProcessor libs.lombok
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// All integration tests share one application, so a second JVM would only start it twice.
+	jvmArgs '-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC' // Short run: a quick start matters more than top speed.
+	maxHeapSize = '768m'
 }
 
 spotless {
 	java {
 		target 'src/**/*.java'
-		palantirJavaFormat('2.103.0')
+		palantirJavaFormat(libs.versions.palantir.java.format.get())
 		formatAnnotations()
 		removeUnusedImports()
 		importOrder('java', 'javax', 'jakarta', 'org', 'com', '')
@@ -42,90 +81,24 @@ spotless {
 	}
 
 	groovyGradle {
-		target '*.gradle', 'gradle/*.gradle'
+		target '*.gradle'
 		leadingSpacesToTabs(4)
 		trimTrailingWhitespace()
 		endWithNewline()
 	}
 
 	format 'misc', {
-		target '*.md', '.editorconfig', '*.yml', '*.yaml', 'src/**/*.yml', 'src/**/*.yaml'
+		target '*.md', 'docs/**/*.md', '*.yaml', 'src/**/*.yaml', 'src/**/*.sql', 'gradle/*.toml', '.editorconfig', '.env.example'
+		// Flyway stores a checksum of every applied migration, so these files must never change.
+		targetExclude 'src/main/resources/db/migration/**'
 		trimTrailingWhitespace()
-		leadingTabsToSpaces(2)
 		endWithNewline()
 	}
 }
 
-dependencies {
-
-	implementation 'org.springframework.boot:spring-boot-starter-actuator'
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	implementation 'org.springframework.boot:spring-boot-starter-flyway'
-	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
-
-	// Boot BOM-managed (no versions)
-	implementation 'io.micrometer:micrometer-registry-prometheus'
-	implementation 'io.micrometer:micrometer-tracing'
-	implementation 'org.flywaydb:flyway-database-postgresql'
-
-	// Manually versioned (libs.versions.toml)
-	implementation libs.uuid
-	implementation libs.shedlock.spring
-	implementation libs.shedlock.jdbc
-	implementation libs.stripe
-	developmentOnly libs.dotenv
-
-	// JWT: Gson, not Jackson (Boot 4 is Jackson 3 only)
-	implementation libs.jjwt.api
-	runtimeOnly libs.jjwt.impl
-	runtimeOnly libs.jjwt.gson
-
-	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
-
-	compileOnly 'org.projectlombok:lombok'
-	annotationProcessor 'org.projectlombok:lombok'
-	runtimeOnly 'org.postgresql:postgresql'
-
-	testCompileOnly 'org.projectlombok:lombok'
-	testAnnotationProcessor 'org.projectlombok:lombok'
-
-	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-
-	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
-	testImplementation 'org.testcontainers:testcontainers-postgresql'
-
-	testImplementation 'org.mockito:mockito-core'
-	testImplementation 'org.mockito:mockito-junit-jupiter'
-	testImplementation 'org.awaitility:awaitility'
-
-	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-tasks.named('test') {
-	useJUnitPlatform()
-}
-
-tasks.withType(JavaCompile).configureEach {
-	options.compilerArgs << '-parameters'
-}
-
-def isNonStable = { String version ->
-	def stableKeyword = ['RELEASE', 'FINAL', 'GA'].any { version.toUpperCase().contains(it) }
-	def regex = /^[0-9,.v-]+(-r)?$/
-	return !stableKeyword && !(version ==~ regex)
-}
-
-tasks.named("dependencyUpdates", DependencyUpdatesTask).configure {
+tasks.named('dependencyUpdates', DependencyUpdatesTask).configure {
+	def unstable = ~/(?i).*[.-](alpha|beta|rc|cr|m|preview|snapshot|ea)[.\d-]*$/
 	rejectVersionIf {
-		isNonStable(candidate.version) && !isNonStable(currentVersion)
+		candidate.version ==~ unstable && !(currentVersion ==~ unstable)
 	}
 }
