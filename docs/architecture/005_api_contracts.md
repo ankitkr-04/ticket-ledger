@@ -1,5 +1,7 @@
 # TicketLedger: API Contracts & Standards
 
+> **Partly outdated:** the response envelope, the pagination and some status codes below are replaced by [decision 009](../decisions/009_shape_of_answers_and_errors.md). The [API guide](../api.md) shows the real answers.
+
 ## 📋 Purpose
 
 This document defines the **HTTP API contracts** for TicketLedger. It serves as the **interface specification** between frontend/backend clients and external provider integrations.
