@@ -58,6 +58,9 @@ class SeatOwnershipIntegrationTest {
     private static final UUID SHOWTIME = UUID.fromString("77777777-7777-7777-7777-777777777777");
     private static final UUID S1 = UUID.fromString("88888888-8888-8888-8888-888888888881");
     private static final UUID S2 = UUID.fromString("88888888-8888-8888-8888-888888888882");
+    private static final UUID SEAT_OF_ANOTHER_SHOW = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
+    private static final String SHOW_HAS_BEGUN =
+            "UPDATE showtimes SET start_time = now() - interval '5 minutes', end_time = now() + interval '1 hour' WHERE id = ?";
     private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     @Autowired
@@ -148,11 +151,7 @@ class SeatOwnershipIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "UPDATE showtimes SET status = 'PAUSED' WHERE id = ?",
-                "UPDATE showtimes SET start_time = now() - interval '5 minutes', end_time = now() + interval '1 hour' WHERE id = ?"
-            })
+    @ValueSource(strings = {"UPDATE showtimes SET status = 'PAUSED' WHERE id = ?", SHOW_HAS_BEGUN})
     void latePayerIsRefundedWhenTheShowIsPausedOrHasBegun(String change) {
         refundsWork();
         Hold anna = holdThatRanOut("anna", S1);
@@ -162,6 +161,34 @@ class SeatOwnershipIntegrationTest {
 
         awaitRefunded(anna);
         assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+    }
+
+    /** The hold is over, but the job that releases its seats has not run yet. */
+    @Test
+    void latePayerIsRefundedWhenTheShowHasBegunBeforeTheHoldWasCleanedUp() {
+        refundsWork();
+        Hold anna = hold("anna", S1);
+        runOut(anna);
+        jdbc.update(SHOW_HAS_BEGUN, SHOWTIME);
+
+        pay(anna);
+
+        awaitRefunded(anna);
+        assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void requestForSeatsOfAnotherShowNeitherWaitsForThemNorLocksThem() throws Exception {
+        String token = register("anna");
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var answer = transaction.execute(status -> {
+                jdbc.queryForList("SELECT id FROM seats WHERE id = ? FOR UPDATE", SEAT_OF_ANOTHER_SHOW);
+                return get(executor.submit(() -> book(token, SEAT_OF_ANOTHER_SHOW)));
+            });
+
+            assertThat(answer.getStatus().value()).isEqualTo(400);
+            assertThat(answer.getResponseBody().path("code").asString()).isEqualTo("INVALID_SHOWTIME_SEATS");
+        }
     }
 
     @Test
@@ -393,6 +420,14 @@ class SeatOwnershipIntegrationTest {
 
     private String statusOf(UUID seat) {
         return jdbc.queryForObject("SELECT status::text FROM seats WHERE id = ?", String.class, seat);
+    }
+
+    private static <T> T get(Future<T> future) {
+        try {
+            return future.get();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void sleep(long millis) {

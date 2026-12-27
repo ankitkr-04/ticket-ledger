@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Slf4j
 public class BookingPaymentService {
+
+    private static final String NOT_ON_SALE =
+            "The payment came after the hold had ended, and the showtime is not on sale.";
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
@@ -70,7 +74,7 @@ public class BookingPaymentService {
             paymentRepository.save(payment);
 
             switch (booking.getStatus()) {
-                case HELD -> confirmBooking(booking);
+                case HELD -> handlePaymentOfHold(booking);
                 case EXPIRED -> handleLatePayment(booking);
                 default ->
                     log.error("Payment {} succeeded for a booking in state {}", payment.getId(), booking.getStatus());
@@ -82,16 +86,34 @@ public class BookingPaymentService {
         }
     }
 
+    private void handlePaymentOfHold(Booking booking) {
+        Instant heldUntil = booking.getLockedUntil();
+        boolean isLate = heldUntil != null && heldUntil.isBefore(Instant.now());
+
+        // Without a lock on the showtime: pausing takes that lock first and then waits for this booking. It cannot be
+        // paused either, because a pause would have ended the hold.
+        if (isLate
+                && !isOnSale(showtimeRepository.findById(booking.getShowtime().getId()))) {
+            booking.transitionTo(BookingStatus.EXPIRED);
+            seatOwnershipService.release(booking.getId());
+            refuseLatePayment(booking, NOT_ON_SALE);
+        } else {
+            confirmBooking(booking);
+        }
+    }
+
+    private static boolean isOnSale(Optional<Showtime> showtime) {
+        return showtime.map(Showtime::isBookable).orElse(false);
+    }
+
     /**
      * The hold was over, so whoever has a seat now keeps it, also if they are still paying. The late customer gets
      * all seats back or the money.
      */
     private void handleLatePayment(Booking booking) {
-        Showtime showtime = showtimeRepository
-                .findByIdWithSharedLock(booking.getShowtime().getId())
-                .orElse(null);
-        if (showtime == null || !showtime.isBookable()) {
-            refuseLatePayment(booking, "The payment came after the hold had ended, and the showtime is not on sale.");
+        if (!isOnSale(
+                showtimeRepository.findByIdWithSharedLock(booking.getShowtime().getId()))) {
+            refuseLatePayment(booking, NOT_ON_SALE);
         } else if (seatOwnershipService.takeBack(booking.getId())) {
             confirmBooking(booking);
         } else {

@@ -24,6 +24,11 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
     @Query("SELECT s FROM Seat s WHERE s.id IN :ids ORDER BY s.id")
     List<Seat> lockAll(@Param("ids") Collection<UUID> ids);
 
+    /** Like {@link #lockAll}, but never locks seats of another showtime, which this caller does not control. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Seat s WHERE s.id IN :ids AND s.showtime.id = :showtimeId ORDER BY s.id")
+    List<Seat> lockAllOfShowtime(@Param("ids") Collection<UUID> ids, @Param("showtimeId") UUID showtimeId);
+
     /** Loads the tiers of seats that are locked already, in one query instead of one for each tier. */
     @Query("SELECT s FROM Seat s JOIN FETCH s.tier WHERE s.id IN :ids ORDER BY s.id")
     List<Seat> findWithTier(@Param("ids") Collection<UUID> ids);

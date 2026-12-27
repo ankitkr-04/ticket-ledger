@@ -102,7 +102,7 @@ public class BookingCreationService {
 
     private List<Seat> reserveSeats(CreateBookingRequest request) {
         List<UUID> sortedSeatIds = request.seatIds().stream().sorted().toList();
-        List<Seat> lockedSeats = seatRepository.lockAll(sortedSeatIds);
+        List<Seat> lockedSeats = seatRepository.lockAllOfShowtime(sortedSeatIds, request.showtimeId());
         validateSeats(sortedSeatIds, lockedSeats, request.showtimeId());
         lockedSeats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
         return seatRepository.findWithTier(sortedSeatIds);
@@ -195,6 +195,10 @@ public class BookingCreationService {
             List<UUID> foundIds = lockedSeats.stream().map(Seat::getId).toList();
             List<UUID> missing =
                     requestedIds.stream().filter(id -> !foundIds.contains(id)).toList();
+            if (!seatRepository.findAllById(missing).isEmpty()) {
+                throw new ApplicationException(
+                        ErrorCode.INVALID_SHOWTIME_SEATS, Map.of("requestShowtimeId", requestShowtimeId));
+            }
             throw new ApplicationException(ErrorCode.SEATS_NOT_FOUND, Map.of("missingIds", missing));
         }
 
@@ -205,14 +209,6 @@ public class BookingCreationService {
 
         if (!unavailableIds.isEmpty()) {
             throw new ApplicationException(ErrorCode.SEAT_ALREADY_BOOKED, Map.of("rejectedSeatIds", unavailableIds));
-        }
-
-        boolean allMatchShowtime =
-                lockedSeats.stream().allMatch(s -> s.getShowtime().getId().equals(requestShowtimeId));
-
-        if (!allMatchShowtime) {
-            throw new ApplicationException(
-                    ErrorCode.INVALID_SHOWTIME_SEATS, Map.of("requestShowtimeId", requestShowtimeId));
         }
     }
 }

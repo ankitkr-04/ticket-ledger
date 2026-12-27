@@ -39,7 +39,7 @@ sequenceDiagram
 
 | Booking is | A successful payment does this |
 |---|---|
-| `HELD` | Confirms it and marks the seats as sold |
+| `HELD` | Confirms it and marks the seats as sold. If the hold is over and the show has begun, it refunds |
 | `EXPIRED` | Gives the seats back if all are still free, otherwise refunds, see [late payments](failure-recovery.md#late-payments) |
 | Anything else | Records the payment and logs an error for a person to look at |
 
@@ -91,7 +91,7 @@ Two transactions that lock the same rows in a different order can wait for each 
 3. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
 4. **Seats**, sorted by ID
 
-Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. That does not collide with the order above: whoever waits for the showtime holds no seat yet, and only bookings that are no longer held.
+Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
 
 And two rules that make the locks worth something:
 
