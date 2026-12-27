@@ -22,7 +22,8 @@ import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.SeatRepository;
-import com.ticketledger.exception.common.NotFoundException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,8 @@ public class SeatReclamationService {
     public void reclaimOrBumpSeats(UUID lateBookingId) {
         Booking payer = bookingRepository
                 .findByIdWithLock(lateBookingId)
-                .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", lateBookingId)));
+                .orElseThrow(() ->
+                        new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", lateBookingId)));
 
         List<UUID> seatIds = bookingSeatRepository.findSeatIdsByBookingId(lateBookingId);
         List<Seat> seats = seatRepository.findAllByIdInWithLock(seatIds);

@@ -6,8 +6,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import org.springframework.http.HttpStatus;
-
 import com.ticketledger.exception.ErrorCode;
 
 /** Documents one way in which an operation can fail. Shown in Swagger, without effect at run time. */
@@ -16,9 +14,7 @@ import com.ticketledger.exception.ErrorCode;
 @Repeatable(ApiErrors.class)
 public @interface ApiError {
 
-    HttpStatus status();
-
-    ErrorCode code();
+    ErrorCode value();
 
     String when();
 }

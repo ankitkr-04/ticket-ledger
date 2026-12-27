@@ -4,7 +4,6 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,20 +31,11 @@ public interface AdminShowtimeApi {
     @Operation(
             summary = "Pause a showtime",
             description = "Stops the sale and releases seats that are only held. PAUSED is the only status so far.")
-    @ApiError(
-            status = HttpStatus.FORBIDDEN,
-            code = ErrorCode.THEATER_ACCESS_DENIED,
-            when = "the admin does not manage this theatre")
-    @ApiError(status = HttpStatus.NOT_FOUND, code = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
-    @ApiError(
-            status = HttpStatus.CONFLICT,
-            code = ErrorCode.SHOWTIME_HAS_SOLD_TICKETS,
-            when = "tickets were sold; refund them first")
-    @ApiError(status = HttpStatus.CONFLICT, code = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
-    @ApiError(
-            status = HttpStatus.BAD_REQUEST,
-            code = ErrorCode.INVALID_STATUS_TRANSITION,
-            when = "another status than PAUSED was asked for")
+    @ApiError(value = ErrorCode.THEATER_ACCESS_DENIED, when = "the admin does not manage this theatre")
+    @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
+    @ApiError(value = ErrorCode.SHOWTIME_HAS_SOLD_TICKETS, when = "tickets were sold; refund them first")
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
+    @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "another status than PAUSED was asked for")
     @PatchMapping("/{showtimeId}/status")
     ResponseEntity<ApiResponse<ShowtimePauseResponse>> updateShowtimeStatus(
             @PathVariable UUID showtimeId,

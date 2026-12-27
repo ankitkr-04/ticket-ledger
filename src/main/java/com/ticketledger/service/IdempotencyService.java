@@ -11,7 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.config.BookingProperties;
 import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.repository.IdempotencyKeyRepository;
-import com.ticketledger.exception.domain.IdempotencyConflictException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -26,7 +27,7 @@ public class IdempotencyService {
 
     /**
      * @return true if the caller has to do the work, false if a response is already stored
-     * @throws IdempotencyConflictException if the key belongs to a different request
+     * @throws ApplicationException if the key belongs to a different request
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lock(UUID key, UUID userId, String requestHash) {
@@ -35,7 +36,7 @@ public class IdempotencyService {
             return true;
         }
         if (!requestHash.equals(repository.findById(key).orElseThrow().getRequestHash())) {
-            throw new IdempotencyConflictException();
+            throw new ApplicationException(ErrorCode.IDEMPOTENCY_CONFLICT);
         }
         return false;
     }

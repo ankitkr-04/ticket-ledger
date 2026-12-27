@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 
 import jakarta.annotation.PostConstruct;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.stripe.Stripe;
@@ -17,9 +16,9 @@ import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.RefundResponse;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.exception.common.PermanentGatewayException;
+import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -75,30 +74,15 @@ public class StripePaymentGateway implements PaymentGateway {
             }
 
             if (statusCode != null && statusCode >= 400 && statusCode < 500) {
-                HttpStatus httpStatus = HttpStatus.resolve(statusCode);
-                if (httpStatus == null) {
-                    httpStatus = HttpStatus.BAD_REQUEST;
-                }
-                throw new PermanentGatewayException(
-                        "Permanent payment gateway error: " + e.getMessage(),
-                        ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR,
-                        httpStatus);
+                throw new PermanentGatewayException("Stripe: " + e.getMessage(), e);
             }
 
-            throw new BusinessException(
-                    "Payment gateway error: " + e.getMessage(),
-                    ErrorCode.PAYMENT_GATEWAY_ERROR,
-                    HttpStatus.BAD_GATEWAY);
+            throw new ApplicationException(ErrorCode.PAYMENT_GATEWAY_ERROR, "Stripe: " + e.getMessage(), e);
         }
     }
 
     @Override
-    public PaymentStatus verifyPaymentStatus(String providerTransactionId) throws PermanentGatewayException {
-        if (providerTransactionId == null || providerTransactionId.isBlank()) {
-            throw new PermanentGatewayException(
-                    "Provider Transaction ID is missing", ErrorCode.INVALID_PROVIDER_ID, HttpStatus.BAD_REQUEST);
-        }
-
+    public PaymentStatus verifyPaymentStatus(String providerTransactionId) {
         try {
             PaymentIntent intent = PaymentIntent.retrieve(providerTransactionId);
             String status = intent.getStatus();
@@ -117,10 +101,7 @@ public class StripePaymentGateway implements PaymentGateway {
             }
 
             if (e.getStatusCode() != null && e.getStatusCode() >= 400 && e.getStatusCode() < 500) {
-                throw new PermanentGatewayException(
-                        "Permanent gateway error: " + e.getMessage(),
-                        ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR,
-                        HttpStatus.valueOf(e.getStatusCode()));
+                throw new PermanentGatewayException("Stripe: " + e.getMessage(), e);
             }
 
             return PaymentStatus.PENDING;

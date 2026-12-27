@@ -2,6 +2,7 @@ package com.ticketledger.security;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,20 +43,19 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException cause)
             throws IOException, ServletException {
         unauthenticated.commence(request, response, cause);
-        writeBody(response, ErrorCode.UNAUTHORIZED, "A valid access token is required");
+        writeBody(response, ErrorCode.UNAUTHORIZED);
     }
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException cause)
             throws IOException, ServletException {
         forbidden.handle(request, response, cause);
-        writeBody(response, ErrorCode.ACCESS_DENIED, "You don't have permission to access this resource");
+        writeBody(response, ErrorCode.ACCESS_DENIED);
     }
 
-    private void writeBody(HttpServletResponse response, ErrorCode code, String message) throws IOException {
+    private void writeBody(HttpServletResponse response, ErrorCode code) throws IOException {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
-        jsonMapper.writeValue(
-                response.getWriter(), ApiResponse.error(code, message, requestContext.getRequestId(), null));
+        jsonMapper.writeValue(response.getWriter(), ApiResponse.error(code, requestContext.getRequestId(), Map.of()));
     }
 }

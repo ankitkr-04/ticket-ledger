@@ -21,7 +21,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -37,9 +36,8 @@ import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.exception.domain.InvalidRefreshTokenException;
 import com.ticketledger.security.JwtService;
 import com.ticketledger.util.CryptoUtil;
 
@@ -126,13 +124,9 @@ class AuthServiceTest {
         when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.register(request))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Email already in use")
-                .satisfies(ex -> {
-                    BusinessException bex = (BusinessException) ex;
-                    assertThat(bex.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS);
-                    assertThat(bex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                });
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS));
 
         verify(userRepository, never()).save(any(User.class));
         verify(passwordEncoder, never()).encode(anyString());
@@ -201,7 +195,10 @@ class AuthServiceTest {
         when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("invalid-token")))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.refresh(request))
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN));
 
         verify(jwtService, never()).generateToken(anyString());
     }
@@ -215,7 +212,10 @@ class AuthServiceTest {
                 .thenReturn(Optional.of(testRefreshToken));
         when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId())).thenReturn(List.of(testRefreshToken));
 
-        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.refresh(request))
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN));
 
         verify(refreshTokenRepository).findAllValidTokensByUser(testUser.getId());
         verify(refreshTokenRepository).saveAll(anyList());
@@ -229,7 +229,10 @@ class AuthServiceTest {
         when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("secure-refresh-token")))
                 .thenReturn(Optional.of(testRefreshToken));
 
-        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.refresh(request))
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN));
 
         verify(jwtService, never()).generateToken(anyString());
     }

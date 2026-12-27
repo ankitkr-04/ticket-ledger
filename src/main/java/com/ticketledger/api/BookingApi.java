@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
@@ -32,28 +33,18 @@ public interface BookingApi {
     @Operation(
             summary = "Hold seats",
             description = "Reserves the seats for a limited time and opens a payment. All seats are held, or none.")
-    @ApiError(status = HttpStatus.CONFLICT, code = ErrorCode.SEAT_ALREADY_BOOKED, when = "a seat is held or sold")
+    @ApiError(value = ErrorCode.SEAT_ALREADY_BOOKED, when = "a seat is held or sold")
+    @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
+    @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
+    @ApiError(value = ErrorCode.SEATS_NOT_FOUND, when = "a seat is unknown")
+    @ApiError(value = ErrorCode.INVALID_SHOWTIME_SEATS, when = "a seat belongs to another showtime")
+    @ApiError(value = ErrorCode.SHOWTIME_CLOSED, when = "the showtime is not on sale")
+    @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "the show has begun")
     @ApiError(
-            status = HttpStatus.CONFLICT,
-            code = ErrorCode.IDEMPOTENCY_CONFLICT,
-            when = "the key was used for a different request")
-    @ApiError(
-            status = HttpStatus.CONFLICT,
-            code = ErrorCode.IDEMPOTENCY_IN_PROGRESS,
-            when = "the first request with this key is still running")
-    @ApiError(status = HttpStatus.NOT_FOUND, code = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
-    @ApiError(status = HttpStatus.BAD_REQUEST, code = ErrorCode.SEATS_NOT_FOUND, when = "a seat is unknown")
-    @ApiError(
-            status = HttpStatus.BAD_REQUEST,
-            code = ErrorCode.INVALID_SHOWTIME_SEATS,
-            when = "a seat belongs to another showtime")
-    @ApiError(status = HttpStatus.BAD_REQUEST, code = ErrorCode.SHOWTIME_CLOSED, when = "the showtime is not on sale")
-    @ApiError(status = HttpStatus.BAD_REQUEST, code = ErrorCode.SHOWTIME_STARTED, when = "the show has begun")
-    @ApiError(
-            status = HttpStatus.SERVICE_UNAVAILABLE,
-            code = ErrorCode.CONCURRENCY_FAILURE,
+            value = ErrorCode.CONCURRENCY_FAILURE,
             when = "the seats stayed locked too long; try again with the same key")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
+    @ResponseStatus(HttpStatus.CREATED)
     @PostMapping
     ResponseEntity<ApiResponse<BookingResponse>> createBooking(
             @Valid @RequestBody CreateBookingRequest request,

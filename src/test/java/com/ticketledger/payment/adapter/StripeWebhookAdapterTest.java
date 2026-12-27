@@ -15,7 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.exception.domain.InvalidWebhookSignatureException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.support.StripeWebhooks;
 
@@ -59,7 +60,9 @@ class StripeWebhookAdapterTest {
         String invalidSignatureHeader = StripeWebhooks.signature(payload, "whsec_wrong_secret");
 
         assertThatThrownBy(() -> adapter.parseWebhook(payload, invalidSignatureHeader))
-                .isInstanceOf(InvalidWebhookSignatureException.class);
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_WEBHOOK_SIGNATURE));
     }
 
     @Test

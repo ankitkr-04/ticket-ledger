@@ -1,6 +1,5 @@
 package com.ticketledger.api;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,10 +21,7 @@ public interface WebhookApi {
             summary = "Receive a payment result from Stripe",
             description = "Only for Stripe, which signs the raw body. Event types that we do not use are accepted "
                     + "and ignored, because Stripe repeats every call that is not answered with 2xx.")
-    @ApiError(
-            status = HttpStatus.BAD_REQUEST,
-            code = ErrorCode.INVALID_WEBHOOK_SIGNATURE,
-            when = "the signature does not match the body")
+    @ApiError(value = ErrorCode.INVALID_WEBHOOK_SIGNATURE, when = "the signature does not match the body")
     @PostMapping("/payment")
     ResponseEntity<Void> handlePaymentWebhook(
             @RequestBody byte[] rawPayload, @RequestHeader("Stripe-Signature") String signature);

@@ -29,7 +29,7 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
-import com.ticketledger.exception.common.PermanentGatewayException;
+import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.EmailService;
 import com.ticketledger.service.gateway.PaymentGateway;
 

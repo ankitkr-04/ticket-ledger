@@ -12,7 +12,8 @@ import com.stripe.net.Webhook;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.exception.domain.InvalidWebhookSignatureException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.BookingPaymentService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,7 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
         try {
             event = Webhook.constructEvent(payload, signature, stripeProperties.webhookSecret());
         } catch (SignatureVerificationException e) {
-            throw new InvalidWebhookSignatureException();
+            throw new ApplicationException(ErrorCode.INVALID_WEBHOOK_SIGNATURE, "Stripe: " + e.getMessage(), e);
         }
 
         if (PAYMENT_INTENT_SUCCEEDED.equals(event.getType())) {

@@ -41,10 +41,10 @@ public class OpenApiConfig {
                                     handler.getMethod(), ApiError.class, ApiErrors.class)
                             .stream()
                             .collect(Collectors.groupingBy(
-                                    ApiError::status,
+                                    error -> error.value().getStatus(),
                                     TreeMap::new,
                                     Collectors.mapping(
-                                            error -> "- `%s`: %s".formatted(error.code(), error.when()),
+                                            error -> "- `%s`: %s".formatted(error.value(), error.when()),
                                             Collectors.joining("\n"))));
             reasons.forEach((status, text) -> operation
                     .getResponses()

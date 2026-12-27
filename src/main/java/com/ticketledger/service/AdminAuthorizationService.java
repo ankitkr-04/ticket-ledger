@@ -10,9 +10,8 @@ import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.exception.common.NotFoundException;
-import com.ticketledger.exception.domain.ShowtimeNotFoundException;
-import com.ticketledger.exception.domain.TheaterAccessDeniedException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.context.BookingRequestContext;
 import com.ticketledger.util.SecurityUtil;
@@ -38,7 +37,7 @@ public class AdminAuthorizationService {
         boolean hasAccess = adminTheaterAccessRepository.existsByUserIdAndTheaterId(user.getId(), theaterId);
 
         if (!hasAccess) {
-            throw new TheaterAccessDeniedException("Access denied to theater: " + theaterId);
+            throw new ApplicationException(ErrorCode.THEATER_ACCESS_DENIED, Map.of("theaterId", theaterId));
         }
 
         requestContext.setTheaterId(theaterId);
@@ -49,7 +48,7 @@ public class AdminAuthorizationService {
     public UUID assertScreenAccess(UUID screenId) {
         UUID theaterId = screenRepository
                 .findTheaterIdById(screenId)
-                .orElseThrow(() -> new NotFoundException("Screen not found", Map.of("screenId", screenId)));
+                .orElseThrow(() -> new ApplicationException(ErrorCode.SCREEN_NOT_FOUND, Map.of("screenId", screenId)));
 
         return assertTheaterAccess(theaterId);
     }
@@ -58,7 +57,8 @@ public class AdminAuthorizationService {
     public UUID assertShowtimeAccess(UUID showtimeId) {
         UUID theaterId = showtimeRepository
                 .findTheaterIdById(showtimeId)
-                .orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
         return assertTheaterAccess(theaterId);
     }
@@ -67,7 +67,8 @@ public class AdminAuthorizationService {
     public UUID assertBookingAccess(UUID bookingId) {
         UUID theaterId = bookingRepository
                 .findTheaterIdById(bookingId)
-                .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", bookingId)));
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
 
         return assertTheaterAccess(theaterId);
     }

@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +21,8 @@ import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.ShowtimePauseResponse;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.exception.common.NotFoundException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,20 +44,17 @@ public class ShowtimeService {
 
         Showtime showtime = showtimeRepository
                 .findByIdWithLock(showtimeId)
-                .orElseThrow(() -> new NotFoundException("Showtime not found", Map.of("showtimeId", showtimeId)));
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
         if (showtime.getStatus() == ShowtimeStatus.PAUSED) {
-            throw new BusinessException(
-                    "Showtime is already paused", ErrorCode.SHOWTIME_ALREADY_PAUSED, HttpStatus.CONFLICT);
+            throw new ApplicationException(ErrorCode.SHOWTIME_ALREADY_PAUSED);
         }
 
         // Sold tickets must be refunded first, or customers would hold tickets for a show that is off.
         boolean hasSoldTickets = bookingRepository.hasConfirmedBookings(showtimeId);
         if (hasSoldTickets) {
-            throw new BusinessException(
-                    "Cannot pause showtime with active sold tickets. Refund them first.",
-                    ErrorCode.SHOWTIME_HAS_SOLD_TICKETS,
-                    HttpStatus.CONFLICT);
+            throw new ApplicationException(ErrorCode.SHOWTIME_HAS_SOLD_TICKETS);
         }
 
         showtime.setStatus(ShowtimeStatus.PAUSED);

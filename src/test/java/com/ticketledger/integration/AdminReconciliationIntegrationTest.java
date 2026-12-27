@@ -13,7 +13,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
@@ -42,8 +41,7 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.RefundResponse;
-import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.exception.common.PermanentGatewayException;
+import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.AdminReconciliationScheduler;
 import com.ticketledger.support.IntegrationTest;
@@ -123,8 +121,7 @@ class AdminReconciliationIntegrationTest {
     void reconcile_stuckInitiatedLog_permanentGatewayFailure_shouldMarkTerminalAndStopRetrying() {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenThrow(new PermanentGatewayException(
-                        "Invalid refund request", ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR, HttpStatus.BAD_REQUEST));
+                .thenThrow(new PermanentGatewayException("Invalid refund request", new IllegalStateException()));
 
         boolean firstRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
         boolean secondRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));

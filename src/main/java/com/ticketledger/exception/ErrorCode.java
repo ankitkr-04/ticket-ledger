@@ -1,43 +1,54 @@
 package com.ticketledger.exception;
 
-/** Machine-readable reason in {@code error.code}. Clients rely on the names, so renaming one breaks them. */
+import org.springframework.http.HttpStatus;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Every way in which a request can fail, with the status and the text that the client gets. Clients rely on
+ * the names in {@code error.code}, so renaming one breaks them.
+ */
+@Getter
+@RequiredArgsConstructor
 public enum ErrorCode {
-    ACCESS_DENIED,
-    API_ERROR,
-    BOOKING_NOT_FOUND,
-    CONCURRENCY_FAILURE,
-    DATA_INTEGRITY_VIOLATION,
-    EMAIL_ALREADY_EXISTS,
-    IDEMPOTENCY_CONFLICT,
-    IDEMPOTENCY_IN_PROGRESS,
-    IDEMPOTENCY_RESPONSE_DESERIALIZATION_FAILURE,
-    INTERNAL_ERROR,
-    INTERNAL_SECURITY_ERROR,
-    INVALID_PROVIDER_ID,
-    INVALID_REFRESH_TOKEN,
-    INVALID_REFUND_STATE,
-    INVALID_REQUEST,
-    INVALID_SHOWTIME_SEATS,
-    INVALID_STATUS_TRANSITION,
-    INVALID_WEBHOOK_SIGNATURE,
-    MALFORMED_REQUEST,
-    METHOD_NOT_ALLOWED,
-    MISSING_REQUEST_PARAMETER,
-    NOT_ACCEPTABLE,
-    PAYMENT_GATEWAY_ERROR,
-    PAYMENT_GATEWAY_PERMANENT_ERROR,
-    PAYMENT_NOT_FOUND,
-    RESOURCE_NOT_FOUND,
-    ROLE_REGISTRATION_NOT_ALLOWED,
-    SEATS_NOT_FOUND,
-    SEAT_ALREADY_BOOKED,
-    SHOWTIME_ALREADY_PAUSED,
-    SHOWTIME_CLOSED,
-    SHOWTIME_HAS_SOLD_TICKETS,
-    SHOWTIME_NOT_FOUND,
-    SHOWTIME_STARTED,
-    THEATER_ACCESS_DENIED,
-    UNAUTHORIZED,
-    UNSUPPORTED_MEDIA_TYPE,
-    USER_NOT_FOUND
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "You don't have permission to access this resource"),
+    API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
+    BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
+    CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
+    DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
+    EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
+    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "Idempotency key was already used for a different request"),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "Refresh token is not valid"),
+    INVALID_REFUND_STATE(HttpStatus.BAD_REQUEST, "Only confirmed or completed bookings can be refunded"),
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Validation failed"),
+    INVALID_SHOWTIME_SEATS(HttpStatus.BAD_REQUEST, "Some seats belong to another showtime"),
+    INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status PAUSED can be set"),
+    INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),
+    MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Invalid JSON format"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
+    MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
+    NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
+    PAYMENT_GATEWAY_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider could not be reached. Please try again later."),
+    PAYMENT_GATEWAY_PERMANENT_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider refused the request"),
+    PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "No matching payment found"),
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
+    ROLE_REGISTRATION_NOT_ALLOWED(HttpStatus.FORBIDDEN, "This role cannot be chosen at registration"),
+    SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
+    SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
+    SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
+    SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),
+    SHOWTIME_CLOSED(HttpStatus.BAD_REQUEST, "Showtime is not active"),
+    SHOWTIME_HAS_SOLD_TICKETS(
+            HttpStatus.CONFLICT, "Cannot pause showtime with active sold tickets. Refund them first."),
+    SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
+    SHOWTIME_STARTED(HttpStatus.BAD_REQUEST, "Showtime has already started"),
+    THEATER_ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not manage this theatre"),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication failed"),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found");
+
+    private final HttpStatus status;
+    private final String message;
 }

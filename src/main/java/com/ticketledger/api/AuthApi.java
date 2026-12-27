@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
@@ -29,16 +30,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface AuthApi {
 
     @Operation(summary = "Log in", description = "Returns a short-lived access token and a refresh token.")
-    @ApiError(status = HttpStatus.UNAUTHORIZED, code = ErrorCode.UNAUTHORIZED, when = "email or password is wrong")
+    @ApiError(value = ErrorCode.UNAUTHORIZED, when = "email or password is wrong")
     @PostMapping("/login")
     ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request);
 
     @Operation(summary = "Create an account", description = "Also logs the new user in.")
-    @ApiError(status = HttpStatus.CONFLICT, code = ErrorCode.EMAIL_ALREADY_EXISTS, when = "the email is taken")
-    @ApiError(
-            status = HttpStatus.FORBIDDEN,
-            code = ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED,
-            when = "the OWNER role was asked for")
+    @ApiError(value = ErrorCode.EMAIL_ALREADY_EXISTS, when = "the email is taken")
+    @ApiError(value = ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED, when = "the OWNER role was asked for")
+    @ResponseStatus(HttpStatus.CREATED)
     @PostMapping("/register")
     ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request);
 
@@ -46,10 +45,7 @@ public interface AuthApi {
             summary = "Exchange a refresh token",
             description = "Each refresh token works once. Using it again logs the user out everywhere, because "
                     + "somebody else may hold a copy.")
-    @ApiError(
-            status = HttpStatus.UNAUTHORIZED,
-            code = ErrorCode.INVALID_REFRESH_TOKEN,
-            when = "the token is unknown, expired or already used")
+    @ApiError(value = ErrorCode.INVALID_REFRESH_TOKEN, when = "the token is unknown, expired or already used")
     @PostMapping("/refresh")
     ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request);
 
@@ -57,6 +53,7 @@ public interface AuthApi {
             summary = "Log out everywhere",
             description = "Revokes all refresh tokens. An access token stays valid until it expires.")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@Parameter(hidden = true) AuthenticatedUser currentUser);
 }

@@ -2,7 +2,6 @@ package com.ticketledger.service;
 
 import java.time.Instant;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -20,9 +19,8 @@ import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.exception.domain.InvalidRefreshTokenException;
 import com.ticketledger.security.JwtService;
 import com.ticketledger.util.CryptoUtil;
 
@@ -56,14 +54,11 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request.getRole() == UserRole.OWNER) {
-            throw new BusinessException(
-                    "OWNER role cannot be self-registered",
-                    ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED,
-                    HttpStatus.FORBIDDEN);
+            throw new ApplicationException(ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED);
         }
 
         if (userRepository.existsByEmail(request.email())) {
-            throw new BusinessException("Email already in use", ErrorCode.EMAIL_ALREADY_EXISTS, HttpStatus.CONFLICT);
+            throw new ApplicationException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
         String hashedPassword = passwordEncoder.encode(request.password());
@@ -82,25 +77,30 @@ public class AuthService {
     }
 
     // The exception must not roll back the revocation that a reused token causes.
-    @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
+    @Transactional(noRollbackFor = ApplicationException.class)
     public AuthResponse refresh(RefreshTokenRequest request) {
         RefreshToken token = refreshTokenRepository
                 .findByTokenHash(CryptoUtil.sha256(request.refreshToken()))
-                .orElseThrow(InvalidRefreshTokenException::new);
+                .orElseThrow(AuthService::invalidRefreshToken);
 
         if (token.isRevoked()) {
             // Each token works once. A second use means that somebody else holds a copy, so nobody stays logged in.
             log.warn("Refresh token of user {} was used twice", token.getUser().getId());
             revokeAllUserTokens(token.getUser());
-            throw new InvalidRefreshTokenException();
+            throw invalidRefreshToken();
         }
         if (token.getExpiresAt().isBefore(Instant.now())) {
-            throw new InvalidRefreshTokenException();
+            throw invalidRefreshToken();
         }
 
         token.setRevoked(true);
         refreshTokenRepository.save(token);
         return issueTokens(token.getUser());
+    }
+
+    /** Does not say whether the token was unknown, expired or already used: that would help only a thief. */
+    private static ApplicationException invalidRefreshToken() {
+        return new ApplicationException(ErrorCode.INVALID_REFRESH_TOKEN);
     }
 
     private AuthResponse issueTokens(User user) {

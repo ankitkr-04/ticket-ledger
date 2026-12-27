@@ -20,18 +20,18 @@ public record ApiResponse<T>(
         return new ApiResponse<>(true, data, null, meta);
     }
 
-    public static <T> ApiResponse<T> error(
-            ErrorCode code, @Nullable String message, String requestId, @Nullable Map<String, Object> context) {
+    public static <T> ApiResponse<T> error(ErrorCode code, String requestId, Map<String, Object> context) {
         return new ApiResponse<>(
                 false,
                 null,
-                new ErrorDetails(code, message, requestId, context),
+                new ErrorDetails(code, code.getMessage(), requestId, context.isEmpty() ? null : context),
                 new Meta(Instant.now(), requestId, null));
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ErrorDetails(
             ErrorCode code,
-            @Nullable String message,
+            String message,
             String requestId,
             @Nullable Map<String, Object> context) {}
 

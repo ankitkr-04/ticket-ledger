@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +24,7 @@ import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
@@ -47,11 +46,8 @@ public class BookingPaymentService {
     public void processPaymentWebhook(PaymentWebhookRequest request) {
         Payment payment = paymentRepository
                 .findByIdWithLock(request.paymentId())
-                .orElseThrow(() -> new BusinessException(
-                        "Payment not found",
-                        ErrorCode.PAYMENT_NOT_FOUND,
-                        HttpStatus.NOT_FOUND,
-                        Map.of("paymentId", request.paymentId())));
+                .orElseThrow(() -> new ApplicationException(
+                        ErrorCode.PAYMENT_NOT_FOUND, Map.of("paymentId", request.paymentId())));
 
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             return;
@@ -59,10 +55,8 @@ public class BookingPaymentService {
 
         Booking booking = bookingRepository
                 .findByIdWithLock(payment.getBooking().getId())
-                .orElseThrow(() -> new BusinessException(
-                        "Booking not found",
+                .orElseThrow(() -> new ApplicationException(
                         ErrorCode.BOOKING_NOT_FOUND,
-                        HttpStatus.NOT_FOUND,
                         Map.of("bookingId", payment.getBooking().getId())));
 
         if (request.status() == PaymentStatus.SUCCESS) {
