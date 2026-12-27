@@ -62,10 +62,23 @@ public class Booking extends BaseEntity {
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
+    private void recordTimeOf(BookingStatus newStatus) {
+        switch (newStatus) {
+            case CONFIRMED -> confirmedAt = Instant.now();
+            case COMPLETED -> completedAt = Instant.now();
+            case CANCELLED, SYSTEM_CANCELLED -> cancelledAt = Instant.now();
+            default -> {}
+        }
+    }
+
     /** @throws IllegalStateException if the state machine does not allow this step */
     public void transitionTo(BookingStatus newStatus) {
         if (!this.status.canTransitionTo(newStatus)) {
             throw new IllegalStateException("Invalid booking status transition: " + this.status + " to " + newStatus);
+        }
+        // Back from a refund that was refused, the times are the ones from before.
+        if (this.status != BookingStatus.REFUND_INITIATED) {
+            recordTimeOf(newStatus);
         }
         this.status = newStatus;
     }
