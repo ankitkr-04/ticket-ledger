@@ -1,5 +1,7 @@
 # TicketLedger: Error Handling Strategy
 
+> **Partly outdated:** the error format and some status codes below are replaced by [decision 009](../decisions/009_shape_of_answers_and_errors.md). The [API guide](../api.md#error-codes) lists the real codes.
+
 ## 📋 Purpose
 
 This document defines the **error handling standards** for TicketLedger. It serves as the **error contract** between frontend and backend systems.

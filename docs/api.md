@@ -23,7 +23,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 
 ## Answers and errors
 
-A successful answer is the thing itself, without a wrapper. Fields of a booking that have no value yet are left out. Money always names its currency, and the amount is text, so that no digit is lost:
+A successful answer is the thing itself, without a wrapper ([why](decisions/009_shape_of_answers_and_errors.md)). Fields of a booking that have no value yet are left out. Money always names its currency, and the amount is text, so that no digit is lost:
 
 ```json
 { "amount": "250.00", "currency": "INR" }
