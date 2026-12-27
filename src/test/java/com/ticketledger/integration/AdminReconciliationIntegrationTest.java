@@ -42,6 +42,7 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.RefundResponse;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.exception.common.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.AdminReconciliationScheduler;
@@ -123,7 +124,7 @@ class AdminReconciliationIntegrationTest {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
                 .thenThrow(new PermanentGatewayException(
-                        "Invalid refund request", "PAYMENT_GATEWAY_PERMANENT_ERROR", HttpStatus.BAD_REQUEST));
+                        "Invalid refund request", ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR, HttpStatus.BAD_REQUEST));
 
         boolean firstRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
         boolean secondRunProcessed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));

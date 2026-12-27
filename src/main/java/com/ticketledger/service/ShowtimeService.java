@@ -23,6 +23,7 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.exception.common.NotFoundException;
 
 import lombok.RequiredArgsConstructor;
@@ -43,31 +44,27 @@ public class ShowtimeService {
     public ShowtimePauseResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, String idempotencyKey) {
         log.info("Pausing showtime: {}", showtimeId);
 
-        // 1. Lock Showtime
         Showtime showtime = showtimeRepository
                 .findByIdWithLock(showtimeId)
                 .orElseThrow(() -> new NotFoundException("Showtime not found", Map.of("showtimeId", showtimeId)));
 
-        // 2. Already Paused Check
         if (showtime.getStatus() == ShowtimeStatus.PAUSED) {
-            throw new BusinessException("Showtime is already paused", "SHOWTIME_ALREADY_PAUSED", HttpStatus.CONFLICT);
+            throw new BusinessException(
+                    "Showtime is already paused", ErrorCode.SHOWTIME_ALREADY_PAUSED, HttpStatus.CONFLICT);
         }
 
-        // 3. SAFETY GUARD: Prevent pausing if sold tickets exist (Phantom Show
-        // Protection)
+        // Sold tickets must be refunded first, or customers would hold tickets for a show that is off.
         boolean hasSoldTickets = bookingRepository.hasConfirmedBookings(showtimeId);
         if (hasSoldTickets) {
             throw new BusinessException(
                     "Cannot pause showtime with active sold tickets. Refund them first.",
-                    "SHOWTIME_HAS_SOLD_TICKETS",
+                    ErrorCode.SHOWTIME_HAS_SOLD_TICKETS,
                     HttpStatus.CONFLICT);
         }
 
-        // 4. Update Status
         showtime.setStatus(ShowtimeStatus.PAUSED);
         showtimeRepository.save(showtime);
 
-        // 5. Lock & Expire HELD bookings (The Kill Switch)
         List<Booking> heldBookings = bookingRepository.findHeldBookingsByShowtimeIdWithLock(showtimeId);
         AtomicInteger seatsReleased = new AtomicInteger(0);
 
@@ -75,7 +72,6 @@ public class ShowtimeService {
             booking.transitionTo(BookingStatus.EXPIRED);
             bookingRepository.save(booking);
 
-            // Release Seats
             var bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
             bookingSeats.forEach(bs -> {
                 Seat seat = bs.getSeat();
@@ -85,7 +81,6 @@ public class ShowtimeService {
             });
         }
 
-        // 6. Audit Log
         adminAuditLogService.createShowtimeLog(
                 showtimeId, adminId, AdminLogAction.PAUSE_SHOWTIME, reason, idempotencyKey);
 

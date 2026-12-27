@@ -6,14 +6,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 
+import org.jspecify.annotations.Nullable;
+
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Base entity for entities supporting soft delete.
- * Extends BaseEntity with deletedAt field and version for optimistic locking.
- */
 @MappedSuperclass
 @Getter
 @Setter
@@ -25,5 +23,5 @@ public abstract class SoftDeletableEntity extends BaseEntity {
     private Long version = 0L;
 
     @Column(name = "deleted_at")
-    private Instant deletedAt;
+    private @Nullable Instant deletedAt;
 }

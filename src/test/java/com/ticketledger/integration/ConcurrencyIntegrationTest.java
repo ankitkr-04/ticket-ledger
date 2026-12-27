@@ -2,26 +2,33 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.ApiResponse;
+import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.security.JwtService;
 import com.ticketledger.support.IntegrationTest;
@@ -35,10 +42,16 @@ public class ConcurrencyIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private SeatRepository seatRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     // IDs match src/test/resources/sql/seed_test_data.sql
-    private final UUID SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
-    private final UUID SEAT_1_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
-    private final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
+    private static final UUID SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
+    private static final UUID SEAT_1_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
+    private static final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
 
     private String authToken;
 
@@ -49,110 +62,142 @@ public class ConcurrencyIntegrationTest {
 
     @Test
     @Sql("/sql/seed_test_data.sql")
-    void shouldPreventDoubleBooking_When5ConcurrentRequestsArrive() throws InterruptedException {
+    void shouldPreventDoubleBooking_When5ConcurrentRequestsArrive() throws Exception {
+        CreateBookingRequest request = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID, SEAT_2_ID));
+        CountDownLatch start = new CountDownLatch(1);
 
-        List<UUID> targetSeats = List.of(SEAT_1_ID, SEAT_2_ID);
-        CreateBookingRequest requestBody = new CreateBookingRequest(SHOWTIME_ID, targetSeats);
-
-        int threadCount = 5;
-        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch latch = new CountDownLatch(threadCount);
-
-        AtomicInteger successCount = new AtomicInteger(0);
-        AtomicInteger conflictCount = new AtomicInteger(0);
-        AtomicInteger errorCount = new AtomicInteger(0);
-
-        for (int i = 0; i < threadCount; i++) {
-            executor.submit(() -> {
-                try {
-                    // Use RestTestClient for the request
-                    restClient
+        List<Future<HttpStatusCode>> answers = new ArrayList<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 5; i++) {
+                answers.add(executor.submit(() -> {
+                    start.await();
+                    return restClient
                             .post()
                             .uri("/api/v1/bookings")
                             .header("Authorization", "Bearer " + authToken)
                             .header("Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .body(requestBody)
+                            .body(request)
                             .exchange()
-                            .expectBody()
-                            .consumeWith(response -> {
-                                int statusCode = response.getStatus().value();
-                                HttpStatus status = HttpStatus.valueOf(statusCode);
-                                if (status == HttpStatus.CREATED) {
-                                    successCount.incrementAndGet();
-                                } else if (status == HttpStatus.CONFLICT) {
-                                    conflictCount.incrementAndGet();
-                                } else {
-                                    System.out.println("Unexpected: " + status);
-                                    errorCount.incrementAndGet();
-                                }
-                            });
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    errorCount.incrementAndGet();
-                } finally {
-                    latch.countDown();
-                }
-            });
+                            .returnResult()
+                            .getStatus();
+                }));
+            }
+            start.countDown();
         }
 
-        boolean finished = latch.await(10, TimeUnit.SECONDS);
-        assertThat(finished).as("Test timed out").isTrue();
-
-        assertThat(successCount.get()).as("Only one booking should succeed").isEqualTo(1);
-        assertThat(conflictCount.get()).as("Others should fail with CONFLICT").isEqualTo(4);
-        assertThat(errorCount.get()).as("No unexpected errors").isEqualTo(0);
+        List<HttpStatusCode> statuses = new ArrayList<>();
+        for (var answer : answers) {
+            statuses.add(answer.get());
+        }
+        assertThat(statuses)
+                .containsExactlyInAnyOrder(
+                        HttpStatus.CREATED,
+                        HttpStatus.CONFLICT,
+                        HttpStatus.CONFLICT,
+                        HttpStatus.CONFLICT,
+                        HttpStatus.CONFLICT);
     }
 
     @Test
     @Sql("/sql/seed_test_data.sql")
-    void shouldHandleConcurrentBookings_AndReturnUniqueTraceIds() throws Exception {
-        int numberOfThreads = 10;
-        CountDownLatch latch = new CountDownLatch(1);
+    void shouldReturnTheSameBooking_WhenOneRequestArrivesSeveralTimesAtOnce() throws Exception {
+        UUID idempotencyKey = UUID.randomUUID();
+        CreateBookingRequest request = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
+        CountDownLatch start = new CountDownLatch(1);
 
-        CompletableFuture<String>[] futures = new CompletableFuture[numberOfThreads];
-
+        List<Future<ApiResponse<BookingResponse>>> answers = new ArrayList<>();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int i = 0; i < numberOfThreads; i++) {
-                futures[i] = CompletableFuture.supplyAsync(
-                        () -> {
-                            try {
-                                latch.await();
-
-                                CreateBookingRequest request =
-                                        new CreateBookingRequest(SHOWTIME_ID, List.of(UUID.randomUUID()));
-
-                                return restClient
-                                        .post()
-                                        .uri("/api/v1/bookings")
-                                        .header("Authorization", "Bearer " + authToken)
-                                        .header(
-                                                "Idempotency-Key",
-                                                UUID.randomUUID().toString())
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .body(request)
-                                        .exchange()
-                                        .returnResult(ApiResponse.class)
-                                        .getResponseHeaders()
-                                        .getFirst("X-Request-ID");
-                            } catch (Exception e) {
-                                return null;
-                            }
-                        },
-                        executor);
+            for (int i = 0; i < 5; i++) {
+                answers.add(executor.submit(() -> {
+                    start.await();
+                    return book(request, idempotencyKey);
+                }));
             }
-
-            latch.countDown();
-            CompletableFuture.allOf(futures).join();
+            start.countDown();
         }
 
-        Set<String> traceIds = new HashSet<>();
-        for (var future : futures) {
-            String traceId = future.get();
-            assertThat(traceId).isNotNull();
-            traceIds.add(traceId);
+        Set<UUID> bookings = new HashSet<>();
+        for (var answer : answers) {
+            bookings.add(answer.get().data().bookingId());
+        }
+        assertThat(bookings).hasSize(1);
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void shouldTryAgain_WhenSeatsStayLockedLongerThanTheTimeout() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> otherBooking = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                seatRepository.lockSeats(List.of(SEAT_1_ID));
+                locked.countDown();
+                // Longer than the lock timeout of three seconds, so the first attempt has to fail.
+                sleep(Duration.ofMillis(3500));
+            }));
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var response = book(new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID)), UUID.randomUUID());
+
+            assertThat(response.data().status()).isEqualTo(BookingStatus.HELD);
+            otherBooking.get();
+        }
+    }
+
+    private ApiResponse<BookingResponse> book(CreateBookingRequest request, UUID idempotencyKey) {
+        return restClient
+                .post()
+                .uri("/api/v1/bookings")
+                .header("Authorization", "Bearer " + authToken)
+                .header("Idempotency-Key", idempotencyKey.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(request)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .returnResult()
+                .getResponseBody();
+    }
+
+    private static void sleep(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void shouldGiveEveryConcurrentRequestItsOwnRequestId() throws Exception {
+        int requests = 10;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> requestIds = new ArrayList<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < requests; i++) {
+                requestIds.add(executor.submit(() -> {
+                    start.await();
+                    return restClient
+                            .post()
+                            .uri("/api/v1/bookings")
+                            .header("Authorization", "Bearer " + authToken)
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(new CreateBookingRequest(SHOWTIME_ID, List.of(UUID.randomUUID())))
+                            .exchange()
+                            .returnResult(ApiResponse.class)
+                            .getResponseHeaders()
+                            .getFirst("X-Request-ID");
+                }));
+            }
+            start.countDown();
         }
 
-        assertThat(traceIds).hasSize(numberOfThreads).as("Trace IDs must be unique per request (Context Leak check)");
+        Set<String> unique = new HashSet<>();
+        for (var requestId : requestIds) {
+            unique.add(requestId.get());
+        }
+        assertThat(unique).hasSize(requests).doesNotContainNull();
     }
 }

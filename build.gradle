@@ -1,9 +1,11 @@
 import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
+import net.ltgt.gradle.errorprone.CheckSeverity
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
 	id 'java'
 	alias(libs.plugins.spring.boot)
+	alias(libs.plugins.errorprone)
 	alias(libs.plugins.spotless)
 	alias(libs.plugins.versions)
 }
@@ -33,11 +35,9 @@ dependencies {
 	implementation libs.java.uuid.generator
 	implementation libs.bundles.shedlock
 	implementation libs.stripe
+	implementation libs.springdoc.webmvc.ui
+	runtimeOnly libs.bouncycastle // Argon2 implementation behind Spring Security's Argon2PasswordEncoder
 	runtimeOnly libs.postgresql
-
-	// JJWT reads JSON with Gson: its Jackson module needs Jackson 2, and Boot 4 ships Jackson 3.
-	implementation libs.jjwt.api
-	runtimeOnly libs.bundles.jjwt.runtime
 
 	// Loads .env in development. Not part of the packaged application.
 	developmentOnly bootBom
@@ -47,6 +47,9 @@ dependencies {
 	annotationProcessor bootBom
 	annotationProcessor libs.lombok
 	annotationProcessor libs.boot.configuration.processor
+
+	errorprone libs.errorprone.core
+	errorprone libs.nullaway
 
 	testImplementation libs.bundles.boot.starters.test
 	testImplementation libs.bundles.testcontainers
@@ -60,6 +63,32 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
+	// No findings from annotation processing or serialization: neither is written by hand here.
+	options.compilerArgs += ['-Xlint:all,-processing,-serial,-classfile', '-Werror']
+	options.errorprone {
+		disableWarningsInGeneratedCode = true
+		disable 'StringConcatToTextBlock' // Only style, and crashes on code that Lombok generated.
+		disable 'MissingSummary' // Javadoc is only written where it says something the name does not.
+		option 'NullAway:AnnotatedPackages', 'com.ticketledger'
+	}
+}
+
+tasks.named('compileJava') {
+	options.errorprone {
+		check 'NullAway', CheckSeverity.ERROR
+		// JPA and Hibernate fill these fields after the constructor has run.
+		option 'NullAway:ExcludedFieldAnnotations', [
+			'jakarta.persistence.Column',
+			'jakarta.persistence.EmbeddedId',
+			'jakarta.persistence.Id',
+			'jakarta.persistence.ManyToOne',
+		].join(',')
+	}
+}
+
+tasks.named('compileTestJava') {
+	// Tests hand over null on purpose, and mocks are filled by annotations.
+	options.errorprone.disable 'NullAway'
 }
 
 tasks.named('test') {

@@ -12,6 +12,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,14 +34,14 @@ public class IdempotencyKey {
     private UUID userId;
 
     @Column(name = "request_hash", length = 64)
-    private String requestHash;
+    private @Nullable String requestHash;
 
     @Column(name = "response_status")
-    private Integer responseStatus;
+    private @Nullable Integer responseStatus;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "response_body", columnDefinition = "jsonb")
-    private JsonNode responseBody;
+    private @Nullable JsonNode responseBody;
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;

@@ -19,17 +19,21 @@ import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
+import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingPaymentService {
 
     private final PaymentRepository paymentRepository;
@@ -45,7 +49,7 @@ public class BookingPaymentService {
                 .findByIdWithLock(request.paymentId())
                 .orElseThrow(() -> new BusinessException(
                         "Payment not found",
-                        "PAYMENT_NOT_FOUND",
+                        ErrorCode.PAYMENT_NOT_FOUND,
                         HttpStatus.NOT_FOUND,
                         Map.of("paymentId", request.paymentId())));
 
@@ -57,7 +61,7 @@ public class BookingPaymentService {
                 .findByIdWithLock(payment.getBooking().getId())
                 .orElseThrow(() -> new BusinessException(
                         "Booking not found",
-                        "BOOKING_NOT_FOUND",
+                        ErrorCode.BOOKING_NOT_FOUND,
                         HttpStatus.NOT_FOUND,
                         Map.of("bookingId", payment.getBooking().getId())));
 
@@ -67,16 +71,28 @@ public class BookingPaymentService {
             payment.setProviderCapturedAt(Instant.now());
             paymentRepository.save(payment);
 
-            if (booking.getStatus() == BookingStatus.HELD) {
-                confirmBooking(booking);
-            } else if (booking.getStatus() == BookingStatus.EXPIRED) {
-                handleExpiredBookingLatePayment(booking, payment);
+            switch (booking.getStatus()) {
+                case HELD -> confirmBooking(booking);
+                case EXPIRED -> seatReclamationService.reclaimOrBumpSeats(booking.getId());
+                case SYSTEM_CANCELLED -> refundDisplacedCustomer(booking);
+                default ->
+                    log.error("Payment {} succeeded for a booking in state {}", payment.getId(), booking.getStatus());
             }
 
         } else if (request.status() == PaymentStatus.FAILED) {
             payment.setStatus(PaymentStatus.FAILED);
             paymentRepository.save(payment);
         }
+    }
+
+    /** The seats went to an earlier payer while this customer was still paying. */
+    private void refundDisplacedCustomer(Booking booking) {
+        eventPublisher.publishEvent(new BookingRefundEvent(
+                booking.getId(),
+                booking.getUser().getEmail(),
+                BigDecimal.ZERO,
+                "The seats were given to an earlier payer.",
+                Instant.now()));
     }
 
     private void confirmBooking(Booking booking) {
@@ -95,9 +111,5 @@ public class BookingPaymentService {
                 booking.getUser().getEmail(),
                 bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO, BigDecimal::add),
                 Instant.now()));
-    }
-
-    private void handleExpiredBookingLatePayment(Booking booking, Payment payment) {
-        seatReclamationService.reclaimOrBumpSeats(booking.getId());
     }
 }

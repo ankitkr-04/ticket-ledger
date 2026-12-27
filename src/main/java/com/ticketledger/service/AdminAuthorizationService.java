@@ -30,17 +30,6 @@ public class AdminAuthorizationService {
     private final ShowtimeRepository showtimeRepository;
     private final BookingRepository bookingRepository;
     private final BookingRequestContext requestContext;
-    // TheaterRepository is not strictly needed if we trust the IDs from child
-    // entities,
-    // but good for assertTheaterAccess existence check if we want to be strict
-    // (though interface says assert access, not existence).
-    // The design doc implies "IfExists" -> Check. If not exists, maybe 403 or 404?
-    // Protocol: "If resource missing -> Throw 404". So for assertTheaterAccess, if
-    // theater doesn't exist, we should probably 404.
-    // However, usually we just check the access table. If the theater doesn't
-    // exist, the access won't exist either.
-    // So 403 is acceptable for theaterId check if we don't explicitly fetch the
-    // theater.
 
     @Transactional(readOnly = true)
     public UUID assertTheaterAccess(UUID theaterId) {

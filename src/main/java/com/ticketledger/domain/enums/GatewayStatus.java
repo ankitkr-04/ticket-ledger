@@ -1,25 +1,22 @@
 package com.ticketledger.domain.enums;
 
-/**
- * Represents the status returned by an external payment gateway (e.g., Stripe).
- * Replaces string constants previously in PaymentGatewayConstant.
- */
+import java.util.Locale;
+
+import org.jspecify.annotations.Nullable;
+
 public enum GatewayStatus {
     SUCCEEDED,
     FAILED,
     PENDING,
     UNKNOWN;
 
-    /**
-     * Converts a raw gateway status string (e.g., from Stripe API) to enum.
-     * Returns {@link #UNKNOWN} for unrecognized values.
-     */
-    public static GatewayStatus fromStripeStatus(String status) {
+    /** Anything we do not know becomes {@link #UNKNOWN}. */
+    public static GatewayStatus fromStripeStatus(@Nullable String status) {
         if (status == null) {
             return UNKNOWN;
         }
         try {
-            return valueOf(status.toUpperCase());
+            return valueOf(status.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return UNKNOWN;
         }

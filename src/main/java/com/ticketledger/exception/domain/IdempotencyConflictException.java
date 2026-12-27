@@ -1,18 +1,16 @@
 package com.ticketledger.exception.domain;
 
-import java.util.Map;
-
 import org.springframework.http.HttpStatus;
 
-import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 public class IdempotencyConflictException extends ApplicationException {
-    public IdempotencyConflictException(String requestHash, String storedHash) {
+    public IdempotencyConflictException() {
         super(
                 "Idempotency key reused with different payload",
-                ErrorCodeConstant.IDEMPOTENCY_CONFLICT,
+                ErrorCode.IDEMPOTENCY_CONFLICT,
                 HttpStatus.CONFLICT,
-                Map.of("currentHash", requestHash, "storedHash", storedHash));
+                null);
     }
 }

@@ -6,14 +6,14 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 
-import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 public class SeatAlreadyBookedException extends ApplicationException {
     public SeatAlreadyBookedException(List<UUID> seatIds) {
         super(
                 "Selected seats are already booked",
-                ErrorCodeConstant.SEAT_ALREADY_BOOKED,
+                ErrorCode.SEAT_ALREADY_BOOKED,
                 HttpStatus.CONFLICT,
                 Map.of("rejectedSeatIds", seatIds));
     }

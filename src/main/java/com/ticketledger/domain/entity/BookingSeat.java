@@ -13,10 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Junction table linking bookings to seats with price snapshot.
- * Uses @EmbeddedId + @MapsId pattern for clean composite key handling.
- */
+/** A seat in a booking, with the price it had at that moment. */
 @Entity
 @Table(name = "booking_seats")
 @Getter
@@ -28,12 +25,12 @@ public class BookingSeat {
     private BookingSeatId id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("bookingId") // Maps "bookingId" attribute in BookingSeatId
+    @MapsId("bookingId")
     @JoinColumn(name = "booking_id")
     private Booking booking;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("seatId") // Maps "seatId" attribute in BookingSeatId
+    @MapsId("seatId")
     @JoinColumn(name = "seat_id")
     private Seat seat;
 

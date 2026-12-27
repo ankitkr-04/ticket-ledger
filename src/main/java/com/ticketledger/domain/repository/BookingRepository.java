@@ -18,11 +18,7 @@ import com.ticketledger.domain.enums.BookingStatus;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
-    /**
-     * Pessimistic write lock for concurrent payment webhook processing.
-     * Prevents race condition with Reaper job expiring bookings.
-     * Uses @Query to avoid Spring Data parsing "WithLock" as a property.
-     */
+    /** Webhooks and the cleanup job change the same booking, so both lock it before they look at its status. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdWithLock(@Param("id") UUID id);
@@ -38,18 +34,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("afterId") UUID afterId,
             Pageable pageable);
 
-    /**
-     * Magic method for user history, ordered by creation time descending.
-     */
     List<Booking> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     @Query("SELECT b.showtime.screen.theater.id FROM Booking b WHERE b.id = :bookingId")
     Optional<UUID> findTheaterIdById(@Param("bookingId") UUID bookingId);
 
-    /**
-     * Check if showtime has any confirmed or completed bookings (sold tickets).
-     * CRITICAL: Used to prevent pausing showtimes with active sold tickets.
-     */
     @Query(
             "SELECT COUNT(b) > 0 FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED')")
     boolean hasConfirmedBookings(@Param("showtimeId") UUID showtimeId);

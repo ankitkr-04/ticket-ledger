@@ -4,16 +4,16 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 
-import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 public class ForbiddenException extends ApplicationException {
 
     public ForbiddenException(String message) {
-        super(message, ErrorCodeConstant.ACCESS_DENIED, HttpStatus.FORBIDDEN, null);
+        super(message, ErrorCode.ACCESS_DENIED, HttpStatus.FORBIDDEN, null);
     }
 
     public ForbiddenException(String message, Map<String, Object> context) {
-        super(message, ErrorCodeConstant.ACCESS_DENIED, HttpStatus.FORBIDDEN, context);
+        super(message, ErrorCode.ACCESS_DENIED, HttpStatus.FORBIDDEN, context);
     }
 }

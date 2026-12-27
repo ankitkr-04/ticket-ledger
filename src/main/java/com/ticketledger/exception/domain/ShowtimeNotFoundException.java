@@ -5,14 +5,14 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 
-import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 public class ShowtimeNotFoundException extends ApplicationException {
     public ShowtimeNotFoundException(UUID showtimeId) {
         super(
                 "Showtime not found",
-                ErrorCodeConstant.SHOWTIME_NOT_FOUND,
+                ErrorCode.SHOWTIME_NOT_FOUND,
                 HttpStatus.NOT_FOUND,
                 Map.of("showtimeId", showtimeId));
     }

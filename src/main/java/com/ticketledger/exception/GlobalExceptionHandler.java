@@ -22,8 +22,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.ticketledger.constant.ErrorCodeConstant;
-import com.ticketledger.constant.ErrorMessageConstant;
 import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.service.context.BookingRequestContext;
 
@@ -52,38 +50,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .getFieldErrors()
                 .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCodeConstant.INVALID_REQUEST,
-                ErrorMessageConstant.VALIDATION_FAILED,
-                errors);
+        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, "Validation failed", errors);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
         return buildResponse(
-                HttpStatus.FORBIDDEN, ErrorCodeConstant.ACCESS_DENIED, ErrorMessageConstant.ACCESS_DENIED, null);
+                HttpStatus.FORBIDDEN,
+                ErrorCode.ACCESS_DENIED,
+                "You don't have permission to access this resource",
+                null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        String detail =
-                ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        // The message names tables, constraints and values, so it goes to the log only.
+        log.warn("Request {} violates a constraint", requestContext.getRequestId(), ex);
         return buildResponse(
-                HttpStatus.CONFLICT,
-                ErrorCodeConstant.DATA_INTEGRITY_VIOLATION,
-                ErrorMessageConstant.DATA_INTEGRITY_VIOLATION,
-                Map.of("detail", detail));
+                HttpStatus.CONFLICT, ErrorCode.DATA_INTEGRITY_VIOLATION, "Database constraint violation", null);
     }
 
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                ErrorCodeConstant.MALFORMED_REQUEST,
-                ErrorMessageConstant.MALFORMED_REQUEST,
-                null);
+        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Invalid JSON format", null);
     }
 
     @Override
@@ -94,31 +84,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             WebRequest request) {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                ErrorCodeConstant.MISSING_REQUEST_PARAMETER,
+                ErrorCode.MISSING_REQUEST_PARAMETER,
                 ex.getMessage(),
                 Map.of("parameterName", ex.getParameterName(), "parameterType", ex.getParameterType()));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleAllUncaughtException(Exception ex, HttpServletRequest request) {
-        log.error("Unhandled exception: {}", ex.getClass().getName(), ex);
-        Map<String, Object> context = Map.of(
-                "exceptionType",
-                ex.getClass().getSimpleName(),
-                "exceptionMessage",
-                ex.getMessage() == null ? "" : ex.getMessage());
+        log.error(
+                "Request {} {} {} failed",
+                requestContext.getRequestId(),
+                request.getMethod(),
+                request.getRequestURI(),
+                ex);
         return buildResponse(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                ErrorCodeConstant.INTERNAL_ERROR,
-                ErrorMessageConstant.UNEXPECTED_ERROR,
-                context);
+                HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "An unexpected error occurred", null);
     }
 
     @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAuthenticationException(AuthenticationException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error(
-                        ErrorCodeConstant.UNAUTHORIZED, ex.getMessage(), requestContext.getRequestId(), null));
+    public ResponseEntity<Object> handleAuthenticationException(AuthenticationException ex) {
+        log.debug("Login refused: {}", ex.getMessage());
+        return buildResponse(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "Email or password is wrong", null);
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)
@@ -126,8 +112,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             PessimisticLockingFailureException ex, HttpServletRequest request) {
         return buildResponse(
                 HttpStatus.SERVICE_UNAVAILABLE,
-                ErrorCodeConstant.CONCURRENCY_FAILURE,
-                ErrorMessageConstant.RESOURCE_LOCKED_RETRY,
+                ErrorCode.CONCURRENCY_FAILURE,
+                "The resource is currently locked. Please try again later.",
                 null);
     }
 
@@ -138,21 +124,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (httpStatus == null) {
             httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
         }
-        return buildResponse(httpStatus, resolveErrorCode(httpStatus), ex.getMessage(), null);
+        return buildResponse(httpStatus, resolveErrorCode(httpStatus), httpStatus.getReasonPhrase(), null);
     }
 
     private ResponseEntity<Object> buildResponse(
-            HttpStatus status, String code, String message, Map<String, Object> context) {
+            HttpStatus status, ErrorCode code, @Nullable String message, @Nullable Map<String, Object> context) {
         String requestId = requestContext.getRequestId();
         return new ResponseEntity<>(ApiResponse.error(code, message, requestId, context), status);
     }
 
-    private String resolveErrorCode(HttpStatus status) {
+    private ErrorCode resolveErrorCode(HttpStatus status) {
         return switch (status) {
-            case METHOD_NOT_ALLOWED -> ErrorCodeConstant.METHOD_NOT_ALLOWED;
-            case UNSUPPORTED_MEDIA_TYPE -> ErrorCodeConstant.UNSUPPORTED_MEDIA_TYPE;
-            case NOT_ACCEPTABLE -> ErrorCodeConstant.NOT_ACCEPTABLE;
-            default -> ErrorCodeConstant.API_ERROR;
+            case METHOD_NOT_ALLOWED -> ErrorCode.METHOD_NOT_ALLOWED;
+            case UNSUPPORTED_MEDIA_TYPE -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            case NOT_ACCEPTABLE -> ErrorCode.NOT_ACCEPTABLE;
+            default -> ErrorCode.API_ERROR;
         };
     }
 }

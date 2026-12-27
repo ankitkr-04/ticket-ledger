@@ -5,6 +5,12 @@ spring:
       "[hibernate.highlight_sql]": true
       "[hibernate.use_sql_comments]": true
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 logging:
   level:
     com.ticketledger: debug

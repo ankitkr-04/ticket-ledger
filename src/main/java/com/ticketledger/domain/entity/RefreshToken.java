@@ -16,8 +16,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class RefreshToken extends BaseEntity {
-    @Column(nullable = false, unique = true, length = 64)
-    private String token;
+    @Column(name = "token_hash", nullable = false, unique = true, length = 64)
+    private String tokenHash;
 
     @Column(nullable = false)
     private boolean revoked = false;

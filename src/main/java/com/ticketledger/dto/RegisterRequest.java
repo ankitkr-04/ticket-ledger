@@ -4,26 +4,22 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import org.jspecify.annotations.Nullable;
+
 import com.ticketledger.domain.enums.UserRole;
 
-/**
- * Payload for user registration.
- * Supports both CUSTOMER (default) and ADMIN registration.
- */
 public record RegisterRequest(
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
 
-        @NotBlank(message = "Password is required") @Size(min = 8, message = "Password must be at least 8 characters") String password,
+        @NotBlank(message = "Password is required") @Size(min = 8, max = 128, message = "Password must have between 8 and 128 characters") String password,
 
-        UserRole role,
+        @Nullable UserRole role,
 
-        String fullName,
+        @Nullable String fullName,
 
-        String profileImageUrl) {
+        @Nullable String profileImageUrl) {
 
-    /**
-     * Get role with default fallback to CUSTOMER
-     */
+    /** A missing role means CUSTOMER. */
     public UserRole getRole() {
         return role != null ? role : UserRole.CUSTOMER;
     }

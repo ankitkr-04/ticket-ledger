@@ -9,10 +9,11 @@ errorprone = "2.54.0"
 nullaway = "0.14.4"
 
 # Libraries that the Spring Boot BOM does not manage
+bouncycastle = "1.87"
 dotenv = "5.1.0"
 java-uuid-generator = "5.2.1"
-jjwt = "0.13.0"
 shedlock = "7.13.0"
+springdoc = "3.3.1"
 stripe = "35.0.0"
 
 [plugins]
@@ -27,6 +28,7 @@ boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter
 boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
 boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
 boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+boot-starter-resource-server = { module = "org.springframework.boot:spring-boot-starter-security-oauth2-resource-server" }
 boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
 boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
@@ -50,15 +52,14 @@ testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupit
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 
 # Versions come from this file
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 dotenv = { module = "me.paulschwarz:springboot4-dotenv", version.ref = "dotenv" }
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
-jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }
-jjwt-gson = { module = "io.jsonwebtoken:jjwt-gson", version.ref = "jjwt" }
-jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 shedlock-jdbc = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }
 shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
+springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 stripe = { module = "com.stripe:stripe-java", version.ref = "stripe" }
 
 [bundles]
@@ -67,6 +68,7 @@ boot-starters = [
     "boot-starter-aspectj",
     "boot-starter-data-jpa",
     "boot-starter-flyway",
+    "boot-starter-resource-server",
     "boot-starter-security",
     "boot-starter-validation",
     "boot-starter-webmvc",
@@ -79,6 +81,5 @@ boot-starters-test = [
     "boot-starter-validation-test",
     "boot-starter-webmvc-test",
 ]
-jjwt-runtime = ["jjwt-impl", "jjwt-gson"]
 shedlock = ["shedlock-spring", "shedlock-jdbc"]
 testcontainers = ["boot-testcontainers", "testcontainers-junit", "testcontainers-postgresql"]

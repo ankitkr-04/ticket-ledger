@@ -2,6 +2,7 @@ package com.ticketledger.payment.adapter;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import com.stripe.exception.SignatureVerificationException;
@@ -27,7 +28,7 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
     private static final String PAYMENT_ID_METADATA_KEY = "paymentId";
 
     @Override
-    public PaymentWebhookRequest parseWebhook(String payload, String signature) {
+    public @Nullable PaymentWebhookRequest parseWebhook(String payload, String signature) {
 
         Event event;
 

@@ -18,9 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a scheduled screening of a movie on a screen.
- */
 @Entity
 @Table(name = "showtimes")
 @SQLDelete(sql = "UPDATE showtimes SET deleted_at = NOW() WHERE id = ?")

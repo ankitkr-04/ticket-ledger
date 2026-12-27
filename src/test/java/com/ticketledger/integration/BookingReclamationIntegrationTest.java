@@ -44,7 +44,9 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
+import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.dto.RefundResponse;
+import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.booking.SeatReclamationService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
@@ -61,6 +63,9 @@ class BookingReclamationIntegrationTest {
 
     @Autowired
     private SeatReclamationService seatReclamationService;
+
+    @Autowired
+    private BookingPaymentService bookingPaymentService;
 
     @Autowired
     private BookingCleanupScheduler bookingCleanupScheduler;
@@ -208,6 +213,11 @@ class BookingReclamationIntegrationTest {
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
+        assertThat(paymentRepository
+                        .findByBookingId(booking.getId())
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(PaymentStatus.SUCCESS);
         verify(paymentGateway).verifyPaymentStatus("pi_cleanup_pending");
     }
 
@@ -309,6 +319,40 @@ class BookingReclamationIntegrationTest {
             assertThat(bumpedPayment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         });
         verify(paymentGateway).refundPayment(anyString(), any(BigDecimal.class), anyString());
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void lateGatewaySuccess_shouldCancelTheHoldOfAnotherCustomerAndRefundThemIfTheyStillPay() {
+        var fixture = createReclamationConflictFixture();
+        // The second customer has only reserved the seats and is about to pay.
+        Booking hold = fixture.user2Booking();
+        hold.setStatus(BookingStatus.HELD);
+        hold.setLockedUntil(Instant.now().plusSeconds(600));
+        bookingRepository.save(hold);
+        Payment openPayment = fixture.user2Payment();
+        openPayment.setStatus(PaymentStatus.PENDING);
+        paymentRepository.save(openPayment);
+        when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
+                .thenReturn(new RefundResponse(
+                        "re_displaced_hold", GatewayStatus.SUCCEEDED, openPayment.getAmount(), "{}"));
+
+        seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
+        bookingPaymentService.processPaymentWebhook(
+                new PaymentWebhookRequest(openPayment.getId(), PaymentStatus.SUCCESS, "pi_displaced_hold"));
+
+        Booking payer =
+                bookingRepository.findById(fixture.user1Booking().getId()).orElseThrow();
+        Booking displaced = bookingRepository.findById(hold.getId()).orElseThrow();
+        assertThat(payer.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(displaced.getStatus()).isEqualTo(BookingStatus.SYSTEM_CANCELLED);
+        assertThat(displaced.getDisplacedByBookingId()).isEqualTo(payer.getId());
+        Awaitility.await()
+                .untilAsserted(() -> assertThat(paymentRepository
+                                .findById(openPayment.getId())
+                                .orElseThrow()
+                                .getStatus())
+                        .isEqualTo(PaymentStatus.REFUNDED));
     }
 
     private ReclamationConflictFixture createReclamationConflictFixture() {

@@ -2,8 +2,10 @@ package com.ticketledger.service.booking;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,6 +24,7 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuditLogService;
 import com.ticketledger.service.gateway.PaymentGateway;
 
@@ -38,21 +41,21 @@ public class BookingRefundService {
     private final TransactionTemplate transactionTemplate;
     private final PaymentGateway paymentGateway;
     private final AdminAuditLogService adminAuditLogService;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     public RefundResponse processAdminRefund(UUID bookingId, String reason, UUID adminId, String idempotencyKey) {
 
         record RefundContext(Payment payment, UUID logId) {}
 
-        RefundContext context = transactionTemplate.execute(status -> {
+        RefundContext context = Objects.requireNonNull(transactionTemplate.execute(status -> {
             Booking booking = bookingRepository
                     .findByIdWithLock(bookingId)
-                    .orElseThrow(() ->
-                            new BusinessException("Booking not found", "BOOKING_NOT_FOUND", HttpStatus.NOT_FOUND));
+                    .orElseThrow(() -> new BusinessException(
+                            "Booking not found", ErrorCode.BOOKING_NOT_FOUND, HttpStatus.NOT_FOUND));
 
             if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.COMPLETED) {
                 throw new BusinessException(
-                        "Booking not in refundable state", "INVALID_REFUND_STATE", HttpStatus.BAD_REQUEST);
+                        "Booking not in refundable state", ErrorCode.INVALID_REFUND_STATE, HttpStatus.BAD_REQUEST);
             }
 
             booking.transitionTo(BookingStatus.REFUND_INITIATED);
@@ -64,30 +67,31 @@ public class BookingRefundService {
                     .findByBookingId(booking.getId())
                     .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
                     .orElseThrow(() -> new BusinessException(
-                            "No successful payment found to refund", "PAYMENT_NOT_FOUND", HttpStatus.BAD_REQUEST));
+                            "No successful payment found to refund",
+                            ErrorCode.PAYMENT_NOT_FOUND,
+                            HttpStatus.BAD_REQUEST));
 
             return new RefundContext(payment, log.getId());
-        });
+        }));
 
         RefundResponse refundResponse;
         try {
             refundResponse = paymentGateway.refundPayment(
-                    context.payment().getProviderTransactionId(),
+                    context.payment().requireProviderTransactionId(),
                     context.payment().getAmount(),
                     idempotencyKey);
         } catch (Exception e) {
-            transactionTemplate.execute(status -> {
+            transactionTemplate.executeWithoutResult(status -> {
                 Booking booking = bookingRepository.findByIdWithLock(bookingId).orElseThrow();
                 booking.transitionTo(BookingStatus.CONFIRMED);
                 bookingRepository.save(booking);
 
                 adminAuditLogService.failLog(context.logId(), e.getMessage());
-                return null;
             });
             throw e;
         }
 
-        transactionTemplate.execute(status -> {
+        transactionTemplate.executeWithoutResult(status -> {
             Booking booking = bookingRepository.findByIdWithLock(bookingId).orElseThrow();
             booking.transitionTo(BookingStatus.REFUNDED);
             bookingRepository.save(booking);
@@ -103,7 +107,6 @@ public class BookingRefundService {
 
             eventPublisher.publishEvent(new BookingRefundEvent(
                     booking.getId(), booking.getUser().getEmail(), refundResponse.amount(), reason, Instant.now()));
-            return null;
         });
 
         return refundResponse;

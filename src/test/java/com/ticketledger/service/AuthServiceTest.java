@@ -38,12 +38,11 @@ import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
 import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.exception.domain.InvalidRefreshTokenException;
 import com.ticketledger.security.JwtService;
+import com.ticketledger.util.CryptoUtil;
 
-/**
- * Unit tests for {@link AuthService}.
- * Mocks all dependencies to test business logic in isolation.
- */
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
@@ -83,7 +82,7 @@ class AuthServiceTest {
         testRefreshToken = new RefreshToken();
         testRefreshToken.setId(UUID.randomUUID());
         testRefreshToken.setUser(testUser);
-        testRefreshToken.setToken("secure-refresh-token");
+        testRefreshToken.setTokenHash(CryptoUtil.sha256("secure-refresh-token"));
         testRefreshToken.setExpiresAt(Instant.now().plusSeconds(604800)); // 7 days
         testRefreshToken.setRevoked(false);
 
@@ -92,29 +91,23 @@ class AuthServiceTest {
         lenient().when(jwtProperties.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
     }
 
-    // ==================== REGISTER TESTS ====================
-
     @Test
     void register_ShouldCreateUserAndReturnTokens_WhenEmailIsUnique() {
-        // Arrange
         RegisterRequest request = new RegisterRequest("newuser@example.com", "password123", null, null, null);
 
         when(userRepository.existsByEmail("newuser@example.com")).thenReturn(false);
         when(passwordEncoder.encode("password123")).thenReturn("hashedPassword123");
         when(userRepository.save(any(User.class))).thenReturn(testUser);
         when(jwtService.generateToken(anyString())).thenReturn("mock-access-token");
-        when(refreshTokenRepository.save(any(RefreshToken.class))).thenReturn(testRefreshToken);
 
-        // Act
         AuthResponse response = authService.register(request);
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.accessToken()).isEqualTo("mock-access-token");
-        assertThat(response.refreshToken()).isEqualTo("secure-refresh-token");
+        verify(refreshTokenRepository)
+                .save(argThat(token -> token.getTokenHash().equals(CryptoUtil.sha256(response.refreshToken()))));
         assertThat(response.expiresInMs()).isEqualTo(900000L);
 
-        // Verify user creation
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());
         User savedUser = userCaptor.getValue();
@@ -123,55 +116,45 @@ class AuthServiceTest {
         assertThat(savedUser.getRole()).isEqualTo(UserRole.CUSTOMER);
         assertThat(savedUser.isVerified()).isTrue();
 
-        // Verify token generation
         verify(jwtService).generateToken(anyString());
         verify(refreshTokenRepository).save(any(RefreshToken.class));
     }
 
     @Test
     void register_ShouldThrowBusinessException_WhenEmailAlreadyExists() {
-        // Arrange
         RegisterRequest request = new RegisterRequest("existing@example.com", "password123", null, null, null);
         when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.register(request))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("Email already in use")
                 .satisfies(ex -> {
                     BusinessException bex = (BusinessException) ex;
-                    assertThat(bex.getErrorCode()).isEqualTo("EMAIL_ALREADY_EXISTS");
+                    assertThat(bex.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS);
                     assertThat(bex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
                 });
 
-        // Verify no user was created
         verify(userRepository, never()).save(any(User.class));
         verify(passwordEncoder, never()).encode(anyString());
     }
 
-    // ==================== LOGIN TESTS ====================
-
     @Test
     void login_ShouldReturnTokens_WhenCredentialsAreValid() {
-        // Arrange
         LoginRequest request = new LoginRequest("test@example.com", "password123");
 
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(null); // Successful authentication
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
         when(jwtService.generateToken("test@example.com")).thenReturn("mock-access-token");
-        when(refreshTokenRepository.save(any(RefreshToken.class))).thenReturn(testRefreshToken);
 
-        // Act
         AuthResponse response = authService.login(request);
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.accessToken()).isEqualTo("mock-access-token");
-        assertThat(response.refreshToken()).isEqualTo("secure-refresh-token");
+        verify(refreshTokenRepository)
+                .save(argThat(token -> token.getTokenHash().equals(CryptoUtil.sha256(response.refreshToken()))));
         assertThat(response.expiresInMs()).isEqualTo(900000L);
 
-        // Verify authentication was attempted
         verify(authenticationManager)
                 .authenticate(argThat(auth ->
                         "test@example.com".equals(auth.getPrincipal()) && "password123".equals(auth.getCredentials())));
@@ -180,14 +163,12 @@ class AuthServiceTest {
 
     @Test
     void login_ShouldThrowException_WhenUserNotFound() {
-        // Arrange
         LoginRequest request = new LoginRequest("nonexistent@example.com", "password123");
 
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(null); // Authentication passed
         when(userRepository.findByEmail("nonexistent@example.com")).thenReturn(Optional.empty());
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(UsernameNotFoundException.class)
                 .hasMessageContaining("User not found");
@@ -195,88 +176,66 @@ class AuthServiceTest {
         verify(jwtService, never()).generateToken(anyString());
     }
 
-    // ==================== REFRESH TOKEN TESTS ====================
-
     @Test
     void refresh_ShouldRotateTokens_WhenRefreshTokenIsValid() {
-        // Arrange
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("secure-refresh-token")))
+                .thenReturn(Optional.of(testRefreshToken));
         when(jwtService.generateToken("test@example.com")).thenReturn("new-access-token");
 
-        RefreshToken newRefreshToken = new RefreshToken();
-        newRefreshToken.setToken("new-refresh-token");
-        when(refreshTokenRepository.save(any(RefreshToken.class))).thenReturn(newRefreshToken);
-
-        // Act
         AuthResponse response = authService.refresh(request);
 
-        // Assert
         assertThat(response).isNotNull();
         assertThat(response.accessToken()).isEqualTo("new-access-token");
-        assertThat(response.refreshToken()).isEqualTo("new-refresh-token");
+        assertThat(response.refreshToken()).isNotBlank().isNotEqualTo("secure-refresh-token");
 
-        // Verify old token was revoked
         verify(refreshTokenRepository).save(argThat(RefreshToken::isRevoked));
-        // Verify new token was created
+
         verify(refreshTokenRepository, times(2)).save(any(RefreshToken.class));
     }
 
     @Test
     void refresh_ShouldThrowException_WhenRefreshTokenNotFound() {
-        // Arrange
         RefreshTokenRequest request = new RefreshTokenRequest("invalid-token");
-        when(refreshTokenRepository.findByToken("invalid-token")).thenReturn(Optional.empty());
+        when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("invalid-token")))
+                .thenReturn(Optional.empty());
 
-        // Act & Assert
-        assertThatThrownBy(() -> authService.refresh(request))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Refresh token not found");
+        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
 
         verify(jwtService, never()).generateToken(anyString());
     }
 
     @Test
     void refresh_ShouldRevokeAllTokensAndThrow_WhenTokenIsAlreadyRevoked() {
-        // Arrange
         testRefreshToken.setRevoked(true);
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("secure-refresh-token")))
+                .thenReturn(Optional.of(testRefreshToken));
         when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId())).thenReturn(List.of(testRefreshToken));
 
-        // Act & Assert
-        assertThatThrownBy(() -> authService.refresh(request))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Security Alert: Reuse of revoked token detected");
+        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
 
-        // Verify all tokens were revoked (security measure)
         verify(refreshTokenRepository).findAllValidTokensByUser(testUser.getId());
         verify(refreshTokenRepository).saveAll(anyList());
     }
 
     @Test
     void refresh_ShouldThrowException_WhenTokenIsExpired() {
-        // Arrange
         testRefreshToken.setExpiresAt(Instant.now().minusSeconds(3600)); // Expired 1 hour ago
         RefreshTokenRequest request = new RefreshTokenRequest("secure-refresh-token");
 
-        when(refreshTokenRepository.findByToken("secure-refresh-token")).thenReturn(Optional.of(testRefreshToken));
+        when(refreshTokenRepository.findByTokenHash(CryptoUtil.sha256("secure-refresh-token")))
+                .thenReturn(Optional.of(testRefreshToken));
 
-        // Act & Assert
-        assertThatThrownBy(() -> authService.refresh(request))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Refresh token expired");
+        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(InvalidRefreshTokenException.class);
 
         verify(jwtService, never()).generateToken(anyString());
     }
 
-    // ==================== LOGOUT TESTS ====================
-
     @Test
     void logout_ShouldRevokeAllUserTokens_WhenUserExists() {
-        // Arrange
         RefreshToken token1 = new RefreshToken();
         token1.setRevoked(false);
         RefreshToken token2 = new RefreshToken();
@@ -285,10 +244,8 @@ class AuthServiceTest {
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
         when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId())).thenReturn(List.of(token1, token2));
 
-        // Act
         authService.logout("test@example.com");
 
-        // Assert
         verify(refreshTokenRepository).findAllValidTokensByUser(testUser.getId());
         verify(refreshTokenRepository).saveAll(argThat(tokens -> {
             List<RefreshToken> tokenList = (List<RefreshToken>) tokens;
@@ -298,10 +255,8 @@ class AuthServiceTest {
 
     @Test
     void logout_ShouldThrowException_WhenUserNotFound() {
-        // Arrange
         when(userRepository.findByEmail("nonexistent@example.com")).thenReturn(Optional.empty());
 
-        // Act & Assert
         assertThatThrownBy(() -> authService.logout("nonexistent@example.com"))
                 .isInstanceOf(UsernameNotFoundException.class)
                 .hasMessageContaining("User not found");
@@ -311,15 +266,12 @@ class AuthServiceTest {
 
     @Test
     void logout_ShouldHandleNoActiveTokens_Gracefully() {
-        // Arrange
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
         when(refreshTokenRepository.findAllValidTokensByUser(testUser.getId()))
                 .thenReturn(List.of()); // No active tokens
 
-        // Act
         authService.logout("test@example.com");
 
-        // Assert - Should not throw, just return
         verify(refreshTokenRepository).findAllValidTokensByUser(testUser.getId());
         verify(refreshTokenRepository, never()).saveAll(anyList());
     }

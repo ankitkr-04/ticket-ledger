@@ -17,6 +17,9 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       pool-name: ticketledger
+      # No request waits longer for a lock. Set here and not as a query hint, because Hibernate hides the
+      # timeout behind a second error when it resets the hint in a failed transaction.
+      connection-init-sql: SET lock_timeout = '3s'
 
   jpa:
     open-in-view: false
@@ -27,6 +30,12 @@ spring:
       "[hibernate.jdbc.batch_size]": 50
       "[hibernate.order_inserts]": true
       "[hibernate.order_updates]": true
+
+springdoc: # Documentation is switched on in the dev profile only.
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 management:
   endpoints:

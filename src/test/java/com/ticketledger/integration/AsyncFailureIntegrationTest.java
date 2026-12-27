@@ -31,11 +31,7 @@ class AsyncFailureIntegrationTest {
 
     @Test
     void shouldTrapAsyncExceptionAndRecordMetric() {
-        // 1. Trigger the failing async method
         failingService.throwErrorInBackground();
-
-        // 2. Wait for the background thread to crash and the handler to catch it
-        // (Since it's async, we can't assert immediately)
         await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
             double failureCount = meterRegistry
                     .counter(
@@ -50,10 +46,6 @@ class AsyncFailureIntegrationTest {
         });
     }
 
-    /**
-     * Inner config to create a dummy failing service just for this test.
-     * We don't want to break the real NotificationService.
-     */
     @Configuration
     @Import({AsyncConfig.class, AsyncExceptionHandler.class})
     static class AsyncTestConfig {

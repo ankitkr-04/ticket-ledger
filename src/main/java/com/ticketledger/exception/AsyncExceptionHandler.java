@@ -24,7 +24,7 @@ public class AsyncExceptionHandler implements AsyncUncaughtExceptionHandler {
                 method.getName(),
                 ex.getMessage(),
                 Arrays.toString(params),
-                ex); // Exception as last arg ensures stack trace printing
+                ex);
         meterRegistry
                 .counter(
                         "async.execution.failure",

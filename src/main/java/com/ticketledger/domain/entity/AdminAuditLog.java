@@ -4,6 +4,8 @@ import java.time.Instant;
 
 import jakarta.persistence.*;
 
+import org.jspecify.annotations.Nullable;
+
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
@@ -11,10 +13,7 @@ import com.ticketledger.domain.enums.PaymentProvider;
 
 import lombok.*;
 
-/**
- * Immutable audit trail for all privileged admin operations.
- * Supports forensics, idempotency, and reconciliation.
- */
+/** What an admin, or the system in their place, did to a booking or showtime, and how it ended. */
 @Entity
 @Table(name = "admin_audit_log")
 @Getter
@@ -24,25 +23,22 @@ import lombok.*;
 @Builder
 public class AdminAuditLog extends BaseEntity {
 
-    // 🎯 TARGETS (at least one must be specified)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id")
-    private Booking booking;
+    private @Nullable Booking booking;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "showtime_id")
-    private Showtime showtime;
+    private @Nullable Showtime showtime;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "theater_id")
-    private Theater theater;
+    private @Nullable Theater theater;
 
-    // 👮 ACTOR
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "admin_user_id", nullable = false)
     private User adminUser;
 
-    // 📝 ACTION
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private AdminLogAction action;
@@ -54,25 +50,19 @@ public class AdminAuditLog extends BaseEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String reason;
 
-    // 🛡️ SAFETY
     @Column(name = "idempotency_key", length = 64)
-    private String idempotencyKey;
+    private @Nullable String idempotencyKey;
 
-    // 💳 PROVIDER CONTEXT (for payment-related actions)
     @Enumerated(EnumType.STRING)
     @Column(name = "provider", length = 50)
-    private PaymentProvider provider;
+    private @Nullable PaymentProvider provider;
 
     @Column(name = "provider_refund_id", length = 100)
-    private String providerRefundId;
+    private @Nullable String providerRefundId;
 
-    // ⏱️ TIMESTAMPS
     @Column(name = "completed_at")
-    private Instant completedAt;
+    private @Nullable Instant completedAt;
 
-    /**
-     * Mark the audit log as completed successfully
-     */
     public void markCompleted(PaymentProvider provider, String providerRefundId) {
         this.status = AdminLogStatus.COMPLETED;
         this.completedAt = Instant.now();
@@ -80,17 +70,11 @@ public class AdminAuditLog extends BaseEntity {
         this.providerRefundId = providerRefundId;
     }
 
-    /**
-     * Mark the audit log as failed
-     */
     public void markFailed() {
         this.status = AdminLogStatus.FAILED;
         this.completedAt = Instant.now();
     }
 
-    /**
-     * Check if this audit log has at least one target
-     */
     public boolean hasTarget() {
         return booking != null || showtime != null || theater != null;
     }
