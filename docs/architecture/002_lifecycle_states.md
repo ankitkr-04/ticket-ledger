@@ -144,7 +144,7 @@ Updating `seats.status` IS the locking mechanism. All seat transitions MUST occu
 BEGIN TRANSACTION;
   -- Step 1: Lock the seat (this is the lock acquisition)
   UPDATE seats SET status = 'HELD' WHERE id = ? AND status = 'AVAILABLE';
-  
+
   -- Step 2: Record the financial intent
   INSERT INTO bookings (status, ...) VALUES ('HELD', ...);
 COMMIT;
@@ -162,7 +162,7 @@ graph LR
     H -->|release/timeout| A
     H -->|payment success| S[SOLD]
     S -->|cancellation| A
-    
+
     style A fill:#90EE90
     style H fill:#FFD700
     style S fill:#FF6B6B
@@ -207,7 +207,7 @@ graph TD
     C -->|integrity violation| RR
     CA -->|refund failure| RRM[REFUND_REQUIRED_MANUAL]
     SC -->|refund failure| RRM[REFUND_REQUIRED_MANUAL]
-    
+
     style H fill:#FFD700
     style C fill:#90EE90
     style E fill:#FF6B6B
@@ -262,7 +262,7 @@ graph LR
     P[PENDING] -->|gateway confirms| S[SUCCESS]
     P -->|gateway rejects| F[FAILED]
     S -->|cancellation/conflict| R[REFUNDED]
-    
+
     style P fill:#FFD700
     style S fill:#90EE90
     style F fill:#FF6B6B
@@ -297,7 +297,7 @@ graph LR
     P -->|admin resume| A
     A -->|close/expire| I[INACTIVE]
     P -->|close/expire| I
-    
+
     style A fill:#90EE90
     style P fill:#FFD700
     style I fill:#808080

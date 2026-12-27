@@ -34,8 +34,8 @@ Before any `WRITE` operation on Theater/Screen/Showtime/Booking:
 
 ```sql
 ASSERT EXISTS (
-    SELECT 1 FROM admin_theater_access 
-    WHERE user_id = :current_user 
+    SELECT 1 FROM admin_theater_access
+    WHERE user_id = :current_user
     AND theater_id = :target_theater
 )
 ```
@@ -47,12 +47,12 @@ sequenceDiagram
     participant Admin
     participant API
     participant DB
-    
+
     Admin->>API: POST /theaters {name: "PVR Bhopal"}
     API->>DB: INSERT INTO theaters
     API->>DB: INSERT INTO admin_theater_access (admin_id, theater_id)
     API-->>Admin: 201 Created
-    
+
     Admin->>API: POST /theaters/{id}/screens {name: "Audi 1"}
     API->>DB: SELECT 1 FROM admin_theater_access WHERE user_id=? AND theater_id=?
     alt Has Access
@@ -176,7 +176,7 @@ Tracks all privileged admin operations for forensics and reconciliation.
 #### 1. `screens` - Add Theater Relationship
 
 ```sql
-ALTER TABLE screens ADD COLUMN theater_id UUID NOT NULL 
+ALTER TABLE screens ADD COLUMN theater_id UUID NOT NULL
     REFERENCES theaters(id);
 ```
 
@@ -218,15 +218,14 @@ ALTER TYPE showtime_status ADD VALUE IF NOT EXISTS 'PAUSED';
 Every admin endpoint must validate theater access:
 
 ```java
-```java
 public interface AdminAuthorizationService {
-    
+
     /**
      * Asserts that the currently authenticated user has access to the theater.
      * Retrives userId from SecurityContext.
      */
     void assertTheaterAccess(UUID theaterId);
-    
+
     /**
      * Asserts that the currently authenticated user has access to the theater owning the screen.
      */
@@ -236,7 +235,6 @@ public interface AdminAuthorizationService {
 
     void assertBookingAccess(UUID bookingId);
 }
-```
 ```
 
 ### Example Controller Usage
@@ -248,10 +246,9 @@ public ScreenResponse createScreen(
     @PathVariable UUID theaterId,
     @RequestBody CreateScreenRequest request
 ) {
-) {
     // 1. Verify theater access
     adminAuthService.assertTheaterAccess(theaterId);
-    
+
     // 2. Proceed with operation
     return screenService.createScreen(theaterId, request);
 }
@@ -276,10 +273,10 @@ public AuthResponse register(@RequestBody RegisterRequest request) {
         request.getPassword(),
         request.getRole() // Can be ADMIN
     );
-    
+
     // 2. If ADMIN, they start with empty theater access
     // No automatic grants - admin must create or be granted access to theaters
-    
+
     return authService.generateTokens(user);
 }
 ```
@@ -291,13 +288,13 @@ public AuthResponse register(@RequestBody RegisterRequest request) {
 @PreAuthorize("hasRole('ADMIN')")
 public TheaterResponse createTheater(@RequestBody CreateTheaterRequest request) {
     UUID currentUserId = SecurityContext.getCurrentUserId();
-    
+
     // 1. Create theater
     Theater theater = theaterService.create(request);
-    
+
     // 2. Auto-grant access to creator
     adminTheaterAccessService.grantAccess(currentUserId, theater.getId());
-    
+
     return TheaterResponse.from(theater);
 }
 ```

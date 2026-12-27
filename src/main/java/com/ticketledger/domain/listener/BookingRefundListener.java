@@ -68,7 +68,7 @@ public class BookingRefundListener {
     }
 
     private void handleRefundFailure(UUID bookingId, @Nullable String error) {
-        // The customer is owed money, so an admin has to see it. See docs on failure recovery.
+        // The customer is owed money, so an admin has to see it. See docs/failure-recovery.md.
         bookingRepository.findById(bookingId).ifPresent(booking -> {
             booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
             bookingRepository.save(booking);

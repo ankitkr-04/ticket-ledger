@@ -80,7 +80,7 @@ flowchart TD
   D -->|Yes| E[Assign Seat to User 1; Booking1 -> CONFIRMED]
   D -->|No, occupied by User 2| F[Lock Booking2 FOR UPDATE]
   F --> G[Mark Booking2 SYSTEM_CANCELLED]
-  G --> H[Call Stripe.refund(User2)]
+  G --> H["Call Stripe.refund(User2)"]
   H --> I{Refund ok?}
   I -->|Yes| J[Assign Seat to User 1; Booking1 -> CONFIRMED]
   I -->|No| K[Booking2 -> REFUND_REQUIRED_MANUAL; audit debt]

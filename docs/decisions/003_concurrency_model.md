@@ -34,12 +34,12 @@ gantt
     title Typical Request Timeline (Booking Flow)
     dateFormat X
     axisFormat %Lms
-    
+
     Validate Request :a1, 0, 5
     Acquire DB Lock (BLOCKING) :crit, a2, 5, 155
     Update Seat Status :a3, 155, 175
     Create Booking Record :a4, 175, 185
-    Call Payment Gateway (BLOCKING) :crit, a5, 185, 265
+    Ask Payment Gateway (BLOCKING) :crit, a5, 185, 265
     Return Response :a6, 265, 270
 ```
 
@@ -211,4 +211,3 @@ spring:
 - [JEP 444: Virtual Threads](https://openjdk.org/jeps/444)
 - [Spring Boot 3.2 Virtual Threads Support](https://spring.io/blog/2023/09/09/all-together-now-spring-boot-3-2-graalvm-native-images-java-21-and-virtual-threads)
 - [HikariCP Best Practices](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
-

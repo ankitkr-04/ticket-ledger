@@ -4,7 +4,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Allowed transitions are drawn in docs/architecture/002_lifecycle_states.md. Keep both the same. */
+/** Allowed transitions are drawn in docs/booking-lifecycle.md. Keep both the same. */
 public enum BookingStatus {
     HELD,
     CONFIRMED,

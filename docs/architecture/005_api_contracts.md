@@ -192,7 +192,7 @@ GET /api/v1/bookings?page=0&size=20
 
 ---
 
-## � Authentication Endpoints
+## Authentication Endpoints
 
 ## 🔔 Provider Webhook Contracts (Inbound)
 
@@ -271,7 +271,7 @@ Content-Type: application/json; charset=UTF-8
 
 ---
 
-## � Authentication Endpoints
+## Authentication Endpoints
 
 ### 1. Login
 
@@ -592,7 +592,7 @@ No response body
 
 ---
 
-## �📋 Core Endpoints
+## 📋 Core Endpoints
 
 ### 1. Reserve Seats (Create Booking)
 

@@ -21,11 +21,11 @@ graph TD
     A[Instance 1] -->|Try Lock| DB[(PostgreSQL)]
     B[Instance 2] -->|Try Lock| DB
     C[Instance 3] -->|Try Lock| DB
-    
+
     DB -->|Lock Acquired| A
     DB -->|Lock Denied| B
     DB -->|Lock Denied| C
-    
+
     A -->|Execute Job| Job[Booking Cleanup]
     A -->|Release Lock| DB
 
@@ -60,8 +60,8 @@ Annotate scheduled tasks with `@SchedulerLock`.
 ```java
 @Scheduled(cron = "0 * * * * *") // Run every minute
 @SchedulerLock(
-    name = "BookingCleanupScheduler_cleanupExpiredBookings", 
-    lockAtLeastFor = "30s", 
+    name = "BookingCleanupScheduler_cleanupExpiredBookings",
+    lockAtLeastFor = "30s",
     lockAtMostFor = "10m"
 )
 public void cleanupExpiredBookings() {
@@ -82,4 +82,3 @@ public void cleanupExpiredBookings() {
 * [ ] Dependency `shedlock-provider-jdbc-template` added.
 * [ ] Migration `V4__add_shedlock.sql` applied.
 * [ ] `SchedulerConfig` enabled with `@EnableSchedulerLock`.
-

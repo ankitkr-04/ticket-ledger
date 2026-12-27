@@ -1,0 +1,67 @@
+# Database
+
+For developers who write queries or migrations. The exact columns are in [the migrations](../src/main/resources/db/migration); this page explains what they do not say.
+
+PostgreSQL 19. Flyway owns the schema, Hibernate only checks it (`ddl-auto: validate`). The extension `btree_gist` is needed for one constraint, so the database user must be allowed to create it.
+
+## Tables
+
+```mermaid
+erDiagram
+    users ||--o{ refresh_tokens : has
+    users ||--o{ idempotency_keys : sent
+    users ||--o{ bookings : makes
+    users ||--o{ admin_theater_access : "is granted"
+    theaters ||--o{ admin_theater_access : "is managed through"
+    theaters ||--o{ screens : has
+    screens ||--o{ showtimes : shows
+    movies ||--o{ showtimes : "is shown in"
+    showtimes ||--o{ seats : sells
+    seat_tiers ||--o{ seats : prices
+    bookings ||--o{ booking_seats : contains
+    seats ||--o{ booking_seats : "is part of"
+    bookings ||--o{ payments : "is paid by"
+    bookings ||--o{ admin_audit_log : "is named in"
+```
+
+| Table | What to know |
+|---|---|
+| `seats` | One row per seat **per showtime**, not per room. This is the row that gets locked. |
+| `bookings` | Never deleted. `locked_until` is the end of the hold. `displaced_by_booking_id` names the booking that took the seats. |
+| `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, for example after an expired hold. |
+| `payments` | The schema allows several per booking, for later retries. The code creates one and in places expects one. |
+| `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
+| `refresh_tokens` | Only a SHA-256 hash of the token. |
+| `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`. |
+| `admin_audit_log` | What admins and the system did. An entry in `INITIATED` is also the to-do list of the refund job. |
+| `shedlock` | Lets one server at a time run a job. |
+
+## Rules that the database enforces
+
+These hold even if the Java code has a bug:
+
+| Rule | How |
+|---|---|
+| Two showtimes on one screen cannot overlap | Exclusion constraint `no_screen_overlap` |
+| A seat exists once per showtime | Unique on showtime, row and number |
+| One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
+| One active account per email | Unique index that ignores deleted users |
+| A payment is more than zero | Check constraint |
+| An audit entry names what it is about | Check constraint: booking, showtime or theatre |
+
+## Conventions
+
+- **IDs** are UUIDv7, made by the application. They grow with time, so new rows land together in the index. One consequence: an ID reveals when a row was created.
+- **Deleting:** users, theatres, screens, movies, seat tiers and showtimes get a `deleted_at`. Entities hide those rows with `@SQLRestriction`. Bookings, payments and audit entries are never deleted.
+- **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
+- **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
+- **States** are PostgreSQL enums. Compare them with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
+
+## Adding a migration
+
+1. Create `V<next number>__<what_it_does>.sql`. Never change an applied file.
+2. A new enum value cannot be used in the transaction that adds it. Add it in one migration and use it in the next.
+3. Change the entity in the same commit. The application refuses to start if the two do not match.
+
+Users that the migrations create: V3 adds the *system* user that signs automatic audit entries and cannot sign in. V6 adds an *owner* account, see [operations](operations.md#before-the-first-deployment).
