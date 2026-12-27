@@ -2,7 +2,6 @@ package com.ticketledger.service.booking;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -124,7 +123,7 @@ public class BookingCreationService {
 
     private Booking createAndSaveBooking(User user, Showtime showtime) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(bookingProperties.lockDurationMinutes(), ChronoUnit.MINUTES);
+        Instant expiresAt = now.plus(bookingProperties.holdDuration());
 
         Booking booking = new Booking();
         booking.setUser(user);
@@ -211,7 +210,7 @@ public class BookingCreationService {
 
     private BigDecimal calculatePrice(Seat seat) {
         return bookingProperties
-                .defaultBasePrice()
+                .basePrice()
                 .multiply(seat.getTier().getPriceMultiplier())
                 .setScale(2, java.math.RoundingMode.HALF_UP);
     }
@@ -220,7 +219,7 @@ public class BookingCreationService {
         Payment payment = new Payment();
         payment.setBooking(booking);
         payment.setAmount(amount);
-        payment.setCurrency(bookingProperties.currency());
+        payment.setCurrency(bookingProperties.currency().getCurrencyCode());
         payment.setProvider(PaymentProvider.STRIPE);
         payment.setStatus(PaymentStatus.PENDING);
         return paymentRepository.save(payment);

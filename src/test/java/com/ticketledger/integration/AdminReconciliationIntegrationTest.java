@@ -13,16 +13,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
@@ -51,10 +45,9 @@ import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.common.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.AdminReconciliationScheduler;
+import com.ticketledger.support.IntegrationTest;
 
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 @RecordApplicationEvents
 class AdminReconciliationIntegrationTest {
 
@@ -89,12 +82,11 @@ class AdminReconciliationIntegrationTest {
     @Autowired
     private ApplicationEvents applicationEvents;
 
-    @MockitoBean
+    @Autowired
     private PaymentGateway paymentGateway;
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void reconcile_stuckInitiatedLog_successfulGateway_shouldCompleteAndPublishEvent() {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -126,8 +118,7 @@ class AdminReconciliationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void reconcile_stuckInitiatedLog_permanentGatewayFailure_shouldMarkTerminalAndStopRetrying() {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -154,8 +145,7 @@ class AdminReconciliationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void reconcile_stuckInitiatedLog_transientFailure_shouldMarkFailedAndRevertBooking() {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))

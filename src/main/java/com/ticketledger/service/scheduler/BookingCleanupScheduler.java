@@ -36,13 +36,13 @@ public class BookingCleanupScheduler {
     private final PaymentRepository paymentRepository;
     private final PaymentGateway paymentGateway;
 
-    @Scheduled(fixedDelayString = "${booking.cleanup-interval-ms:60000}")
+    @Scheduled(fixedDelayString = "${ticketledger.booking.cleanup.interval}")
     @SchedulerLock(
             name = "BookingCleanupScheduler_cleanupAndVerifyExpiredBookings",
-            lockAtLeastFor = "${booking.cleanup.lock-at-least-for:PT30S}",
-            lockAtMostFor = "${booking.cleanup.lock-at-most-for:PT10M}")
+            lockAtLeastFor = "${ticketledger.booking.cleanup.lock-at-least-for}",
+            lockAtMostFor = "${ticketledger.booking.cleanup.lock-at-most-for}")
     public void cleanupAndVerifyExpiredBookings() {
-        Instant threshold = Instant.now().minusSeconds(bookingProperties.cleanupSafetyBufferSeconds());
+        Instant threshold = Instant.now().minus(bookingProperties.cleanup().safetyBuffer());
         UUID cursor = NIL_UUID;
         int totalProcessed = 0;
 

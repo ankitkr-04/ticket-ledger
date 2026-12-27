@@ -2,7 +2,6 @@ package com.ticketledger.payment.adapter;
 
 import java.util.UUID;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import com.stripe.exception.SignatureVerificationException;
@@ -18,7 +17,6 @@ import com.ticketledger.service.booking.BookingPaymentService;
 import lombok.RequiredArgsConstructor;
 
 @Service
-@Profile("!test")
 @RequiredArgsConstructor
 public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
 
@@ -34,8 +32,7 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
         Event event;
 
         try {
-            event = Webhook.constructEvent(
-                    payload, signature, stripeProperties.webhook().secret());
+            event = Webhook.constructEvent(payload, signature, stripeProperties.webhookSecret());
         } catch (SignatureVerificationException e) {
             throw new InvalidWebhookSignatureException();
         }

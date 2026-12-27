@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -87,8 +88,8 @@ class AuthServiceTest {
         testRefreshToken.setRevoked(false);
 
         // Default mock behaviors - use lenient() to avoid UnnecessaryStubbingException
-        lenient().when(jwtProperties.accessTokenExpiration()).thenReturn(900000L); // 15 minutes
-        lenient().when(jwtProperties.refreshTokenExpiration()).thenReturn(604800000L); // 7 days
+        lenient().when(jwtProperties.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+        lenient().when(jwtProperties.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
     }
 
     // ==================== REGISTER TESTS ====================

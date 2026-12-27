@@ -1,7 +1,6 @@
 package com.ticketledger.service;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,7 +40,7 @@ public class IdempotencyService {
             newKey.setId(key);
             newKey.setUserId(userId);
             newKey.setRequestHash(requestHash);
-            newKey.setExpiresAt(Instant.now().plus(bookingProperties.idempotencyExpirationHours(), ChronoUnit.HOURS));
+            newKey.setExpiresAt(Instant.now().plus(bookingProperties.idempotencyKeyTtl()));
             repository.saveAndFlush(newKey);
 
             return true;

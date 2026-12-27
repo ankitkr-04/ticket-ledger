@@ -53,7 +53,10 @@ public class AuthService {
         var refreshToken = createRefreshToken(user);
 
         // 4. Return Response (using the 3-arg constructor from DTO step)
-        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        return new AuthResponse(
+                accessToken,
+                refreshToken.getToken(),
+                jwtProperties.accessTokenTtl().toMillis());
     }
 
     @Transactional
@@ -91,7 +94,10 @@ public class AuthService {
         var refreshToken = createRefreshToken(user);
 
         // 6. Return authentication response
-        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        return new AuthResponse(
+                accessToken,
+                refreshToken.getToken(),
+                jwtProperties.accessTokenTtl().toMillis());
     }
 
     @Transactional
@@ -122,7 +128,10 @@ public class AuthService {
         var newAccessToken = jwtService.generateToken(user.getEmail());
         var newRefreshToken = createRefreshToken(user);
 
-        return new AuthResponse(newAccessToken, newRefreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        return new AuthResponse(
+                newAccessToken,
+                newRefreshToken.getToken(),
+                jwtProperties.accessTokenTtl().toMillis());
     }
 
     private RefreshToken createRefreshToken(User user) {
@@ -132,7 +141,7 @@ public class AuthService {
         var token = new RefreshToken();
         token.setUser(user);
         token.setToken(tokenString);
-        token.setExpiresAt(Instant.now().plusMillis(jwtProperties.refreshTokenExpiration()));
+        token.setExpiresAt(Instant.now().plus(jwtProperties.refreshTokenTtl()));
         token.setRevoked(false);
 
         return refreshTokenRepository.save(token);

@@ -16,24 +16,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
 import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.security.JwtService;
+import com.ticketledger.support.IntegrationTest;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 public class ConcurrencyIntegrationTest {
 
     @Autowired
@@ -55,8 +48,7 @@ public class ConcurrencyIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldPreventDoubleBooking_When5ConcurrentRequestsArrive() throws InterruptedException {
 
         List<UUID> targetSeats = List.of(SEAT_1_ID, SEAT_2_ID);
@@ -113,8 +105,7 @@ public class ConcurrencyIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldHandleConcurrentBookings_AndReturnUniqueTraceIds() throws Exception {
         int numberOfThreads = 10;
         CountDownLatch latch = new CountDownLatch(1);

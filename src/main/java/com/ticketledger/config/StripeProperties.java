@@ -1,14 +1,19 @@
 package com.ticketledger.config;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /**
- * Configuration properties for Stripe integration.
- * This class holds the necessary configuration values for Stripe, such as API
- * keys and webhook secrets.
+ * @param secretKey authenticates calls to Stripe
+ * @param webhookSecret verifies the signature of calls from Stripe
  */
-@ConfigurationProperties(prefix = "ticketledger.payment.stripe")
-public record StripeProperties(String secretKey, Webhook webhook, String currency, String adminAlertEmail) {
+@Validated
+@ConfigurationProperties("ticketledger.stripe")
+public record StripeProperties(
+        @NotNull @Pattern(regexp = "(sk|rk)_.+", message = "must be a Stripe secret key. Set STRIPE_SECRET_KEY")
+        String secretKey,
 
-    public record Webhook(String secret) {}
-}
+        @NotNull @Pattern(regexp = "whsec_.+", message = "must be a Stripe webhook secret. Set STRIPE_WEBHOOK_SECRET") String webhookSecret) {}

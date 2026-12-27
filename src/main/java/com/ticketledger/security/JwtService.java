@@ -2,7 +2,6 @@ package com.ticketledger.security;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,7 +30,7 @@ public class JwtService {
 
     @PostConstruct
     private void initKey() {
-        byte[] keyBytes = jwtProperties.secretKey().getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = jwtProperties.secret().getBytes(StandardCharsets.UTF_8);
         this.key = Keys.hmacShaKeyFor(keyBytes);
     }
 
@@ -49,7 +48,7 @@ public class JwtService {
 
     public String generateToken(Map<String, Object> extraClaims, String username) {
         Instant now = Instant.now();
-        Instant validity = now.plus(jwtProperties.accessTokenExpiration(), ChronoUnit.MILLIS);
+        Instant validity = now.plus(jwtProperties.accessTokenTtl());
 
         return Jwts.builder()
                 .claims(extraClaims)

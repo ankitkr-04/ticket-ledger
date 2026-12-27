@@ -1,0 +1,23 @@
+# Used only by @IntegrationTest. The database connection comes from TestcontainersConfiguration.
+# Nothing here reads the environment, so tests behave the same on every machine.
+logging:
+  level:
+    com.ticketledger: warn
+
+ticketledger:
+  jwt:
+    secret: test-only-secret-that-is-longer-than-32-characters
+  cors:
+    allowed-origins: http://localhost:3000
+  booking:
+    cleanup:
+      interval: 1h # Tests call the job themselves. A background run would change their data.
+      lock-at-least-for: 0s # Lets a test run the job twice in a row.
+      lock-at-most-for: 30s
+  admin:
+    alert-email: admin@ticketledger.test
+    reconciliation:
+      interval: 1h
+  stripe:
+    secret-key: sk_test_not_a_real_key
+    webhook-secret: whsec_test_not_a_real_secret

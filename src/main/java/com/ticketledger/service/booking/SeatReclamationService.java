@@ -82,7 +82,7 @@ public class SeatReclamationService {
                 user1Booking.getUser().getEmail(),
                 lockedSeats.stream()
                         .map(Seat::getTier)
-                        .map(t -> bookingProperties.defaultBasePrice().multiply(t.getPriceMultiplier()))
+                        .map(t -> bookingProperties.basePrice().multiply(t.getPriceMultiplier()))
                         .reduce(BigDecimal.ZERO, BigDecimal::add),
                 Instant.now()));
     }

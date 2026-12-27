@@ -7,14 +7,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.dto.AdminRefundRequest;
@@ -22,11 +17,9 @@ import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
+import com.ticketledger.support.IntegrationTest;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 class AdminSecurityIntegrationTest {
 
     @Autowired
@@ -84,8 +77,7 @@ class AdminSecurityIntegrationTest {
     // $2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy
 
     @Test
-    @Sql(scripts = "/sql/seed_admin_security.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_admin_security.sql")
     void verifyStrictTheaterIsolation() {
         // 1. Login Admin A
         adminAToken = login("adminA@example.com", "password");

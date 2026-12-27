@@ -7,14 +7,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
@@ -33,6 +28,7 @@ import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.security.JwtService;
+import com.ticketledger.support.IntegrationTest;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -43,10 +39,7 @@ import lombok.extern.slf4j.Slf4j;
  * - Admins CAN pause showtimes with only HELD bookings
  * - Admins CANNOT pause showtimes with CONFIRMED/COMPLETED bookings
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 @Slf4j
 class AdminShowtimeIntegrationTest {
 
@@ -96,8 +89,7 @@ class AdminShowtimeIntegrationTest {
      * logged.
      */
     @Test
-    @Sql(scripts = "/sql/seed_showtime_pause_test.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_showtime_pause_test.sql")
     void pauseShowtime_withHeldBookings_shouldSucceed() {
         // GIVEN: Showtime with 2 HELD bookings (from seed script)
         String idempotencyKey = "test-pause-held-" + UUID.randomUUID();
@@ -164,8 +156,7 @@ class AdminShowtimeIntegrationTest {
      * CONFIRMED.
      */
     @Test
-    @Sql(scripts = "/sql/seed_showtime_pause_test.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_showtime_pause_test.sql")
     void pauseShowtime_withConfirmedBookings_shouldFail() {
         // GIVEN: Showtime with 1 CONFIRMED booking (sold tickets - from seed script)
         String idempotencyKey = "test-pause-fail-" + UUID.randomUUID();

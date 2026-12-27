@@ -12,7 +12,6 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.AdminProperties;
-import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
@@ -65,14 +64,12 @@ public class AdminReconciliationScheduler {
     private final PaymentGateway paymentGateway;
     private final EmailService emailService;
     private final ApplicationEventPublisher eventPublisher;
-    private final StripeProperties stripeProperties;
     private final AdminProperties adminProperties;
 
-    @Scheduled(fixedDelay = 60000)
+    @Scheduled(fixedDelayString = "${ticketledger.admin.reconciliation.interval}")
     @SchedulerLock(name = "AdminReconciliationScheduler_reconcilePayments")
     public void reconcileOrphanedRefunds() {
-        Instant threshold =
-                Instant.now().minusSeconds(adminProperties.reconciliation().thresholdSeconds());
+        Instant threshold = Instant.now().minus(adminProperties.reconciliation().stuckAfter());
         int processedCount = 0;
         int maxBatchSize = adminProperties.reconciliation().maxBatchSize();
 
@@ -284,7 +281,7 @@ public class AdminReconciliationScheduler {
         }
 
         if (recipient == null || recipient.isEmpty()) {
-            recipient = stripeProperties.adminAlertEmail();
+            recipient = adminProperties.alertEmail();
         }
 
         emailService.sendAdminAlert(recipient, subject, body);

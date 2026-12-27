@@ -8,16 +8,12 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
+import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
@@ -30,6 +26,8 @@ import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
+import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.StripeWebhooks;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -41,18 +39,18 @@ import io.micrometer.core.instrument.MeterRegistry;
  * security.
  * Tests controller, service, and repository layers working together.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 class BookingFlowIntegrationTest {
-    private static final String GLOBAL_THEATER_TAG = "--global";
+    private static final String GLOBAL_THEATER_TAG = "global";
 
     @Autowired
     private RestTestClient restClient;
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private StripeProperties stripeProperties;
 
     @Autowired
     private BookingRepository bookingRepository;
@@ -67,8 +65,7 @@ class BookingFlowIntegrationTest {
     private static final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldCompleteFullBookingFlow_RegisterLoginAndBook() throws Exception {
         // ==================== STEP 1: REGISTER ====================
         String newUserEmail = "integrationtest@example.com";
@@ -165,25 +162,15 @@ class BookingFlowIntegrationTest {
         assertThat(booking.amount().currency()).isEqualTo("INR");
 
         // ==================== STEP 4: PROCESS WEBHOOK ====================
-        String webhookPayload =
-                """
-                                {
-                                        "type": "payment_intent.succeeded",
-                                        "data": {
-                                                "object": {
-                                                        "id": "pi_test_%s",
-                                                        "metadata": {
-                                                                "paymentId": "%s"
-                                                        }
-                                                }
-                                        }
-                                }
-                                """.formatted(booking.payment().paymentId(), booking.payment().paymentId());
+        String webhookPayload = StripeWebhooks.payload(
+                StripeWebhooks.SUCCEEDED,
+                booking.payment().paymentId(),
+                "pi_test_" + booking.payment().paymentId());
 
         restClient
                 .post()
                 .uri("/api/v1/webhooks/payment")
-                .header("Stripe-Signature", "test-signature")
+                .header("Stripe-Signature", StripeWebhooks.signature(webhookPayload, stripeProperties.webhookSecret()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(webhookPayload)
                 .exchange()
@@ -248,8 +235,7 @@ class BookingFlowIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldPreventUnauthorizedBooking_WithoutToken() {
         // Arrange
         CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
@@ -267,8 +253,7 @@ class BookingFlowIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldRejectBooking_WithInvalidToken() {
         // Arrange
         CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));

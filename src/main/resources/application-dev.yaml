@@ -1,78 +1,22 @@
 spring:
-  config:
-    activate:
-      on-profile: dev
-  datasource:
-    url: "jdbc:postgresql://localhost:${DB_PORT:5432}/${DB_NAME:ticketledger}"
-    username: "${DB_USER:postgres}"
-    password: "${DB_PASSWORD:postgres}"
-
   jpa:
-    show-sql: false # Show SQL statements in the console for debugging
     properties:
-      hibernate:
-        format_sql: true # Format SQL statements for better readability
-        use_sql_comments: true # Add comments to SQL for easier debugging
-        highlight_sql: true # Highlight SQL keywords in the console
-        jdbc:
-          batch_size: 50
-          order_updates: true
-          order_inserts: true
+      "[hibernate.format_sql]": true
+      "[hibernate.highlight_sql]": true
+      "[hibernate.use_sql_comments]": true
 
 logging:
   level:
-    root: INFO # General application logging
-    com.ticketledger: DEBUG # Application-specific logging
-    org.springframework.web: DEBUG # Log web requests and responses
-    org.springframework.transaction: DEBUG # Log transaction management
-    org.hibernate.SQL: DEBUG # Log SQL statements
-    org.hibernate.orm.jdbc.bind: TRACE # Log SQL parameter bindings
-    org.hibernate.stat: INFO # Log Hibernate statistics for performance tuning
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,metrics,prometheus
-  endpoint:
-    health:
-      show-details: never
-  tracing:
-    sampling:
-      probability: ${TRACING_SAMPLING_PROBABILITY:1.0} # Defaults to 1.0 if env var not set
-
-security:
-  jwt:
-    # 32+ char secret for DEV only. Use Env Vars for PROD.
-    secret-key: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION_MS:900000} # 15 minutes
-    refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION_MS:86400000} # 1 day (Dev convenience)
-  cors:
-    allowed-origins:
-      - "http://localhost:3000"
-      - "http://localhost:8080"
-    allowed-methods:
-      - "GET"
-      - "POST"
-      - "PUT"
-      - "DELETE"
-      - "OPTIONS"
-    allowed-headers: "*"
-    allow-credentials: true
-
-booking:
-  lock-duration-minutes: 15
-  default-base-price: 10.00
-  currency: INR
-  cleanup-interval-ms: 60000 # 1 minute
-  cleanup-safety-buffer-seconds: 30
-  idempotency-expiration-hours: 24
+    com.ticketledger: debug
+    org.springframework.web: debug
+    org.hibernate.SQL: debug
+    org.hibernate.orm.jdbc.bind: trace # Prints bound values, so never enable it in production.
 
 ticketledger:
-  payment:
-    stripe:
-      secret-key: mock_stripe_secret_key_for_dev_environment
-      admin-alert-email: ${ADMIN_ALERT_EMAIL:admin@ticketledger.local}
-      webhook:
-        secret: mock_stripe_webhook_secret_for_dev_environment
-      currency: INR
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8080}
+  admin:
+    alert-email: ${ADMIN_ALERT_EMAIL:admin@ticketledger.local}
+  stripe: # Placeholders let the application start. Calls to Stripe need real test-mode keys in .env.
+    secret-key: ${STRIPE_SECRET_KEY:sk_test_placeholder}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:whsec_placeholder}

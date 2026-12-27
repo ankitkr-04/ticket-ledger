@@ -22,7 +22,7 @@ import com.ticketledger.dto.RefundResponse;
 class StripePaymentGatewayRefundTest {
 
     private final StripePaymentGateway gateway =
-            new StripePaymentGateway(new StripeProperties("sk_test_dummy", null, "INR", "a@test.local"));
+            new StripePaymentGateway(new StripeProperties("sk_test_dummy", "whsec_dummy"));
 
     @Test
     void refundPayment_shouldTargetPaymentIntentAndConvertToMinorUnits() throws Exception {

@@ -2,11 +2,19 @@ package com.ticketledger.config;
 
 import java.util.List;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 
-@ConfigurationProperties(prefix = "security.cors")
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * @param allowedOrigins browser origins that may call the API; empty means none
+ */
+@Validated
+@ConfigurationProperties("ticketledger.cors")
 public record CorsProperties(
-        List<String> allowedOrigins,
-        List<String> allowedMethods,
-        List<String> allowedHeaders,
+        @NotNull List<String> allowedOrigins,
+        @NotEmpty List<String> allowedMethods,
+        @NotEmpty List<String> allowedHeaders,
         boolean allowCredentials) {}

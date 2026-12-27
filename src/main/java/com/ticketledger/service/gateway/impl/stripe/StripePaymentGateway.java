@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 
 import jakarta.annotation.PostConstruct;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
-@Profile("!test")
 @RequiredArgsConstructor
 @Slf4j
 public class StripePaymentGateway implements PaymentGateway {
