@@ -24,6 +24,8 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId ORDER BY p.id")
     List<Payment> lockAllOfBooking(@Param("bookingId") UUID bookingId);
 
+    Optional<Payment> findFirstByProviderTransactionId(String providerTransactionId);
+
     Optional<Payment> findByBookingId(UUID bookingId);
 
     Optional<Payment> findFirstByBookingIdOrderByCreatedAtDesc(UUID bookingId);

@@ -259,7 +259,11 @@ public class RefundLedger {
         refund.setFinishedAt(Instant.now());
         refund.getBooking().transitionTo(refund.getBookingStatusBefore());
         adminAuditLogService.logRefundFailed(refund, reason);
-        alert(refund, "Refund refused, the ticket is valid again", reason);
+        alert(
+                refund,
+                "Refund refused, the ticket is valid again",
+                reason + "\nDo not pay in Stripe's dashboard alone, because the ticket would stay valid. "
+                        + "Ask for the refund here again, with a new key.");
     }
 
     /** The customer may have stayed at home, believing that the ticket was given back. */

@@ -45,7 +45,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | Job | Every | Does |
 |---|---|---|
 | `BookingCleanupScheduler` | minute | Releases holds that ran out more than 30 seconds ago, after asking Stripe where possible |
-| `RefundScheduler` | minute | Works on refunds that are due, 50 at most: asks Stripe how they stand, and sends them again where that is safe |
+| `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 
 Each runs on one server at a time and may safely run twice. Expired idempotency keys and refresh tokens are not deleted yet, so these two tables grow.
 
@@ -89,7 +89,8 @@ To solve a case:
 
 1. Look up `provider_transaction_id` in Stripe's dashboard. **The refund may have worked without our knowing.**
 2. If there is no refund that worked, make one there over the full amount. Stripe tells us, and the refund, the booking and the seats are finished by themselves.
-3. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand:
+3. If a refund did work there and our row still says `NEEDS_PERSON`, its message was lost. Open the event at Stripe and send it again; Stripe allows this for 15 days. After that, close the case by hand as below, with the name of the refund (`re_...`).
+4. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand:
 
 ```sql
 BEGIN;
@@ -108,7 +109,9 @@ WHERE id = '<refund>';
 COMMIT;
 ```
 
-A refund that is made in the dashboard for a valid ticket, without a refund here, changes nothing: the ticket stays valid. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
+A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but sends an alert. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
+
+Bookings that were already `REFUNDED` before the table `refunds` existed are not checked, because nothing had been released then.
 
 ### Give an admin a theatre
 

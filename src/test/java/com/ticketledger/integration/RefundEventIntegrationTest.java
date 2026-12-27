@@ -6,13 +6,18 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.UUID;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -28,6 +33,7 @@ import com.ticketledger.support.StripeWebhooks;
 /** Stripe reports on refunds: twice, in any order, before we have saved its answer, and weeks after a success. */
 @IntegrationTest
 @Sql("/sql/seed_test_data.sql")
+@ExtendWith(OutputCaptureExtension.class)
 class RefundEventIntegrationTest {
 
     @Autowired
@@ -178,16 +184,52 @@ class RefundEventIntegrationTest {
     }
 
     @Test
-    void unknownRefundIsAcceptedAndChangesNothing() {
+    void unknownRefundIsAcceptedAndChangesNothingButAlertsIfThePaymentIsOurs(CapturedOutput output) {
         Ticket ticket = bookings.ticket();
 
+        steps.send(StripeWebhooks.refundPayload("refund.updated", "re_foreign", null, "pi_foreign", "succeeded"));
         steps.report(ticket, "re_unknown", UUID.randomUUID(), "succeeded");
         steps.report(ticket, "re_unknown", null, "failed");
+
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(output)
+                        .contains("the ticket may still be valid\nBooking: " + ticket.bookingId())
+                        .contains("a customer may be owed money\nBooking: " + ticket.bookingId()));
+        assertThat(output).doesNotContain("Refund at Stripe: re_foreign");
 
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.paymentStatus(ticket)).isEqualTo("SUCCESS");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    void refundByHandAfterARefusalAlertsAPerson(CapturedOutput output) {
+        steps.stripeRefuses();
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+
+        steps.report(ticket, "re_by_hand", null, "succeeded");
+
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(output).contains("Refund at Stripe: re_by_hand"));
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+    }
+
+    /** The metadata was copied by hand and names another refund. */
+    @Test
+    void refundIsFoundByItsNameAtStripeFirst() {
+        Ticket ticket = finishedRefund();
+        Ticket other = bookings.ticket();
+        steps.refund(other);
+        jdbc.update("UPDATE refunds SET provider_refund_id = 're_other' WHERE booking_id = ?", other.bookingId());
+
+        steps.report(ticket, "re_1", steps.refundId(other), "failed");
+
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+        assertThat(steps.status(other)).isEqualTo("SUCCEEDED");
     }
 
     @Test

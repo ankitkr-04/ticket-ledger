@@ -3,8 +3,13 @@ package com.ticketledger.service.refund;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import com.ticketledger.domain.entity.Payment;
+import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.event.AdminAlertEvent;
+import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
@@ -19,25 +24,56 @@ import lombok.extern.slf4j.Slf4j;
 public class RefundEventHandler {
 
     private final RefundRepository refundRepository;
+    private final PaymentRepository paymentRepository;
     private final RefundLedger refundLedger;
+    private final ApplicationEventPublisher eventPublisher;
 
     public void handle(ProviderRefund found) {
         findOurs(found)
                 .ifPresentOrElse(
-                        refundId -> refundLedger.record(refundId, new Accepted(found)),
-                        () -> log.warn(
-                                "Stripe has a refund {} for {} that we did not ask for: {} {}",
-                                found.providerRefundId(),
-                                found.providerTransactionId(),
-                                found.status(),
-                                found.amount()));
+                        refundId -> refundLedger.record(refundId, new Accepted(found)), () -> reportUnknown(found));
     }
 
+    /** The name at Stripe comes first: only that row knows whether it has been paid with exactly this refund. */
     private Optional<UUID> findOurs(ProviderRefund found) {
-        return Optional.ofNullable(found.refundId())
-                .filter(refundRepository::existsById)
+        return refundRepository.findIdsByProviderRefundId(found.providerRefundId()).stream()
+                .findFirst()
+                .or(() -> Optional.ofNullable(found.refundId()).filter(refundRepository::existsById))
                 .or(() -> Optional.ofNullable(found.providerTransactionId())
                         .flatMap(id -> refundRepository.findIdsByProviderTransactionId(id).stream()
                                 .findFirst()));
+    }
+
+    /** Somebody has refunded one of our payments in Stripe's dashboard. The booking does not change by itself. */
+    private void reportUnknown(ProviderRefund found) {
+        log.warn(
+                "Stripe has a refund {} for {} that we did not ask for: {} {}",
+                found.providerRefundId(),
+                found.providerTransactionId(),
+                found.status(),
+                found.amount());
+        Optional.ofNullable(found.providerTransactionId())
+                .flatMap(paymentRepository::findFirstByProviderTransactionId)
+                .ifPresent(payment -> eventPublisher.publishEvent(alertAbout(found, payment)));
+    }
+
+    private static AdminAlertEvent alertAbout(ProviderRefund found, Payment payment) {
+        boolean failed = found.status() == GatewayStatus.FAILED;
+        String subject = failed
+                ? "A refund from the dashboard failed, a customer may be owed money"
+                : "A customer gets money back, but the ticket may still be valid";
+        String advice = failed
+                ? "Look at Stripe whether the customer has the money. We do not try again by ourselves."
+                : "If it pays the full amount, ask for the refund here as well. That finds this one, does not pay "
+                        + "again, and releases the seats.";
+        return new AdminAlertEvent(null, subject, """
+                Booking: %s
+                Refund at Stripe: %s over %s, payment %s
+                %s""".formatted(
+                        payment.getBooking().getId(),
+                        found.providerRefundId(),
+                        found.amount(),
+                        found.providerTransactionId(),
+                        advice));
     }
 }

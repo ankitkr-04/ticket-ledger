@@ -158,7 +158,7 @@ Stripe calls `POST /webhooks/payment`. The signature in `Stripe-Signature` is ch
 |---|---|
 | `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out |
 | `payment_intent.payment_failed` | The payment is marked as failed; the hold stays until it runs out |
-| `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that we do not know is ignored. |
+| `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that was made in Stripe's dashboard for a payment of ours sends an alert. |
 | Anything else | Accepted and ignored |
 
 The payment intent must carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`. The same event may arrive several times.

@@ -54,6 +54,9 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
 
     Optional<Refund> findByRequestKey(UUID requestKey);
 
+    @Query("SELECT r.id FROM Refund r WHERE r.providerRefundId = :providerRefundId")
+    List<UUID> findIdsByProviderRefundId(@Param("providerRefundId") String providerRefundId);
+
     @Query("""
             SELECT r.id FROM Refund r
             WHERE r.payment.providerTransactionId = :providerTransactionId AND r.status <> RefundStatus.REFUSED
