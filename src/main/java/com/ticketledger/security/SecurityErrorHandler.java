@@ -2,7 +2,6 @@ package com.ticketledger.security;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,8 +16,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.exception.Problem;
 import com.ticketledger.service.context.BookingRequestContext;
 
 import lombok.RequiredArgsConstructor;
@@ -54,8 +53,8 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     }
 
     private void writeBody(HttpServletResponse response, ErrorCode code) throws IOException {
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
-        jsonMapper.writeValue(response.getWriter(), ApiResponse.error(code, requestContext.getRequestId(), Map.of()));
+        jsonMapper.writeValue(response.getWriter(), Problem.of(code, requestContext.getRequestId()));
     }
 }

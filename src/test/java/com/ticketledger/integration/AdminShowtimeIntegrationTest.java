@@ -25,7 +25,6 @@ import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.security.JwtService;
@@ -80,7 +79,7 @@ class AdminShowtimeIntegrationTest {
         String idempotencyKey = "test-pause-held-" + UUID.randomUUID();
         UpdateShowtimeStatusRequest request =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Test pause with HELD bookings");
-        ApiResponse<ShowtimePauseResponse> response = restClient
+        ShowtimePauseResponse response = restClient
                 .patch()
                 .uri("/api/v1/admin/showtimes/{id}/status", SHOWTIME_WITH_HELD_ID)
                 .header("Authorization", "Bearer " + adminToken)
@@ -90,15 +89,14 @@ class AdminShowtimeIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<ShowtimePauseResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ShowtimePauseResponse>() {})
                 .returnResult()
                 .getResponseBody();
         assertThat(response).isNotNull();
-        assertThat(response.success()).isTrue();
-        assertThat(response.data().showtimeId()).isEqualTo(SHOWTIME_WITH_HELD_ID);
-        assertThat(response.data().status()).isEqualTo("PAUSED");
-        assertThat(response.data().affectedBookings()).isEqualTo(2);
-        assertThat(response.data().seatsReleased()).isEqualTo(2);
+        assertThat(response.showtimeId()).isEqualTo(SHOWTIME_WITH_HELD_ID);
+        assertThat(response.status()).isEqualTo("PAUSED");
+        assertThat(response.affectedBookings()).isEqualTo(2);
+        assertThat(response.seatsReleased()).isEqualTo(2);
         Showtime updatedShowtime =
                 showtimeRepository.findById(SHOWTIME_WITH_HELD_ID).orElseThrow();
         assertThat(updatedShowtime.getStatus()).isEqualTo(ShowtimeStatus.PAUSED);
@@ -136,9 +134,9 @@ class AdminShowtimeIntegrationTest {
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody()
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("SHOWTIME_HAS_SOLD_TICKETS")
-                .jsonPath("$.error.message")
+                .jsonPath("$.detail")
                 .value(msg -> assertThat(msg.toString()).contains("Cannot pause showtime with active sold tickets"));
         Showtime showtime =
                 showtimeRepository.findById(SHOWTIME_WITH_CONFIRMED_ID).orElseThrow();

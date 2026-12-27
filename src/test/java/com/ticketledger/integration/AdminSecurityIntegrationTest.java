@@ -13,7 +13,6 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.dto.AdminRefundRequest;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
@@ -49,7 +48,7 @@ class AdminSecurityIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody()
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("THEATER_ACCESS_DENIED");
         AdminRefundRequest refundRequest = new AdminRefundRequest("Malicious Refund");
 
@@ -64,7 +63,7 @@ class AdminSecurityIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody()
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("THEATER_ACCESS_DENIED");
         UpdateShowtimeStatusRequest validPauseRequest =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Emergency Pause");
@@ -80,15 +79,13 @@ class AdminSecurityIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.success")
-                .isEqualTo(true)
-                .jsonPath("$.data.status")
+                .jsonPath("$.status")
                 .isEqualTo("PAUSED");
     }
 
     private String login(String email, String password) {
         LoginRequest loginRequest = new LoginRequest(email, password);
-        ApiResponse<AuthResponse> response = restClient
+        AuthResponse response = restClient
                 .post()
                 .uri("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -96,11 +93,10 @@ class AdminSecurityIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .returnResult(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .returnResult(new ParameterizedTypeReference<AuthResponse>() {})
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.data()).isNotNull();
-        return response.data().accessToken();
+        return response.accessToken();
     }
 }

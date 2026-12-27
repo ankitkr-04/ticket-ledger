@@ -32,6 +32,7 @@ spring:
       "[hibernate.order_updates]": true
 
 springdoc: # Documentation is switched on in the dev profile only.
+  default-produces-media-type: application/json
   api-docs:
     enabled: false
   swagger-ui:

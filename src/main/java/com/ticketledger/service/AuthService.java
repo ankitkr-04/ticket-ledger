@@ -113,9 +113,7 @@ public class AuthService {
         refreshTokenRepository.save(stored);
 
         return new AuthResponse(
-                jwtService.generateToken(user.getEmail()),
-                refreshToken,
-                jwtProperties.accessTokenTtl().toMillis());
+                jwtService.generateToken(user.getEmail()), refreshToken, jwtProperties.accessTokenTtl());
     }
 
     @Transactional

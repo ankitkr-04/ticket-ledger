@@ -45,9 +45,9 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.booking.SeatReclamationService;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
 import com.ticketledger.support.IntegrationTest;
@@ -105,11 +105,10 @@ class BookingReclamationIntegrationTest {
     void shouldReclaimSeatAndBumpOccupant_whenLatePaymentVerified() {
         var fixture = createReclamationConflictFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenReturn(new RefundResponse(
+                .thenReturn(new GatewayRefund(
                         "reclaim_ref_123",
                         GatewayStatus.SUCCEEDED,
-                        fixture.user2Payment().getAmount(),
-                        "{}"));
+                        fixture.user2Payment().getAmount()));
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
@@ -264,11 +263,10 @@ class BookingReclamationIntegrationTest {
     void shouldCancelAllConflictingOccupants_whenMultipleConfirmedBookingsExist() {
         var fixture = createReclamationConflictFixtureWithAdditionalOccupant();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenReturn(new RefundResponse(
+                .thenReturn(new GatewayRefund(
                         "reclaim_ref_multi",
                         GatewayStatus.SUCCEEDED,
-                        fixture.user2Payment().getAmount(),
-                        "{}"));
+                        fixture.user2Payment().getAmount()));
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
 
@@ -304,11 +302,10 @@ class BookingReclamationIntegrationTest {
     void shouldBeRetrySafe_whenReclamationTriggeredTwiceForSameBooking() {
         var fixture = createReclamationConflictFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenReturn(new RefundResponse(
+                .thenReturn(new GatewayRefund(
                         "reclaim_ref_retry",
                         GatewayStatus.SUCCEEDED,
-                        fixture.user2Payment().getAmount(),
-                        "{}"));
+                        fixture.user2Payment().getAmount()));
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
@@ -334,8 +331,7 @@ class BookingReclamationIntegrationTest {
         openPayment.setStatus(PaymentStatus.PENDING);
         paymentRepository.save(openPayment);
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenReturn(new RefundResponse(
-                        "re_displaced_hold", GatewayStatus.SUCCEEDED, openPayment.getAmount(), "{}"));
+                .thenReturn(new GatewayRefund("re_displaced_hold", GatewayStatus.SUCCEEDED, openPayment.getAmount()));
 
         seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
         bookingPaymentService.processPaymentWebhook(

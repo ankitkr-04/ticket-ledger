@@ -27,10 +27,10 @@ import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
-import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.EmailService;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -105,7 +105,7 @@ public class AdminReconciliationScheduler {
 
         try {
             ReconciliationContext ctx = validateAndFetchContext(auditLog);
-            RefundResponse response = executeRefund(ctx);
+            GatewayRefund response = executeRefund(ctx);
             completeRefund(ctx, response);
             log.info("Reconciled ID {} as COMPLETED", auditLog.getId());
 
@@ -152,12 +152,12 @@ public class AdminReconciliationScheduler {
         return new ReconciliationContext(auditLog, booking, payment, idempotencyKey);
     }
 
-    private RefundResponse executeRefund(ReconciliationContext ctx) {
+    private GatewayRefund executeRefund(ReconciliationContext ctx) {
         return paymentGateway.refundPayment(
                 ctx.payment.requireProviderTransactionId(), ctx.payment.getAmount(), ctx.idempotencyKey);
     }
 
-    private void completeRefund(ReconciliationContext ctx, RefundResponse response) {
+    private void completeRefund(ReconciliationContext ctx, GatewayRefund response) {
         completeRefund(ctx.auditLog, ctx.booking, response);
     }
 
@@ -195,7 +195,7 @@ public class AdminReconciliationScheduler {
         alertAdmin(auditLog, "Refund Reconciliation FAILED", "Manual intervention required.\nError: " + e.getMessage());
     }
 
-    private void completeRefund(AdminAuditLog auditLog, Booking booking, RefundResponse response) {
+    private void completeRefund(AdminAuditLog auditLog, Booking booking, GatewayRefund response) {
         String originalReason = auditLog.getReason();
 
         booking.transitionTo(BookingStatus.REFUNDED);

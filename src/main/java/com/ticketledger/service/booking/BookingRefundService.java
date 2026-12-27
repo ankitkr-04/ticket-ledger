@@ -22,10 +22,12 @@ import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -71,9 +73,9 @@ public class BookingRefundService {
             return new RefundContext(payment, log.getId());
         }));
 
-        RefundResponse refundResponse;
+        GatewayRefund refund;
         try {
-            refundResponse = paymentGateway.refundPayment(
+            refund = paymentGateway.refundPayment(
                     context.payment().requireProviderTransactionId(),
                     context.payment().getAmount(),
                     idempotencyKey);
@@ -100,12 +102,16 @@ public class BookingRefundService {
                 seatRepository.save(seat);
             });
 
-            adminAuditLogService.completeLog(context.logId(), refundResponse.providerRefundId());
+            adminAuditLogService.completeLog(context.logId(), refund.providerRefundId());
 
             eventPublisher.publishEvent(new BookingRefundEvent(
-                    booking.getId(), booking.getUser().getEmail(), refundResponse.amount(), reason, Instant.now()));
+                    booking.getId(), booking.getUser().getEmail(), refund.amount(), reason, Instant.now()));
         });
 
-        return refundResponse;
+        return new RefundResponse(
+                bookingId,
+                refund.providerRefundId(),
+                refund.status(),
+                new Money(refund.amount(), context.payment().getCurrency()));
     }
 }

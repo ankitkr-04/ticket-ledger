@@ -48,7 +48,6 @@ class RequestIdIntegrationTest {
 
     private static void assertOneId(String header, JsonNode body) {
         assertThat(header).isNotBlank();
-        assertThat(body.at("/error/requestId").asString()).isEqualTo(header);
-        assertThat(body.at("/meta/requestId").asString()).isEqualTo(header);
+        assertThat(body.path("requestId").asString()).isEqualTo(header);
     }
 }

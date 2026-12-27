@@ -46,7 +46,7 @@ docker exec -i ticketledger-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
   < src/test/resources/sql/seed_test_data.sql
 ```
 
-Create an account. The answer contains an `access_token`:
+Create an account. The answer contains an `accessToken`:
 
 ```sh
 curl -X POST localhost:8080/api/v1/auth/register \
@@ -57,7 +57,7 @@ curl -X POST localhost:8080/api/v1/auth/register \
 Hold two seats with it:
 
 ```sh
-TOKEN=<access_token>
+TOKEN=<accessToken>
 curl -X POST localhost:8080/api/v1/bookings \
   -H "Authorization: Bearer $TOKEN" \
   -H "Idempotency-Key: $(uuidgen)" \

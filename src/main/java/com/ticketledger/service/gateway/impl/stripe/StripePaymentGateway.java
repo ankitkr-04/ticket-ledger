@@ -15,10 +15,10 @@ import com.stripe.param.RefundCreateParams;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.exception.PermanentGatewayException;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -40,7 +40,7 @@ public class StripePaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public RefundResponse refundPayment(String providerTransactionId, BigDecimal amount, String idempotencyKey) {
+    public GatewayRefund refundPayment(String providerTransactionId, BigDecimal amount, String idempotencyKey) {
         try {
             RefundCreateParams params = RefundCreateParams.builder()
                     .setPaymentIntent(providerTransactionId)
@@ -52,11 +52,10 @@ public class StripePaymentGateway implements PaymentGateway {
 
             Refund refund = Refund.create(params, options);
 
-            return new RefundResponse(
+            return new GatewayRefund(
                     refund.getId(),
                     GatewayStatus.fromStripeStatus(refund.getStatus()),
-                    BigDecimal.valueOf(refund.getAmount() / 100.0),
-                    refund.toJson());
+                    BigDecimal.valueOf(refund.getAmount(), 2));
         } catch (StripeException e) {
             log.error("Stripe refund failed", e);
 
@@ -66,11 +65,7 @@ public class StripePaymentGateway implements PaymentGateway {
             // An earlier attempt went through and only its answer was lost.
             if (CHARGE_ALREADY_REFUNDED.equals(stripeCode)) {
                 log.info("Stripe charge already refunded for txn={}, treating as successful", providerTransactionId);
-                return new RefundResponse(
-                        "already_refunded_" + providerTransactionId,
-                        GatewayStatus.SUCCEEDED,
-                        amount,
-                        "{\"status\":\"succeeded\",\"reason\":\"charge_already_refunded\"}");
+                return new GatewayRefund("already_refunded_" + providerTransactionId, GatewayStatus.SUCCEEDED, amount);
             }
 
             if (statusCode != null && statusCode >= 400 && statusCode < 500) {
