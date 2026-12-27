@@ -3,10 +3,11 @@ spring:
     hikari:
       maximum-pool-size: 20
       minimum-idle: 10
-      connection-timeout: 20s
-      idle-timeout: 5m
-      max-lifetime: 20m
+      # Hikari counts in milliseconds and does not understand 20s or 5m.
+      connection-timeout: 20000
+      idle-timeout: 300000
+      max-lifetime: 1200000
 
 logging:
   level:
-    org.hibernate: warn
+    "[org.hibernate]": warn

@@ -2,7 +2,7 @@
 # Nothing here reads the environment, so tests behave the same on every machine.
 logging:
   level:
-    com.ticketledger: warn
+    "[com.ticketledger]": warn
 
 ticketledger:
   jwt:
