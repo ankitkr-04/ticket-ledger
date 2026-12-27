@@ -131,7 +131,7 @@ public class ConcurrencyIntegrationTest {
         CountDownLatch locked = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> otherBooking = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                seatRepository.lockSeats(List.of(SEAT_1_ID));
+                seatRepository.lockAll(List.of(SEAT_1_ID));
                 locked.countDown();
                 // Longer than the lock timeout of three seconds, so the first attempt has to fail.
                 sleep(Duration.ofMillis(3500));

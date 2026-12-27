@@ -80,8 +80,8 @@ public class BookingCreationService {
             return storedResponse(idempotencyKey);
         }
 
+        Showtime showtime = lockBookableShowtime(request.showtimeId());
         List<Seat> lockedSeats = reserveSeats(request);
-        Showtime showtime = verifyShowtime(request.showtimeId());
         User user = verifyUser(userId);
 
         Booking booking = createAndSaveBooking(user, showtime);
@@ -101,21 +101,20 @@ public class BookingCreationService {
     }
 
     private List<Seat> reserveSeats(CreateBookingRequest request) {
-        // Every booking locks its seats in the same order, so two bookings cannot wait for each other.
         List<UUID> sortedSeatIds = request.seatIds().stream().sorted().toList();
-        List<Seat> lockedSeats = seatRepository.lockSeats(sortedSeatIds);
+        List<Seat> lockedSeats = seatRepository.lockAll(sortedSeatIds);
         validateSeats(sortedSeatIds, lockedSeats, request.showtimeId());
         lockedSeats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
-        return seatRepository.saveAll(lockedSeats);
+        return seatRepository.findWithTier(sortedSeatIds);
     }
 
-    private Showtime verifyShowtime(UUID showtimeId) {
+    /** Locked before the seats, so that the showtime cannot be paused between this check and our commit. */
+    private Showtime lockBookableShowtime(UUID showtimeId) {
         Showtime showtime = showtimeRepository
-                .findById(showtimeId)
+                .findByIdWithSharedLock(showtimeId)
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
-        requestContext.setTheaterId(showtime.getScreen().getTheater().getId());
         showtime.checkBookable();
         return showtime;
     }

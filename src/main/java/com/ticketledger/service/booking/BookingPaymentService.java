@@ -7,25 +7,26 @@ import java.util.Map;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.entity.Seat;
+import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.enums.AdminLogAction;
+import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.LatePaymentRefusedEvent;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.domain.repository.SeatRepository;
+import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,18 +39,21 @@ public class BookingPaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final BookingSeatRepository bookingSeatRepository;
-    private final SeatRepository seatRepository;
+    private final ShowtimeRepository showtimeRepository;
+    private final SeatOwnershipService seatOwnershipService;
+    private final AdminAuditLogService adminAuditLogService;
     private final ApplicationEventPublisher eventPublisher;
-    private final SeatReclamationService seatReclamationService;
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    /** Reads each row only after it is locked, so equal messages at the same time wait and then find the work done. */
+    @Transactional
     public void processPaymentWebhook(PaymentWebhookRequest request) {
         Payment payment = paymentRepository
                 .findByIdWithLock(request.paymentId())
                 .orElseThrow(() -> new ApplicationException(
                         ErrorCode.PAYMENT_NOT_FOUND, Map.of("paymentId", request.paymentId())));
 
-        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+        // Paid or refunded already: Stripe repeats messages, also days later. After FAILED the customer can try again.
+        if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
             return;
         }
 
@@ -67,8 +71,7 @@ public class BookingPaymentService {
 
             switch (booking.getStatus()) {
                 case HELD -> confirmBooking(booking);
-                case EXPIRED -> seatReclamationService.reclaimOrBumpSeats(booking.getId());
-                case SYSTEM_CANCELLED -> refundDisplacedCustomer(booking);
+                case EXPIRED -> handleLatePayment(booking);
                 default ->
                     log.error("Payment {} succeeded for a booking in state {}", payment.getId(), booking.getStatus());
             }
@@ -79,27 +82,39 @@ public class BookingPaymentService {
         }
     }
 
-    /** The seats went to an earlier payer while this customer was still paying. */
-    private void refundDisplacedCustomer(Booking booking) {
-        eventPublisher.publishEvent(new BookingRefundEvent(
-                booking.getId(),
-                booking.getUser().getEmail(),
-                BigDecimal.ZERO,
-                "The seats were given to an earlier payer.",
-                Instant.now()));
+    /**
+     * The hold was over, so whoever has a seat now keeps it, also if they are still paying. The late customer gets
+     * all seats back or the money.
+     */
+    private void handleLatePayment(Booking booking) {
+        Showtime showtime = showtimeRepository
+                .findByIdWithSharedLock(booking.getShowtime().getId())
+                .orElse(null);
+        if (showtime == null || !showtime.isBookable()) {
+            refuseLatePayment(booking, "The payment came after the hold had ended, and the showtime is not on sale.");
+        } else if (seatOwnershipService.takeBack(booking.getId())) {
+            confirmBooking(booking);
+        } else {
+            refuseLatePayment(booking, "The payment came after the hold had ended, and a seat is taken.");
+        }
+    }
+
+    private void refuseLatePayment(Booking booking, String reason) {
+        booking.transitionTo(BookingStatus.REFUND_REQUIRED);
+        booking.setSystemCancellationReason(reason);
+        bookingRepository.save(booking);
+        adminAuditLogService.logSystemAction(
+                booking.getId(), AdminLogAction.AUTO_RECLAMATION_CONFLICT, AdminLogStatus.COMPLETED, reason);
+        eventPublisher.publishEvent(new LatePaymentRefusedEvent(booking.getId()));
     }
 
     private void confirmBooking(Booking booking) {
         booking.transitionTo(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
 
-        List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
-        bookingSeats.forEach(bs -> {
-            Seat seat = bs.getSeat();
-            seat.setStatus(SeatStatus.SOLD);
-            seatRepository.save(seat);
-        });
+        seatOwnershipService.markSold(booking.getId());
 
+        List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 booking.getId(),
                 booking.getUser().getEmail(),

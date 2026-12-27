@@ -6,6 +6,7 @@ import java.time.Instant;
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.key.BookingSeatId;
 
@@ -36,6 +37,10 @@ public class BookingSeat {
 
     @Column(name = "price_at_booking", precision = 10, scale = 2)
     private BigDecimal priceAtBooking;
+
+    /** Null while the booking has the seat. The database allows only one such row for each seat. */
+    @Column(name = "released_at")
+    private @Nullable Instant releasedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
