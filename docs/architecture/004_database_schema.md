@@ -104,22 +104,22 @@ CREATE EXTENSION IF NOT EXISTS "btree_gist";  -- Required for exclusion constrai
 CREATE UNIQUE INDEX idx_users_email ON users(email);
 
 -- ✅ GOOD: Only enforce uniqueness for active records
-CREATE UNIQUE INDEX idx_users_email_active ON users(email) 
+CREATE UNIQUE INDEX idx_users_email_active ON users(email)
 WHERE deleted_at IS NULL;
 ```
 
 **Pattern for all soft-delete tables:**
 ```sql
 -- Users
-CREATE UNIQUE INDEX idx_users_email_active ON users(email) 
+CREATE UNIQUE INDEX idx_users_email_active ON users(email)
 WHERE deleted_at IS NULL;
 
 -- Screens
-CREATE UNIQUE INDEX idx_screens_name_active ON screens(name) 
+CREATE UNIQUE INDEX idx_screens_name_active ON screens(name)
 WHERE deleted_at IS NULL;
 
 -- Seat Tiers
-CREATE UNIQUE INDEX idx_seat_tiers_name_active ON seat_tiers(name) 
+CREATE UNIQUE INDEX idx_seat_tiers_name_active ON seat_tiers(name)
 WHERE deleted_at IS NULL;
 ```
 
@@ -172,7 +172,7 @@ erDiagram
 
 **⚠️ Source of Truth:** Migration `V1__init_complete_schema.sql`
 
-For business logic rules (state transitions), see [`02_lifecycle_states.md`](./02_lifecycle_states.md).
+For business logic rules (state transitions), see [`02_lifecycle_states.md`](./002_lifecycle_states.md).
 
 ### `user_role`
 ```sql
@@ -215,11 +215,11 @@ CREATE TYPE seat_status AS ENUM ('AVAILABLE', 'HELD', 'SOLD');
 ### `booking_status`
 ```sql
 CREATE TYPE booking_status AS ENUM (
-    'HELD', 
-    'CONFIRMED', 
-    'EXPIRED', 
-    'CANCELLED', 
-    'COMPLETED', 
+    'HELD',
+    'CONFIRMED',
+    'EXPIRED',
+    'CANCELLED',
+    'COMPLETED',
     'REFUND_REQUIRED',
     'REFUND_INITIATED',
     'REFUNDED'
@@ -282,7 +282,7 @@ CREATE TYPE showtime_status AS ENUM ('ACTIVE', 'PAUSED', 'INACTIVE');
 **Indexes:**
 ```sql
 -- Email uniqueness (only for active users)
-CREATE UNIQUE INDEX idx_users_email_active ON users(email) 
+CREATE UNIQUE INDEX idx_users_email_active ON users(email)
 WHERE deleted_at IS NULL;
 
 -- Soft delete queries
@@ -322,7 +322,7 @@ INSERT INTO users (email, ...) VALUES ('john@example.com', ...);
 
 **Foreign Keys:**
 ```sql
-CONSTRAINT fk_refresh_tokens_user 
+CONSTRAINT fk_refresh_tokens_user
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 ```
 
@@ -332,11 +332,11 @@ CONSTRAINT fk_refresh_tokens_user
 CREATE INDEX idx_refresh_token_user ON refresh_tokens(user_id);
 
 -- Fast lookup for token validation
-CREATE INDEX idx_refresh_token_active ON refresh_tokens(token) 
+CREATE INDEX idx_refresh_token_active ON refresh_tokens(token)
 WHERE revoked = FALSE;
 
 -- Efficient validation query (user + expiry check)
-CREATE INDEX idx_refresh_token_valid_user ON refresh_tokens(user_id, expires_at) 
+CREATE INDEX idx_refresh_token_valid_user ON refresh_tokens(user_id, expires_at)
 WHERE revoked = FALSE;
 ```
 
@@ -357,8 +357,8 @@ VALUES ('user-uuid', SHA256('raw-token'), NOW() + INTERVAL '30 days');
 
 -- Validate token (on refresh)
 SELECT id, user_id FROM refresh_tokens
-WHERE token = SHA256('raw-token') 
-  AND revoked = FALSE 
+WHERE token = SHA256('raw-token')
+  AND revoked = FALSE
   AND expires_at > NOW();
 
 -- Revoke token (on logout)
@@ -394,7 +394,7 @@ UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = 'user-uuid';
 
 **Foreign Keys:**
 ```sql
-CONSTRAINT fk_idempotency_keys_user 
+CONSTRAINT fk_idempotency_keys_user
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 ```
 
@@ -462,7 +462,7 @@ CREATE UNIQUE INDEX idx_theaters_name_city_active ON theaters(name, city)
 WHERE deleted_at IS NULL;
 
 -- Theater name and city lookup
-CREATE INDEX idx_theaters_name_city ON theaters(name, city) 
+CREATE INDEX idx_theaters_name_city ON theaters(name, city)
 WHERE deleted_at IS NULL;
 
 -- City-based filtering
@@ -527,7 +527,7 @@ CREATE INDEX idx_admin_access_revoked ON admin_theater_access(revoked_at);
 ```sql
 -- Check if admin has access to theater
 SELECT 1 FROM admin_theater_access
-WHERE user_id = :adminId 
+WHERE user_id = :adminId
   AND theater_id = :theaterId
   AND revoked_at IS NULL;
 
@@ -573,7 +573,7 @@ CREATE INDEX idx_screens_theater ON screens(theater_id)
 WHERE deleted_at IS NULL;
 
 -- Screen name uniqueness within theater
-CREATE UNIQUE INDEX idx_screens_name_theater_active ON screens(theater_id, name) 
+CREATE UNIQUE INDEX idx_screens_name_theater_active ON screens(theater_id, name)
 WHERE deleted_at IS NULL;
 
 -- Soft delete queries
@@ -610,7 +610,7 @@ CREATE INDEX idx_screens_deleted ON screens(deleted_at);
 **Indexes:**
 ```sql
 -- Active movies for catalog
-CREATE INDEX idx_movies_active ON movies(created_at DESC) 
+CREATE INDEX idx_movies_active ON movies(created_at DESC)
 WHERE deleted_at IS NULL;
 
 -- Soft delete queries
@@ -646,7 +646,7 @@ CREATE INDEX idx_movies_deleted ON movies(deleted_at);
 ```sql
 -- CRITICAL: Prevent double-booking screens (only for active showtimes)
 CONSTRAINT no_screen_overlap EXCLUDE USING gist (
-    screen_id WITH =, 
+    screen_id WITH =,
     tstzrange(start_time, end_time) WITH &&
 ) WHERE (deleted_at IS NULL);
 ```
@@ -654,7 +654,7 @@ CONSTRAINT no_screen_overlap EXCLUDE USING gist (
 **Indexes:**
 ```sql
 -- Find active showtimes efficiently
-CREATE INDEX idx_showtimes_active ON showtimes(start_time) 
+CREATE INDEX idx_showtimes_active ON showtimes(start_time)
 WHERE status = 'ACTIVE' AND deleted_at IS NULL;
 
 -- Showtime expiry checks (for Reaper job)
@@ -687,7 +687,7 @@ CREATE INDEX idx_showtimes_deleted ON showtimes(deleted_at);
 **Indexes:**
 ```sql
 -- Tier name uniqueness (only for active tiers)
-CREATE UNIQUE INDEX idx_seat_tiers_name_active ON seat_tiers(name) 
+CREATE UNIQUE INDEX idx_seat_tiers_name_active ON seat_tiers(name)
 WHERE deleted_at IS NULL;
 
 -- Active tiers for UI
@@ -860,17 +860,17 @@ CREATE INDEX idx_payments_booking ON payments(booking_id);
 **Payment Retry Example:**
 ```sql
 -- First attempt
-INSERT INTO payments (id, booking_id, amount, status) 
+INSERT INTO payments (id, booking_id, amount, status)
 VALUES (uuidv7(), 'booking-123', 100.00, 'PENDING');  -- payment-001
 
 -- User retries after failure
-INSERT INTO payments (id, booking_id, amount, status) 
+INSERT INTO payments (id, booking_id, amount, status)
 VALUES (uuidv7(), 'booking-123', 100.00, 'PENDING');  -- payment-002
 
 -- Query latest payment
-SELECT * FROM payments 
-WHERE booking_id = 'booking-123' 
-ORDER BY created_at DESC 
+SELECT * FROM payments
+WHERE booking_id = 'booking-123'
+ORDER BY created_at DESC
 LIMIT 1;
 ```
 
@@ -942,13 +942,13 @@ WHERE status = 'FAILED';
 ```sql
 -- Find all refunds by admin
 SELECT * FROM admin_audit_log
-WHERE admin_user_id = :adminId 
+WHERE admin_user_id = :adminId
   AND action = 'REFUND'
 ORDER BY created_at DESC;
 
 -- Find incomplete operations (stuck in INITIATED)
 SELECT * FROM admin_audit_log
-WHERE status = 'INITIATED' 
+WHERE status = 'INITIATED'
   AND created_at < NOW() - INTERVAL '1 hour';
 
 -- Check if refund already processed (idempotency)
@@ -1001,7 +1001,7 @@ ORDER BY a.created_at;
 ```sql
 -- SHOWTIMES: No overlapping screenings on same screen (only active)
 EXCLUDE USING gist (
-    screen_id WITH =, 
+    screen_id WITH =,
     tstzrange(start_time, end_time) WITH &&
 ) WHERE (deleted_at IS NULL);
 ```
@@ -1033,11 +1033,11 @@ EXCLUDE USING gist (
 **Partial Indexes (Soft Delete Aware):**
 ```sql
 -- Only index active records (reduces index size dramatically)
-CREATE INDEX idx_showtimes_active ON showtimes(start_time) 
+CREATE INDEX idx_showtimes_active ON showtimes(start_time)
 WHERE status = 'ACTIVE' AND deleted_at IS NULL;
 
 -- Only index active users
-CREATE UNIQUE INDEX idx_users_email_active ON users(email) 
+CREATE UNIQUE INDEX idx_users_email_active ON users(email)
 WHERE deleted_at IS NULL;
 ```
 
@@ -1099,7 +1099,7 @@ CREATE INDEX idx_bookings_reaper ON bookings(status, locked_until);
 
 ---
 
-## � Cross-Reference
+## Cross-Reference
 
 - **State Machines:** See `02_lifecycle_states.md`
 - **Transaction Flows:** See `03_sequence_flows.md`

@@ -257,7 +257,7 @@ sequenceDiagram
     participant HTTP as HTTP Thread<br/>[requestId=req-abc-123]
     participant DB
     participant Email as Email Thread<br/>[requestId=req-abc-123]
-    
+
     Client->>HTTP: Request
     Note over HTTP: Generate requestId
     HTTP->>DB: Save Booking

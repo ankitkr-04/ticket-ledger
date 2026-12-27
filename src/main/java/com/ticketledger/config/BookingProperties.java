@@ -1,14 +1,41 @@
 package com.ticketledger.config;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Currency;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
-@ConfigurationProperties(prefix = "booking")
+/**
+ * @param holdDuration how long seats stay reserved while the customer pays
+ * @param basePrice price of a seat before the multiplier of its tier
+ * @param currency ISO 4217 code of every price
+ * @param idempotencyKeyTtl how long a repeated request gets the stored response
+ */
+@Validated
+@ConfigurationProperties("ticketledger.booking")
 public record BookingProperties(
-        int lockDurationMinutes,
-        BigDecimal defaultBasePrice,
-        String currency,
-        long cleanupIntervalMs,
-        int cleanupSafetyBufferSeconds,
-        int idempotencyExpirationHours) {}
+        @NotNull @DurationMin(minutes = 1) Duration holdDuration,
+        @NotNull @Positive BigDecimal basePrice,
+        @NotNull Currency currency,
+        @NotNull @DurationMin(minutes = 1) Duration idempotencyKeyTtl,
+        @NotNull @Valid Cleanup cleanup) {
+
+    /**
+     * @param interval pause between two runs of the job that releases expired holds
+     * @param safetyBuffer extra time after a hold ran out, for late webhooks and clock differences
+     * @param lockAtLeastFor shortest time one server keeps the job lock
+     * @param lockAtMostFor time after which the job lock of a crashed server is released
+     */
+    public record Cleanup(
+            @NotNull @DurationMin(seconds = 1) Duration interval,
+            @NotNull @DurationMin Duration safetyBuffer,
+            @NotNull @DurationMin Duration lockAtLeastFor,
+            @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
+}

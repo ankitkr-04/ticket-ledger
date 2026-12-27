@@ -476,7 +476,7 @@ stateDiagram-v2
     CONFIRMED --> REFUND_INITIATED: admin_refund
     REFUND_INITIATED --> REFUNDED: stripe_success
     COMPLETED --> REFUND_INITIATED: admin_refund
-    
+
     note right of HELD: ❌ Cannot refund HELD
     note right of CANCELLED: ❌ Cannot refund CANCELLED
 ```
@@ -560,10 +560,10 @@ public ScreenResponse createScreen(
     @RequestBody CreateScreenRequest request
 ) {
     UUID currentAdminId = SecurityContext.getCurrentUserId();
-    
+
     // 1. PRE-FLIGHT: Validate theater access (no DB locks)
     adminAuthService.assertTheaterAccess(currentAdminId, theaterId);
-    
+
     // 2. Proceed with operation
     return screenService.createScreen(theaterId, request);
 }
@@ -606,6 +606,6 @@ Financial operations require idempotency keys:
 
 ---
 
-**Status:** Production-Ready  
-**Last Updated:** 2026-01-20  
+**Status:** Production-Ready
+**Last Updated:** 2026-01-20
 **Owner:** Platform Team

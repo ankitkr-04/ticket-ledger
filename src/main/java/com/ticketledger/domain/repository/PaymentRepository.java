@@ -15,19 +15,13 @@ import com.ticketledger.domain.enums.PaymentStatus;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
-    /**
-     * Uses @Query to avoid Spring Data parsing "WithLock" as a property.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payment p WHERE p.id = :id")
     Optional<Payment> findByIdWithLock(@Param("id") UUID id);
 
     Optional<Payment> findByBookingId(UUID bookingId);
 
-    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId ORDER BY p.createdAt DESC")
-    Optional<Payment> findFirstByBookingIdOrderByCreatedAtDesc(@Param("bookingId") UUID bookingId);
+    Optional<Payment> findFirstByBookingIdOrderByCreatedAtDesc(UUID bookingId);
 
-    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.status = :status")
-    Optional<Payment> findFirstByBookingIdAndStatus(
-            @Param("bookingId") UUID bookingId, @Param("status") PaymentStatus status);
+    Optional<Payment> findFirstByBookingIdAndStatus(UUID bookingId, PaymentStatus status);
 }

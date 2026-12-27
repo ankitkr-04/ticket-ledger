@@ -54,12 +54,12 @@ graph TB
     Server["Application Server<br/>(Any Instance)"]
     Auth["AuthService<br/>• Verify credentials<br/>• Generate JWT<br/>• Create Refresh Token"]
     Storage["Client Storage<br/><br/>Access Token (Memory)<br/>→ JWT, stateless<br/>→ 15 min lifetime<br/><br/>Refresh Token (Secure)<br/>→ Opaque, DB-backed<br/>→ 30 day lifetime"]
-    
+
     Client -->|"1. Login<br/>(email, password)"| Server
     Server --> Auth
     Auth -->|"2. Returns tokens"| Client
     Client --> Storage
-    
+
     style Client fill:#e3f2fd
     style Server fill:#fff3e0
     style Auth fill:#f3e5f5
@@ -186,29 +186,29 @@ Attacker → Uses stolen token-ABC           → ⚠️ SECURITY ALERT!
 @Transactional
 public AuthResponse refresh(RefreshTokenRequest request) {
     String incomingToken = request.refreshToken();
-    
+
     // 1. Find token in DB
     var refreshToken = findByToken(incomingToken)
         .orElseThrow(() -> new RuntimeException("Token not found"));
-    
+
     // 2. CRITICAL: Detect reuse of revoked token
     if (refreshToken.isRevoked()) {
         revokeAllUserTokens(refreshToken.getUser());  // 🔥 Nuclear option
         throw new SecurityException("Token reuse detected!");
     }
-    
+
     // 3. Verify expiry
     if (refreshToken.getExpiresAt().isBefore(Instant.now())) {
         throw new RuntimeException("Token expired");
     }
-    
+
     // 4. Token Rotation: Revoke old, issue new
     refreshToken.setRevoked(true);            // Mark old as used
     save(refreshToken);
-    
+
     var newAccessToken = generateJWT(user);
     var newRefreshToken = createRefreshToken(user);  // Generate new
-    
+
     return new AuthResponse(newAccessToken, newRefreshToken);
 }
 ```
@@ -227,26 +227,26 @@ sequenceDiagram
     Victim->>Server: POST /refresh { token: ABC }
     Server->>DB: SELECT * FROM refresh_tokens WHERE token = 'ABC'
     DB-->>Server: { revoked: false, expires_at: 2026-02-15 }
-    
+
     Server->>DB: UPDATE refresh_tokens SET revoked = true WHERE token = 'ABC'
     Server->>DB: INSERT refresh_tokens (token = 'XYZ', user_id = ...)
-    
+
     Server-->>Victim: { accessToken: "jwt-1", refreshToken: "XYZ" }
-    
+
     Note over Victim: Continues with new token XYZ
 
     Note over Attacker: Tries stolen token ABC (now revoked)
-    
+
     Attacker->>Server: POST /refresh { token: ABC }
     Server->>DB: SELECT * FROM refresh_tokens WHERE token = 'ABC'
     DB-->>Server: { revoked: TRUE }
-    
+
     Note over Server: 🚨 REVOKED TOKEN REUSE DETECTED!
-    
+
     Server->>DB: UPDATE refresh_tokens SET revoked = true WHERE user_id = X
-    
+
     Server-->>Attacker: 401 Unauthorized: "Security alert"
-    
+
     Note over Victim: Next refresh fails, must re-login
     Note over Server: Sends email notification to user
 ```
@@ -287,7 +287,7 @@ Client → POST /refresh → 3 DB queries:
 ### 1. Short Access Token TTL (15 minutes)
 Limits stolen JWT damage window.
 
-### 2. Token Rotation on Every Refresh  
+### 2. Token Rotation on Every Refresh
 Detects stolen token usage, locks down all user sessions.
 
 ### 3. HTTPS Only + Secure Storage
@@ -334,8 +334,8 @@ Access tokens in memory, refresh tokens in HttpOnly cookies or encrypted storage
 
 ## 🔍 Cross-Reference
 
-- **API Endpoints:** See [05_api_contracts.md](../architecture/05_api_contracts.md#-authentication-endpoints)
-- **Database Schema:** See [04_database_schema.md](../architecture/04_database_schema.md#2-refresh_tokens--jwt-refresh-token-storage)
+- **API Endpoints:** See [05_api_contracts.md](../architecture/005_api_contracts.md#-authentication-endpoints)
+- **Database Schema:** See [04_database_schema.md](../architecture/004_database_schema.md#2-refresh_tokens--jwt-refresh-token-storage)
 - **Implementation:** See `src/main/java/com/ticketledger/security/` and `AuthService.java`
 
 ---

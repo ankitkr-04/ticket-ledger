@@ -17,15 +17,9 @@ import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
 import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.entity.AdminAuditLog;
@@ -50,14 +44,15 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
+import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.dto.RefundResponse;
+import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.booking.SeatReclamationService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
+import com.ticketledger.support.IntegrationTest;
 
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 @RecordApplicationEvents
 class BookingReclamationIntegrationTest {
 
@@ -68,6 +63,9 @@ class BookingReclamationIntegrationTest {
 
     @Autowired
     private SeatReclamationService seatReclamationService;
+
+    @Autowired
+    private BookingPaymentService bookingPaymentService;
 
     @Autowired
     private BookingCleanupScheduler bookingCleanupScheduler;
@@ -96,15 +94,14 @@ class BookingReclamationIntegrationTest {
     @Autowired
     private ApplicationEvents applicationEvents;
 
-    @MockitoBean
+    @Autowired
     private PaymentGateway paymentGateway;
 
     @Autowired
     private AdminProperties adminProperties;
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldReclaimSeatAndBumpOccupant_whenLatePaymentVerified() {
         var fixture = createReclamationConflictFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -148,8 +145,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldMarkBumpedBookingManualRefundRequired_whenListenerRefundFails() {
         var fixture = createReclamationConflictFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -175,8 +171,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldSkipHeldBookingsInsideThirtySecondSafetyBuffer() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(10), true);
 
@@ -188,8 +183,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldExpireAbandonedBookingWithoutGatewayVerification() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), false);
 
@@ -207,8 +201,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldReclaimWhenGatewayVerifiesSuccess() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
         when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending")).thenReturn(PaymentStatus.SUCCESS);
@@ -220,12 +213,16 @@ class BookingReclamationIntegrationTest {
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
+        assertThat(paymentRepository
+                        .findByBookingId(booking.getId())
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(PaymentStatus.SUCCESS);
         verify(paymentGateway).verifyPaymentStatus("pi_cleanup_pending");
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldExpireWhenGatewayVerifiesFailure() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
         when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending")).thenReturn(PaymentStatus.FAILED);
@@ -244,8 +241,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldWaitWhenGatewayStillPending() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
         when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending")).thenReturn(PaymentStatus.PENDING);
@@ -264,8 +260,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldCancelAllConflictingOccupants_whenMultipleConfirmedBookingsExist() {
         var fixture = createReclamationConflictFixtureWithAdditionalOccupant();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -305,8 +300,7 @@ class BookingReclamationIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldBeRetrySafe_whenReclamationTriggeredTwiceForSameBooking() {
         var fixture = createReclamationConflictFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
@@ -325,6 +319,40 @@ class BookingReclamationIntegrationTest {
             assertThat(bumpedPayment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
         });
         verify(paymentGateway).refundPayment(anyString(), any(BigDecimal.class), anyString());
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void lateGatewaySuccess_shouldCancelTheHoldOfAnotherCustomerAndRefundThemIfTheyStillPay() {
+        var fixture = createReclamationConflictFixture();
+        // The second customer has only reserved the seats and is about to pay.
+        Booking hold = fixture.user2Booking();
+        hold.setStatus(BookingStatus.HELD);
+        hold.setLockedUntil(Instant.now().plusSeconds(600));
+        bookingRepository.save(hold);
+        Payment openPayment = fixture.user2Payment();
+        openPayment.setStatus(PaymentStatus.PENDING);
+        paymentRepository.save(openPayment);
+        when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
+                .thenReturn(new RefundResponse(
+                        "re_displaced_hold", GatewayStatus.SUCCEEDED, openPayment.getAmount(), "{}"));
+
+        seatReclamationService.reclaimOrBumpSeats(fixture.user1Booking().getId());
+        bookingPaymentService.processPaymentWebhook(
+                new PaymentWebhookRequest(openPayment.getId(), PaymentStatus.SUCCESS, "pi_displaced_hold"));
+
+        Booking payer =
+                bookingRepository.findById(fixture.user1Booking().getId()).orElseThrow();
+        Booking displaced = bookingRepository.findById(hold.getId()).orElseThrow();
+        assertThat(payer.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(displaced.getStatus()).isEqualTo(BookingStatus.SYSTEM_CANCELLED);
+        assertThat(displaced.getDisplacedByBookingId()).isEqualTo(payer.getId());
+        Awaitility.await()
+                .untilAsserted(() -> assertThat(paymentRepository
+                                .findById(openPayment.getId())
+                                .orElseThrow()
+                                .getStatus())
+                        .isEqualTo(PaymentStatus.REFUNDED));
     }
 
     private ReclamationConflictFixture createReclamationConflictFixture() {

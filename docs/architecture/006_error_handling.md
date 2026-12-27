@@ -576,22 +576,22 @@ The `context` object provides **additional data** to help users/frontend underst
 ```javascript
 function handleError(error) {
   const { code, context } = error;
-  
+
   // User-fixable errors (show inline validation)
   if (['INVALID_REQUEST', 'MAX_SEATS_EXCEEDED'].includes(code)) {
     showInlineError(context.validationErrors);
   }
-  
+
   // Retry-able errors (show retry button)
   if (['DOWNSTREAM_TIMEOUT', 'SERVICE_UNAVAILABLE'].includes(code)) {
     showRetryDialog(context.estimatedRecoveryTime);
   }
-  
+
   // Business rule violations (show alternative actions)
   if (code === 'SEAT_ALREADY_BOOKED') {
     showAlternativeSeats(context.availableSeats);
   }
-  
+
   // Critical errors (contact support)
   if (code === 'INTERNAL_ERROR') {
     showSupportDialog(error.requestId);

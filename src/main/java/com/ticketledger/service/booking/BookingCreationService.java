@@ -1,12 +1,13 @@
 package com.ticketledger.service.booking;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -17,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.annotation.BusinessMetric;
 import com.ticketledger.config.BookingProperties;
-import com.ticketledger.constant.ErrorCodeConstant;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
+import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.Showtime;
@@ -36,15 +37,13 @@ import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
-import com.ticketledger.exception.BusinessException;
-import com.ticketledger.exception.domain.SeatAlreadyBookedException;
-import com.ticketledger.exception.domain.ShowtimeNotFoundException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.IdempotencyService;
 import com.ticketledger.service.context.BookingRequestContext;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -66,14 +65,19 @@ public class BookingCreationService {
     private final BookingRequestContext requestContext;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3)
+    @Retryable(
+            includes = PessimisticLockingFailureException.class,
+            maxRetries = 3,
+            delay = 100,
+            jitter = 50,
+            multiplier = 2)
     @BusinessMetric(name = "business.booking.attempt")
     public BookingResponse createBooking(CreateBookingRequest request, UUID userId, UUID idempotencyKey) {
         setTheaterContext(request.showtimeId());
 
-        String requestHash = generateRequestHash(request, userId);
+        String requestHash = requestHash(request, userId);
         if (!idempotencyService.lock(idempotencyKey, userId, requestHash)) {
-            return handleIdempotencyHit(idempotencyKey);
+            return storedResponse(idempotencyKey);
         }
 
         List<Seat> lockedSeats = reserveSeats(request);
@@ -97,19 +101,20 @@ public class BookingCreationService {
     }
 
     private List<Seat> reserveSeats(CreateBookingRequest request) {
+        // Every booking locks its seats in the same order, so two bookings cannot wait for each other.
         List<UUID> sortedSeatIds = request.seatIds().stream().sorted().toList();
         List<Seat> lockedSeats = seatRepository.lockSeats(sortedSeatIds);
         validateSeats(sortedSeatIds, lockedSeats, request.showtimeId());
-        // Update status to HELD
         lockedSeats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
         return seatRepository.saveAll(lockedSeats);
     }
 
     private Showtime verifyShowtime(UUID showtimeId) {
-        Showtime showtime =
-                showtimeRepository.findById(showtimeId).orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
+        Showtime showtime = showtimeRepository
+                .findById(showtimeId)
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
-        // Context might depend on loaded showtime if not set earlier, but we set it from repo query
         requestContext.setTheaterId(showtime.getScreen().getTheater().getId());
         showtime.checkBookable();
         return showtime;
@@ -118,13 +123,12 @@ public class BookingCreationService {
     private User verifyUser(UUID userId) {
         return userRepository
                 .findById(userId)
-                .orElseThrow(() -> new BusinessException(
-                        "User not found", "USER_NOT_FOUND", HttpStatus.NOT_FOUND, Map.of("userId", userId)));
+                .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND, Map.of("userId", userId)));
     }
 
     private Booking createAndSaveBooking(User user, Showtime showtime) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(bookingProperties.lockDurationMinutes(), ChronoUnit.MINUTES);
+        Instant expiresAt = now.plus(bookingProperties.holdDuration());
 
         Booking booking = new Booking();
         booking.setUser(user);
@@ -149,78 +153,39 @@ public class BookingCreationService {
     }
 
     private void saveIdempotencyResponse(UUID idempotencyKey, BookingResponse response) {
-        try {
-            JsonNode requestJson = jsonMapper.valueToTree(response);
-            idempotencyService.saveResponse(idempotencyKey, HttpStatus.CREATED.value(), requestJson);
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(
-                    "Failed to serialize booking response",
-                    ErrorCodeConstant.INTERNAL_ERROR,
-                    HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+        idempotencyService.saveResponse(idempotencyKey, HttpStatus.CREATED.value(), jsonMapper.valueToTree(response));
     }
 
-    private String generateRequestHash(CreateBookingRequest request, UUID userId) {
-        try {
-            var combined = Map.of(
-                    "userId", userId,
-                    "request", request);
-            String jsonString = jsonMapper.writeValueAsString(combined);
-            return CryptoUtil.sha256(jsonString);
-        } catch (JacksonException e) {
-            throw new BusinessException(
-                    "Failed to serialize request for hashing",
-                    ErrorCodeConstant.REQUEST_HASH_SERIALIZATION_FAILURE,
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    Map.of("userId", userId));
-        } catch (IllegalStateException e) {
-            throw new BusinessException(
-                    "Failed to generate request hash",
-                    ErrorCodeConstant.REQUEST_HASH_GENERATION_FAILURE,
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    Map.of("userId", userId));
-        }
+    /**
+     * Tells whether two requests with the same idempotency key ask for the same thing. Built by hand, because
+     * the servers must agree on it: JSON of a map has a different order in every JVM. Add new request fields here.
+     */
+    static String requestHash(CreateBookingRequest request, UUID userId) {
+        String seatIds = request.seatIds().stream().sorted().map(UUID::toString).collect(Collectors.joining(","));
+        return CryptoUtil.sha256(
+                String.join("|", userId.toString(), request.showtimeId().toString(), seatIds));
     }
 
-    private BookingResponse handleIdempotencyHit(UUID idempotencyKey) {
-        var existingKeyOpt = idempotencyService.findKey(idempotencyKey);
-        if (existingKeyOpt.isEmpty()
-                || existingKeyOpt.get().getResponseStatus() == null
-                || existingKeyOpt.get().getResponseBody() == null) {
-            throw new BusinessException(
-                    "Idempotent request in progress", ErrorCodeConstant.IDEMPOTENCY_IN_PROGRESS, HttpStatus.CONFLICT);
-        }
-
-        var existingKey = existingKeyOpt.get();
-        try {
-            return jsonMapper.treeToValue(existingKey.getResponseBody(), BookingResponse.class);
-        } catch (JacksonException e) {
-            throw new BusinessException(
-                    "Failed to deserialize idempotent response",
-                    ErrorCodeConstant.IDEMPOTENCY_RESPONSE_DESERIALIZATION_FAILURE,
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    Map.of("idempotencyKey", idempotencyKey));
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(
-                    "Invalid idempotent response data",
-                    ErrorCodeConstant.IDEMPOTENCY_RESPONSE_DESERIALIZATION_FAILURE,
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    Map.of("idempotencyKey", idempotencyKey));
-        }
+    private BookingResponse storedResponse(UUID idempotencyKey) {
+        JsonNode body = idempotencyService
+                .findKey(idempotencyKey)
+                .map(IdempotencyKey::getResponseBody)
+                .orElseThrow();
+        return jsonMapper.treeToValue(body, BookingResponse.class);
     }
 
     private BigDecimal calculatePrice(Seat seat) {
         return bookingProperties
-                .defaultBasePrice()
+                .basePrice()
                 .multiply(seat.getTier().getPriceMultiplier())
-                .setScale(2, java.math.RoundingMode.HALF_UP);
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private Payment createPendingPayment(Booking booking, BigDecimal amount) {
         Payment payment = new Payment();
         payment.setBooking(booking);
         payment.setAmount(amount);
-        payment.setCurrency(bookingProperties.currency());
+        payment.setCurrency(bookingProperties.currency().getCurrencyCode());
         payment.setProvider(PaymentProvider.STRIPE);
         payment.setStatus(PaymentStatus.PENDING);
         return paymentRepository.save(payment);
@@ -231,8 +196,7 @@ public class BookingCreationService {
             List<UUID> foundIds = lockedSeats.stream().map(Seat::getId).toList();
             List<UUID> missing =
                     requestedIds.stream().filter(id -> !foundIds.contains(id)).toList();
-            throw new BusinessException(
-                    "Seats not found", "SEATS_NOT_FOUND", HttpStatus.BAD_REQUEST, Map.of("missingIds", missing));
+            throw new ApplicationException(ErrorCode.SEATS_NOT_FOUND, Map.of("missingIds", missing));
         }
 
         List<UUID> unavailableIds = lockedSeats.stream()
@@ -241,18 +205,15 @@ public class BookingCreationService {
                 .toList();
 
         if (!unavailableIds.isEmpty()) {
-            throw new SeatAlreadyBookedException(unavailableIds);
+            throw new ApplicationException(ErrorCode.SEAT_ALREADY_BOOKED, Map.of("rejectedSeatIds", unavailableIds));
         }
 
         boolean allMatchShowtime =
                 lockedSeats.stream().allMatch(s -> s.getShowtime().getId().equals(requestShowtimeId));
 
         if (!allMatchShowtime) {
-            throw new BusinessException(
-                    "Seats mismatch showtime",
-                    "INVALID_SHOWTIME_SEATS",
-                    HttpStatus.BAD_REQUEST,
-                    Map.of("requestShowtimeId", requestShowtimeId));
+            throw new ApplicationException(
+                    ErrorCode.INVALID_SHOWTIME_SEATS, Map.of("requestShowtimeId", requestShowtimeId));
         }
     }
 }

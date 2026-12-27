@@ -2,18 +2,11 @@ package com.ticketledger.api.controller;
 
 import java.util.UUID;
 
-import jakarta.validation.Valid;
-
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.api.AdminBookingApi;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.RefundResponse;
@@ -25,21 +18,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @RestController
-@RequestMapping(RouteConstant.ADMIN_BOOKING_PATH)
 @RequiredArgsConstructor
 @Slf4j
-public class AdminBookingController {
+public class AdminBookingController implements AdminBookingApi {
 
     private final BookingRefundService bookingRefundService;
     private final AdminAuthorizationService adminAuthorizationService;
     private final BookingRequestContext requestContext;
 
-    @PostMapping("/{bookingId}/refund")
+    @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<RefundResponse>> refundBooking(
-            @PathVariable UUID bookingId,
-            @Valid @RequestBody AdminRefundRequest request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            UUID bookingId, AdminRefundRequest request, String idempotencyKey) {
 
         log.info("Admin initiated refund for booking: {}", bookingId);
 

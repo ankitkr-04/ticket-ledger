@@ -1,94 +1,111 @@
 package com.ticketledger.security;
 
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.ticketledger.config.CorsProperties;
-import com.ticketledger.config.JwtProperties;
 import com.ticketledger.constant.RouteConstant;
-import com.ticketledger.filter.JwtAuthenticationFilter;
 
 import lombok.RequiredArgsConstructor;
 
+/**
+ * The first chain whose paths match handles the request. The last one matches everything, so a path that
+ * nobody thought of needs a token instead of being open.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final UserDetailsService userDetailsService;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final CorsProperties corsProperties;
-    private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
+    private static final String[] PUBLIC_PATHS = {
+        RouteConstant.AUTH_PATH + "/login",
+        RouteConstant.AUTH_PATH + "/register",
+        RouteConstant.AUTH_PATH + "/refresh",
+        RouteConstant.WEBHOOK_PATH + "/**", // Stripe signs its calls instead
+        "/actuator/health/**",
+        "/swagger-ui/**", // Swagger is only switched on in the dev profile
+        "/swagger-ui.html",
+        "/v3/api-docs/**",
+    };
 
+    private final JwtUserConverter jwtUserConverter;
+    private final SecurityErrorHandler errorHandler;
+
+    /** Looks at no token at all, so an expired one in the header cannot break a login or a refresh. */
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        return http.csrf(CsrfConfigurer::disable)
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(restAuthenticationEntryPoint))
-                .authorizeHttpRequests(auth -> auth.requestMatchers(
-                                RouteConstant.AUTH_PATH + "/login",
-                                RouteConstant.AUTH_PATH + "/register",
-                                RouteConstant.AUTH_PATH + "/refresh",
-                                RouteConstant.WEBHOOK_PATH + "/**",
-                                "/actuator/health",
-                                "/actuator/health/**")
-                        .permitAll()
-                        .requestMatchers("/actuator/**")
-                        .hasRole("OWNER")
-                        .anyRequest()
-                        .authenticated())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+    @Order(1)
+    public SecurityFilterChain publicChain(HttpSecurity http) {
+        return stateless(http.securityMatcher(PUBLIC_PATHS))
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .build();
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    @Order(2)
+    public SecurityFilterChain actuatorChain(HttpSecurity http) {
+        return withToken(stateless(http.securityMatcher("/actuator/**")))
+                .authorizeHttpRequests(requests -> requests.anyRequest().hasRole("OWNER"))
+                .build();
     }
 
     @Bean
-    public AuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder());
-        return authProvider;
+    @Order(3)
+    public SecurityFilterChain apiChain(HttpSecurity http) {
+        return withToken(stateless(http))
+                .authorizeHttpRequests(requests -> requests
+                        // Otherwise the error page of a public request would turn its status into 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR)
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
+                .build();
+    }
+
+    private static HttpSecurity stateless(HttpSecurity http) {
+        // CSRF abuses cookies that a browser sends by itself. We only accept a token in a header.
+        return http.csrf(CsrfConfigurer::disable)
+                .cors(cors -> {})
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+    }
+
+    private HttpSecurity withToken(HttpSecurity http) {
+        return http.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtUserConverter))
+                        .authenticationEntryPoint(errorHandler)
+                        .accessDeniedHandler(errorHandler))
+                .exceptionHandling(
+                        errors -> errors.authenticationEntryPoint(errorHandler).accessDeniedHandler(errorHandler));
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
-        return config.getAuthenticationManager();
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) {
+        return configuration.getAuthenticationManager();
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(corsProperties.allowedOrigins());
-        configuration.setAllowedMethods(corsProperties.allowedMethods());
-        configuration.setAllowedHeaders(corsProperties.allowedHeaders());
-        configuration.setAllowCredentials(corsProperties.allowCredentials());
+    public CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(properties.allowedOrigins());
+        cors.setAllowedMethods(properties.allowedMethods());
+        cors.setAllowedHeaders(properties.allowedHeaders());
+        cors.setAllowCredentials(properties.allowCredentials());
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/**", cors);
         return source;
     }
 }

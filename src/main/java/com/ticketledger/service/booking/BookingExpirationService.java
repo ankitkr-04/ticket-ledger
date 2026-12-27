@@ -39,8 +39,8 @@ public class BookingExpirationService {
 
         Booking booking = bookingOpt.get();
 
-        if (booking.getStatus() != BookingStatus.HELD
-                || booking.getLockedUntil().isAfter(Instant.now())) {
+        Instant heldUntil = booking.getLockedUntil();
+        if (booking.getStatus() != BookingStatus.HELD || heldUntil == null || heldUntil.isAfter(Instant.now())) {
             return;
         }
 

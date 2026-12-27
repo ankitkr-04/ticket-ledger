@@ -3,12 +3,12 @@ package com.ticketledger;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 @SpringBootApplication
 @EnableScheduling
-@EnableTransactionManagement
+@EnableResilientMethods // Without it, @Retryable has no effect.
 @ConfigurationPropertiesScan
 public class TicketLedgerApplication {
 

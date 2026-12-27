@@ -1,6 +1,7 @@
 package com.ticketledger.domain.entity;
 
 import java.time.Instant;
+import java.util.Map;
 
 import jakarta.persistence.*;
 
@@ -11,16 +12,13 @@ import org.hibernate.type.SqlTypes;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 import com.ticketledger.domain.enums.ShowtimeStatus;
-import com.ticketledger.exception.domain.ShowtimeClosedException;
-import com.ticketledger.exception.domain.ShowtimeExpiredException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a scheduled screening of a movie on a screen.
- */
 @Entity
 @Table(name = "showtimes")
 @SQLDelete(sql = "UPDATE showtimes SET deleted_at = NOW() WHERE id = ?")
@@ -51,11 +49,11 @@ public class Showtime extends SoftDeletableEntity {
 
     public void checkBookable() {
         if (this.status != ShowtimeStatus.ACTIVE) {
-            throw new ShowtimeClosedException(this.status);
+            throw new ApplicationException(ErrorCode.SHOWTIME_CLOSED, Map.of("currentStatus", status));
         }
 
         if (this.startTime.isBefore(Instant.now())) {
-            throw new ShowtimeExpiredException(this.startTime);
+            throw new ApplicationException(ErrorCode.SHOWTIME_STARTED, Map.of("startTime", startTime));
         }
     }
 }

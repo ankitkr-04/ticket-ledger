@@ -3,6 +3,7 @@ package com.ticketledger.domain.listener;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -46,17 +47,14 @@ public class BookingRefundListener {
         log.info("Processing async refund for bumped booking: {}", event.bookingId());
 
         try {
-            // 1. Find the successful payment that needs to be reversed
             Payment payment = paymentRepository
                     .findFirstByBookingIdAndStatus(event.bookingId(), PaymentStatus.SUCCESS)
                     .orElseThrow(() -> new IllegalStateException(
                             "No successful payment found to refund for booking " + event.bookingId()));
 
-            // 2. Call Stripe Gateway (Using actual amount from the ledger)
             var response = paymentGateway.refundPayment(
-                    payment.getProviderTransactionId(), payment.getAmount(), "reclaim-refund-" + event.bookingId());
+                    payment.requireProviderTransactionId(), payment.getAmount(), "reclaim-refund-" + event.bookingId());
 
-            // 3. Update Financial Ledger
             payment.setStatus(PaymentStatus.REFUNDED);
             payment.setProviderRefundId(response.providerRefundId());
             paymentRepository.save(payment);
@@ -69,13 +67,12 @@ public class BookingRefundListener {
         }
     }
 
-    private void handleRefundFailure(UUID bookingId, String error) {
-        // Architecture 010: Transition to REFUND_REQUIRED_MANUAL for Admin visibility
+    private void handleRefundFailure(UUID bookingId, @Nullable String error) {
+        // The customer is owed money, so an admin has to see it. See docs/failure-recovery.md.
         bookingRepository.findById(bookingId).ifPresent(booking -> {
             booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
             bookingRepository.save(booking);
 
-            // Create "Financial Debt" audit entry
             adminAuditLogService.logSystemAction(
                     bookingId,
                     AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED,

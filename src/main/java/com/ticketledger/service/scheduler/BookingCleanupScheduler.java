@@ -10,12 +10,14 @@ import org.springframework.stereotype.Component;
 
 import com.ticketledger.config.BookingProperties;
 import com.ticketledger.domain.entity.Booking;
+import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
+import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.service.booking.BookingExpirationService;
-import com.ticketledger.service.booking.SeatReclamationService;
+import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -31,25 +33,23 @@ public class BookingCleanupScheduler {
 
     private final BookingProperties bookingProperties;
     private final BookingExpirationService bookingExpirationService;
-    private final SeatReclamationService seatReclamationService;
+    private final BookingPaymentService bookingPaymentService;
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentGateway paymentGateway;
 
-    @Scheduled(fixedDelayString = "${booking.cleanup-interval-ms:60000}")
+    @Scheduled(fixedDelayString = "${ticketledger.booking.cleanup.interval}")
     @SchedulerLock(
             name = "BookingCleanupScheduler_cleanupAndVerifyExpiredBookings",
-            lockAtLeastFor = "${booking.cleanup.lock-at-least-for:PT30S}",
-            lockAtMostFor = "${booking.cleanup.lock-at-most-for:PT10M}")
+            lockAtLeastFor = "${ticketledger.booking.cleanup.lock-at-least-for}",
+            lockAtMostFor = "${ticketledger.booking.cleanup.lock-at-most-for}")
     public void cleanupAndVerifyExpiredBookings() {
-        Instant threshold = Instant.now().minusSeconds(bookingProperties.cleanupSafetyBufferSeconds());
+        Instant threshold = Instant.now().minus(bookingProperties.cleanup().safetyBuffer());
         UUID cursor = NIL_UUID;
         int totalProcessed = 0;
 
-        // Bookings left HELD (gateway PENDING, or processing threw) must not re-enter
-        // this sweep,
-        // otherwise the loop never drains while holding the ShedLock. The next
-        // scheduled run retries them.
+        // The cursor moves past bookings that stay HELD, because Stripe is undecided or the attempt failed.
+        // Reading them again would keep this loop, and the job lock, alive forever. The next run retries them.
         List<Booking> batch;
         do {
             batch = bookingRepository.findExpiredPage(
@@ -71,37 +71,30 @@ public class BookingCleanupScheduler {
     }
 
     private void processCleanup(Booking booking) {
-        // Get the latest payment attempt
-        var paymentOpt = paymentRepository.findFirstByBookingIdOrderByCreatedAtDesc(booking.getId());
-
-        // Path A: FAST PATH - No gateway transaction ever started
-        if (paymentOpt.isEmpty() || paymentOpt.get().getProviderTransactionId() == null) {
-            log.info("Fast-path expiring abandoned booking: {}", booking.getId());
+        Payment payment = paymentRepository
+                .findFirstByBookingIdOrderByCreatedAtDesc(booking.getId())
+                .orElse(null);
+        String transactionId = payment == null ? null : payment.getProviderTransactionId();
+        if (payment == null || transactionId == null) {
+            log.info("Expiring booking {}: the customer never started to pay", booking.getId());
             bookingExpirationService.expireBooking(booking.getId());
             return;
         }
 
-        // Path B: VERIFICATION PATH - Check Stripe for late success
-        String providerId = paymentOpt.get().getProviderTransactionId();
-        PaymentStatus gatewayStatus = paymentGateway.verifyPaymentStatus(providerId);
-
+        // The customer may have paid without the webhook having reached us.
+        PaymentStatus gatewayStatus = paymentGateway.verifyPaymentStatus(transactionId);
         switch (gatewayStatus) {
             case SUCCESS -> {
-                log.info("Late success detected for {}. Triggering reclamation (Bump).", booking.getId());
-                seatReclamationService.reclaimOrBumpSeats(booking.getId());
+                log.info("Booking {} was paid, but its webhook never arrived", booking.getId());
+                // The same path as the webhook, so that the payment is recorded too and can be refunded later.
+                bookingPaymentService.processPaymentWebhook(
+                        new PaymentWebhookRequest(payment.getId(), PaymentStatus.SUCCESS, transactionId));
             }
             case FAILED -> {
-                log.info("Gateway confirmed failure for {}. Expiring hold.", booking.getId());
+                log.info("Expiring booking {}: the payment failed", booking.getId());
                 bookingExpirationService.expireBooking(booking.getId());
             }
-            case PENDING -> {
-                // Do nothing. Wait for next run to give the user/webhook more time.
-                log.debug("Payment for {} still pending at gateway. Skipping.", booking.getId());
-            }
-
-            default -> {
-                log.warn("Unknown payment status {} for booking {}. Skipping.", gatewayStatus, booking.getId());
-            }
+            default -> log.debug("Payment of booking {} is still open", booking.getId());
         }
     }
 }

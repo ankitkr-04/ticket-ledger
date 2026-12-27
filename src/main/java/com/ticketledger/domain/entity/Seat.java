@@ -12,9 +12,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents an individual bookable seat for a showtime.
- */
 @Entity
 @Table(name = "seats")
 @Getter

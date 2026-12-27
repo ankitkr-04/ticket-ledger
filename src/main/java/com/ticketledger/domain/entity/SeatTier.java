@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
 
@@ -16,9 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a pricing tier for seats (e.g., VIP, Regular, Balcony).
- */
 @Entity
 @Table(name = "seat_tiers")
 @SQLDelete(sql = "UPDATE seat_tiers SET deleted_at = NOW() WHERE id = ?")
@@ -35,5 +33,5 @@ public class SeatTier extends BaseEntity {
     private BigDecimal priceMultiplier = BigDecimal.ONE;
 
     @Column(name = "deleted_at")
-    private Instant deletedAt;
+    private @Nullable Instant deletedAt;
 }

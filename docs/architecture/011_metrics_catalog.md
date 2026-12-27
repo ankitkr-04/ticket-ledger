@@ -22,7 +22,7 @@ Defines the runtime metrics emitted by TicketLedger for booking reliability, asy
 ## 🛒 Booking Domain
 
 ### `business.booking.attempt`
-**Type:** Counter  
+**Type:** Counter
 **Description:** Outcome count for booking creation attempts.
 
 | Tag Key | Tag Values | Description |
@@ -33,7 +33,7 @@ Defines the runtime metrics emitted by TicketLedger for booking reliability, asy
 | `theater_id` | `<theater-uuid>`, `--global` | Theater scope dimension. |
 
 ### `business.booking.attempt.latency`
-**Type:** Timer  
+**Type:** Timer
 **Description:** Latency for booking creation flow.
 
 | Tag Key | Tag Values | Description |
@@ -46,8 +46,8 @@ Defines the runtime metrics emitted by TicketLedger for booking reliability, asy
 ## ⚙️ Async Reliability Domain
 
 ### `async.execution.failure`
-**Type:** Counter  
-**Source:** `AsyncExceptionHandler`  
+**Type:** Counter
+**Source:** `AsyncExceptionHandler`
 **Description:** Counts uncaught exceptions from `@Async` methods.
 
 | Tag Key | Tag Values | Description |

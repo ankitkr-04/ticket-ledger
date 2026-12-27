@@ -170,23 +170,23 @@ sequenceDiagram
     participant B as Request B (Concurrent)
     participant DB as PostgreSQL
     participant Lock as Row Lock
-    
+
     Note over A,B: Same idempotency key
-    
+
     A->>DB: BEGIN TRANSACTION
     A->>DB: INSERT idempotency_keys (id = 'key-123')
     DB->>Lock: Acquire row lock on 'key-123'
     Lock-->>A: Lock granted
-    
+
     B->>DB: BEGIN TRANSACTION
     B->>DB: INSERT idempotency_keys (id = 'key-123')
     Note over B: ⏸️ BLOCKED (waits for lock)
-    
+
     A->>DB: Execute business logic (create booking)
     A->>DB: UPDATE idempotency_keys SET response_body = ...
     A->>DB: COMMIT
     DB->>Lock: Release lock
-    
+
     Lock-->>B: Lock released
     B->>DB: INSERT fails (duplicate key violation)
     B->>DB: SELECT * FROM idempotency_keys WHERE id = 'key-123'
@@ -208,15 +208,15 @@ public BookingResponse createBooking(CreateBookingRequest request, String idempo
     key.setRequestHash(sha256(request));
     key.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
     idempotencyRepository.save(key);  // INSERT (blocks concurrent requests)
-    
+
     // 2. Execute business logic
     Booking booking = bookingService.createBooking(request);
-    
+
     // 3. Update idempotency key with response
     key.setResponseStatus(201);
     key.setResponseBody(objectMapper.valueToTree(booking));
     idempotencyRepository.save(key);  // UPDATE
-    
+
     return booking;
     // 4. COMMIT (releases lock)
 }
@@ -227,10 +227,10 @@ public BookingResponse createBooking(CreateBookingRequest request, String idempo
 @Transactional
 public BookingResponse createBooking(...) {
     idempotencyRepository.save(key);  // INSERT
-    
+
     // Business logic throws exception
     bookingService.createBooking(request);  // ❌ FAILS
-    
+
     // Transaction rolls back
     // ✅ Idempotency key is rolled back as well
     // ✅ Client can safely retry with same key
@@ -253,9 +253,9 @@ public BookingResponse createBooking(...) {
 @Transactional
 public void cleanupExpiredKeys() {
     Instant cutoff = Instant.now();
-    
+
     int deleted = idempotencyRepository.deleteByExpiresAtBefore(cutoff);
-    
+
     log.info("Idempotency cleanup: {} expired keys deleted", deleted);
 }
 ```
@@ -309,7 +309,7 @@ idempotencyRepository.findByIdAndUserId(idempotencyKey, currentUser.getId());
 ```java
 String requestHash = DigestUtils.sha256Hex(objectMapper.writeValueAsString(request));
 
-if (existingKey.getRequestHash() != null && 
+if (existingKey.getRequestHash() != null &&
     !existingKey.getRequestHash().equals(requestHash)) {
     throw new IdempotencyConflictException();
 }
@@ -343,9 +343,9 @@ key.setResponseBody(objectMapper.valueToTree(sanitized));
 
 ##  Cross-Reference
 
-- **API Usage:** See [05_api_contracts.md](../architecture/05_api_contracts.md#1-idempotency)
-- **Database Schema:** See [04_database_schema.md](../architecture/04_database_schema.md#idempotency_keys)
-- **Error Handling:** See [06_error_handling.md](../architecture/06_error_handling.md) (IDEMPOTENCY_CONFLICT)
+- **API Usage:** See [05_api_contracts.md](../architecture/005_api_contracts.md#1-idempotency)
+- **Database Schema:** See [04_database_schema.md](../architecture/004_database_schema.md#idempotency_keys)
+- **Error Handling:** See [06_error_handling.md](../architecture/006_error_handling.md) (IDEMPOTENCY_CONFLICT)
 - **Implementation:** See `IdempotencyService.java` and `IdempotencyFilter.java`
 
 ---

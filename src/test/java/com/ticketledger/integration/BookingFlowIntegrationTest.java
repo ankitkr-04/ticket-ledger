@@ -8,16 +8,15 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
-import org.testcontainers.utility.TestcontainersConfiguration;
 
+import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
@@ -30,29 +29,27 @@ import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
+import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.StripeWebhooks;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
-/**
- * Integration test covering the complete booking flow:
- * Register → Login → Create Booking.
- * <p>
- * Uses real Spring context with Testcontainers PostgreSQL, RestTestClient, and
- * security.
- * Tests controller, service, and repository layers working together.
- */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
+@IntegrationTest
 class BookingFlowIntegrationTest {
-    private static final String GLOBAL_THEATER_TAG = "--global";
+    private static final String PASSWORD = "SecurePass123";
+    private static final String GLOBAL_THEATER_TAG = "global";
 
     @Autowired
     private RestTestClient restClient;
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private StripeProperties stripeProperties;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private BookingRepository bookingRepository;
@@ -67,10 +64,8 @@ class BookingFlowIntegrationTest {
     private static final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldCompleteFullBookingFlow_RegisterLoginAndBook() throws Exception {
-        // ==================== STEP 1: REGISTER ====================
         String newUserEmail = "integrationtest@example.com";
         String password = "SecurePass123";
 
@@ -84,19 +79,15 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
                 .returnResult()
                 .getResponseBody();
-
-        // Validate registration response
         assertThat(registerResponse).isNotNull();
         assertThat(registerResponse.success()).isTrue();
         assertThat(registerResponse.data()).isNotNull();
         assertThat(registerResponse.data().accessToken()).isNotBlank();
         assertThat(registerResponse.data().refreshToken()).isNotBlank();
         assertThat(registerResponse.data().expiresInMs()).isPositive();
-
-        // ==================== STEP 2: LOGIN ====================
         LoginRequest loginRequest = new LoginRequest(newUserEmail, password);
 
         ApiResponse<AuthResponse> loginResponse = restClient
@@ -107,11 +98,9 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
                 .returnResult()
                 .getResponseBody();
-
-        // Validate login response
         assertThat(loginResponse).isNotNull();
         assertThat(loginResponse.success()).isTrue();
         assertThat(loginResponse.data()).isNotNull();
@@ -121,11 +110,6 @@ class BookingFlowIntegrationTest {
 
         assertThat(accessToken).isNotBlank();
         assertThat(refreshToken).isNotBlank();
-        // Note: Tokens might be identical if generated at the same second (same iat
-        // timestamp)
-        // This is acceptable behavior - both are valid tokens
-
-        // ==================== STEP 3: CREATE BOOKING ====================
         CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID, SEAT_2_ID));
 
         UUID idempotencyKey = UUID.randomUUID();
@@ -140,11 +124,9 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
                 .returnResult()
                 .getResponseBody();
-
-        // Validate booking response
         assertThat(bookingResponse).isNotNull();
         assertThat(bookingResponse.success()).isTrue();
         assertThat(bookingResponse.data()).isNotNull();
@@ -153,37 +135,21 @@ class BookingFlowIntegrationTest {
         assertThat(booking.bookingId()).isNotNull();
         assertThat(booking.status().name()).isEqualTo("HELD");
         assertThat(booking.seats()).hasSize(2);
-
-        // Validate payment details
         assertThat(booking.payment()).isNotNull();
         assertThat(booking.payment().status().name()).isEqualTo("PENDING");
         assertThat(booking.payment().provider().name()).isEqualTo("STRIPE");
-
-        // Validate amount details
         assertThat(booking.amount()).isNotNull();
         assertThat(booking.amount().total()).isPositive();
         assertThat(booking.amount().currency()).isEqualTo("INR");
-
-        // ==================== STEP 4: PROCESS WEBHOOK ====================
-        String webhookPayload =
-                """
-                                {
-                                        "type": "payment_intent.succeeded",
-                                        "data": {
-                                                "object": {
-                                                        "id": "pi_test_%s",
-                                                        "metadata": {
-                                                                "paymentId": "%s"
-                                                        }
-                                                }
-                                        }
-                                }
-                                """.formatted(booking.payment().paymentId(), booking.payment().paymentId());
+        String webhookPayload = StripeWebhooks.payload(
+                StripeWebhooks.SUCCEEDED,
+                booking.payment().paymentId(),
+                "pi_test_" + booking.payment().paymentId());
 
         restClient
                 .post()
                 .uri("/api/v1/webhooks/payment")
-                .header("Stripe-Signature", "test-signature")
+                .header("Stripe-Signature", StripeWebhooks.signature(webhookPayload, stripeProperties.webhookSecret()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(webhookPayload)
                 .exchange()
@@ -203,8 +169,6 @@ class BookingFlowIntegrationTest {
                     assertThat(savedPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
                     assertThat(savedPayment.getProviderCapturedAt()).isNotNull();
                 });
-
-        // Retry with same idempotency key should return same booking
         ApiResponse<BookingResponse> idempotentResponse = restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -215,15 +179,12 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
                 .returnResult()
                 .getResponseBody();
 
         assertThat(idempotentResponse).isNotNull();
         assertThat(idempotentResponse.data().bookingId()).isEqualTo(booking.bookingId());
-
-        // ==================== STEP 5: VERIFY SEAT LOCKING ====================
-        // Attempt to book same seats should fail
         UUID newIdempotencyKey = UUID.randomUUID();
 
         restClient
@@ -248,13 +209,9 @@ class BookingFlowIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldPreventUnauthorizedBooking_WithoutToken() {
-        // Arrange
         CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
-
-        // Act & Assert - Should return 401 Unauthorized
         restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -267,13 +224,9 @@ class BookingFlowIntegrationTest {
     }
 
     @Test
-    @Sql(scripts = "/sql/seed_test_data.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-    @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    @Sql("/sql/seed_test_data.sql")
     void shouldRejectBooking_WithInvalidToken() {
-        // Arrange
         CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
-
-        // Act & Assert - Should return 401 Unauthorized with invalid token
         restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -288,7 +241,6 @@ class BookingFlowIntegrationTest {
 
     @Test
     void shouldRejectRegistration_WhenEmailAlreadyExists() {
-        // Arrange - First registration
         String email = "duplicate@example.com";
         RegisterRequest firstRequest = new RegisterRequest(email, "password123", null, null, null);
 
@@ -300,8 +252,6 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated();
-
-        // Act & Assert - Second registration with same email should fail
         RegisterRequest duplicateRequest = new RegisterRequest(email, "differentPassword", null, null, null);
 
         restClient
@@ -323,7 +273,6 @@ class BookingFlowIntegrationTest {
 
     @Test
     void shouldRejectLogin_WithInvalidCredentials() {
-        // Arrange - Register a user first
         String email = "validuser@example.com";
         String correctPassword = "CorrectPassword123";
         RegisterRequest registerRequest = new RegisterRequest(email, correctPassword, null, null, null);
@@ -336,8 +285,6 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated();
-
-        // Act & Assert - Try to login with wrong password
         LoginRequest wrongPasswordRequest = new LoginRequest(email, "WrongPassword");
 
         restClient
@@ -352,7 +299,6 @@ class BookingFlowIntegrationTest {
 
     @Test
     void shouldRefreshTokenSuccessfully() throws Exception {
-        // Arrange - Register and get initial tokens
         String email = "refreshtest@example.com";
         RegisterRequest registerRequest = new RegisterRequest(email, "password123", null, null, null);
 
@@ -364,17 +310,13 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
                 .returnResult()
                 .getResponseBody();
 
         String originalRefreshToken = registerResponse.data().refreshToken();
         String originalAccessToken = registerResponse.data().accessToken();
-
-        // Wait 1 second to ensure different timestamp in JWT (iat claim)
         Thread.sleep(1000);
-
-        // Act - Use refresh token
         RefreshTokenRequest refreshRequest = new RefreshTokenRequest(originalRefreshToken);
 
         ApiResponse<AuthResponse> refreshResponse = restClient
@@ -385,31 +327,94 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new org.springframework.core.ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
                 .returnResult()
                 .getResponseBody();
-
-        // Assert - Should get new tokens
         assertThat(refreshResponse).isNotNull();
         assertThat(refreshResponse.success()).isTrue();
-        // Refresh token should always be different (token rotation)
         assertThat(refreshResponse.data().refreshToken()).isNotEqualTo(originalRefreshToken);
-        // Access token may be same if issued in same second (JWT is deterministic)
-        // But with our 1 second delay, it should be different
         assertThat(refreshResponse.data().accessToken()).isNotEqualTo(originalAccessToken);
 
-        // Old refresh token should now be invalid (token rotation)
+        // Somebody uses the old token again, so one of the two holders is a thief: both lose their session.
+        refreshExpectingUnauthorized(originalRefreshToken);
+        refreshExpectingUnauthorized(refreshResponse.data().refreshToken());
+    }
+
+    @Test
+    void shouldStoreOnlyTheHashOfARefreshToken() {
+        AuthResponse tokens = register("hashedtoken@example.com");
+
+        List<String> stored = jdbcTemplate.queryForList("SELECT t::text FROM refresh_tokens t", String.class);
+
+        assertThat(stored).hasSize(1).noneMatch(row -> row.contains(tokens.refreshToken()));
+    }
+
+    @Test
+    void shouldAnswerForbiddenWithBody_WhenCustomerOpensMetrics() {
+        AuthResponse tokens = register("curious@example.com");
+
+        restClient
+                .get()
+                .uri("/actuator/metrics")
+                .header("Authorization", "Bearer " + tokens.accessToken())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.error.code")
+                .isEqualTo("ACCESS_DENIED");
+    }
+
+    @Test
+    void shouldReplaceAnOldBcryptHashAtLogin() {
+        String email = "oldhash@example.com";
+        register(email);
+        jdbcTemplate.update(
+                "UPDATE users SET password_hash = ? WHERE email = ?",
+                new BCryptPasswordEncoder().encode(PASSWORD),
+                email);
+
+        restClient
+                .post()
+                .uri("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new LoginRequest(email, PASSWORD))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        String hash =
+                jdbcTemplate.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, email);
+        assertThat(hash).startsWith("{argon2}$argon2id$");
+    }
+
+    private AuthResponse register(String email) {
+        return restClient
+                .post()
+                .uri("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new RegisterRequest(email, PASSWORD, null, null, null))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .returnResult()
+                .getResponseBody()
+                .data();
+    }
+
+    private void refreshExpectingUnauthorized(String refreshToken) {
         restClient
                 .post()
                 .uri("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new RefreshTokenRequest(originalRefreshToken))
+                .body(new RefreshTokenRequest(refreshToken))
                 .exchange()
                 .expectStatus()
-                .is5xxServerError(); // Should fail with revoked token
+                .isUnauthorized();
     }
 
-    private void assertMetricCount(String name, String status, String reason, String theaterId, long expectedCount) {
+    private void assertMetricCount(String name, String status, String reason, String theaterId, double expectedCount) {
         String expectedTheaterTag = theaterId == null ? GLOBAL_THEATER_TAG : theaterId;
         double count = meterRegistry
                 .counter(name, "status", status, "reason", reason, "theater_id", expectedTheaterTag)

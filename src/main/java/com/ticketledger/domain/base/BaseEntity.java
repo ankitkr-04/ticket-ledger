@@ -16,10 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Base entity providing UUIDv7 primary key and audit timestamps.
- * ID is generated at object creation for immediate availability.
- */
+/** The ID exists before the row does, and is time-ordered, so new rows land together in the index. */
 @MappedSuperclass
 @Getter
 @Setter

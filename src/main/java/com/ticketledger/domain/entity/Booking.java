@@ -15,6 +15,7 @@ import jakarta.persistence.Version;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.BookingStatus;
@@ -23,9 +24,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a booking reservation in the system.
- */
 @Entity
 @Table(name = "bookings")
 @Getter
@@ -47,36 +45,31 @@ public class Booking extends BaseEntity {
     private BookingStatus status = BookingStatus.HELD;
 
     @Column(name = "locked_until")
-    private Instant lockedUntil;
+    private @Nullable Instant lockedUntil;
 
     @Column(name = "displaced_by_booking_id")
-    private UUID displacedByBookingId;
+    private @Nullable UUID displacedByBookingId;
 
     @Column(name = "system_cancellation_reason")
-    private String systemCancellationReason;
+    private @Nullable String systemCancellationReason;
 
     @Column(name = "confirmed_at")
-    private Instant confirmedAt;
+    private @Nullable Instant confirmedAt;
 
     @Column(name = "cancelled_at")
-    private Instant cancelledAt;
+    private @Nullable Instant cancelledAt;
 
     @Column(name = "completed_at")
-    private Instant completedAt;
+    private @Nullable Instant completedAt;
 
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
-    /**
-     * Transitions the booking to a new status, validating against the state machine.
-     *
-     * @param newStatus the target status
-     * @throws IllegalStateException if the transition is not allowed
-     */
+    /** @throws IllegalStateException if the state machine does not allow this step */
     public void transitionTo(BookingStatus newStatus) {
         if (!this.status.canTransitionTo(newStatus)) {
-            throw new IllegalStateException("Invalid booking status transition: " + this.status + " → " + newStatus);
+            throw new IllegalStateException("Invalid booking status transition: " + this.status + " to " + newStatus);
         }
         this.status = newStatus;
     }

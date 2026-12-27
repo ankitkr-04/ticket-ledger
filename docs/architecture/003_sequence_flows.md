@@ -62,7 +62,7 @@ sequenceDiagram
     API->>API: Sort seatIds (Deadlock Prevention)
     API->>DB: BEGIN TRANSACTION
     API->>DB: SELECT ... FOR UPDATE (Lock Seats)
-    
+
     alt Seats Available
         API->>DB: Verify Showtime == ACTIVE
         API->>DB: UPDATE Seats → HELD
@@ -131,7 +131,7 @@ sequenceDiagram
     User->>API: POST /bookings/{id}/payment-intents
     API->>DB: BEGIN TRANSACTION
     API->>DB: SELECT booking, payments FOR UPDATE
-    
+
     alt Booking == HELD && within timeout
         alt Payment attempts < 3
             API->>DB: UPDATE previous payment → FAILED (if PENDING)
@@ -201,7 +201,7 @@ sequenceDiagram
     Gateway->>Webhook: POST /webhooks/payment
     Webhook->>DB: BEGIN TRANSACTION
     Webhook->>DB: SELECT payment, booking FOR UPDATE
-    
+
     alt Payment SUCCESS
         alt Booking == HELD (On Time)
             Webhook->>DB: UPDATE payment → SUCCESS
@@ -281,14 +281,14 @@ sequenceDiagram
     User->>Frontend: Redirect from Payment Page
     Frontend->>API: GET /bookings/{id}/status
     API->>DB: SELECT booking, payment
-    
+
     alt Payment == PENDING (Ambiguous State)
         API->>API: Enqueue reconcile request (async)
         API-->>Frontend: Current Status (PENDING)
     else Payment == SUCCESS/FAILED (Definitive)
         API-->>Frontend: Current Status
     end
-    
+
     Frontend-->>User: Show Booking Confirmation/Failure
 ```
 
@@ -321,9 +321,9 @@ sequenceDiagram
     participant DB
     participant Stripe
     participant RefundTask
-    
+
     Cron->>DB: SELECT candidate HELD bookings (SKIP LOCKED)
-    
+
     loop For each candidate booking
         Cron->>DB: SELECT latest payment (read-only)
 
@@ -373,7 +373,7 @@ sequenceDiagram
             end
         end
     end
-    
+
     RefundTask->>Stripe: POST /refunds (User2 payment)
     Stripe-->>RefundTask: refund ok / error
     alt refund ok
@@ -439,7 +439,7 @@ sequenceDiagram
 
     User->>API: POST /bookings/{id}/cancel
     API->>DB: SELECT booking, showtime
-    
+
     alt Time Check PASS (>= 3 hours)
         alt Booking == CONFIRMED
             API->>PaymentGateway: POST /refunds (paymentId)
@@ -497,16 +497,16 @@ sequenceDiagram
 sequenceDiagram
     participant Cron
     participant DB
-    
+
     Cron->>DB: SELECT showtimes WHERE start_time < now() AND status = ACTIVE
-    
+
     loop For Each Past Showtime
         Cron->>DB: BEGIN TRANSACTION
         Cron->>DB: UPDATE showtime → INACTIVE
         Cron->>DB: UPDATE related bookings (CONFIRMED → COMPLETED)
         Cron->>DB: COMMIT
     end
-    
+
     Cron->>Cron: Log expiry metrics
 ```
 
@@ -517,9 +517,9 @@ sequenceDiagram
 
 **Query:**
 ```sql
-SELECT id 
-FROM showtimes 
-WHERE start_time < NOW() 
+SELECT id
+FROM showtimes
+WHERE start_time < NOW()
   AND status IN ('ACTIVE', 'PAUSED')
 LIMIT 50;
 ```
@@ -564,16 +564,16 @@ sequenceDiagram
     participant User
     participant API
     participant DB
-    
+
     User->>API: POST /bookings/reserve
     API->>DB: BEGIN TRANSACTION
     API->>DB: SELECT ... FOR UPDATE (sorted seats)
-    
+
     alt Database Error
         DB-->>API: SQLException (Deadlock/Constraint)
         API->>DB: ROLLBACK (automatic via Spring)
         API->>API: Log error details
-        
+
         alt Deadlock Detected
             API-->>User: 409 Conflict (Please retry)
         else Constraint Violation
@@ -603,7 +603,7 @@ sequenceDiagram
 
 **Logging:**
 ```java
-log.error("Booking reservation failed", 
+log.error("Booking reservation failed",
     Map.of(
         "userId", userId,
         "showtimeId", showtimeId,
@@ -626,7 +626,7 @@ log.error("Booking reservation failed",
 
 ---
 
-## � Concurrency Control Flows
+## Concurrency Control Flows
 
 ### Flow H: Concurrent Seat Reservation (The Race Condition)
 
@@ -649,33 +649,33 @@ sequenceDiagram
     participant UserB
 
     Note over UserA,UserB: Both click "Reserve" at the same time
-    
+
     par Concurrent Requests
         UserA->>RequestA: POST /bookings (A1, A2)
         UserB->>RequestB: POST /bookings (A1, A3)
     end
-    
+
     RequestA->>DB: BEGIN TRANSACTION
     RequestB->>DB: BEGIN TRANSACTION
-    
+
     Note over RequestA,RequestB: Both sort seat IDs: [A1, A2] vs [A1, A3]
-    
+
     RequestA->>DB: SELECT * FROM seats<br/>WHERE id IN ('A1','A2')<br/>FOR UPDATE
     Note over DB: Request A acquires lock on A1, A2
-    
+
     RequestB->>DB: SELECT * FROM seats<br/>WHERE id IN ('A1','A3')<br/>FOR UPDATE
     Note over DB: Request B WAITS (blocked on A1)
-    
+
     RequestA->>DB: UPDATE seats SET status='HELD'<br/>WHERE id IN ('A1','A2')
     RequestA->>DB: INSERT INTO bookings (...)
     RequestA->>DB: COMMIT
     Note over DB: Lock released on A1, A2
-    
+
     RequestA-->>UserA: 201 Created ✅
-    
+
     Note over DB: Request B now acquires lock
     RequestB->>DB: Check seat status
-    
+
     alt A1 still AVAILABLE (impossible)
         RequestB->>DB: UPDATE seats, INSERT booking
         RequestB->>DB: COMMIT
@@ -696,7 +696,7 @@ List<String> sortedSeatIds = seatIds.stream()
     .collect(Collectors.toList());
 
 // Query uses sorted list
-SELECT * FROM seats 
+SELECT * FROM seats
 WHERE id IN (?, ?, ?) -- sorted parameters
 FOR UPDATE;
 ```

@@ -2,6 +2,7 @@ package com.ticketledger.service.context;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.RequestScope;
@@ -18,21 +19,25 @@ public class BookingRequestContext {
     private static final String GLOBAL_THEATER_TAG = "global";
 
     private final ObjectProvider<Tracer> tracerProvider;
-    private UUID theaterId;
+    private @Nullable String requestId;
+    private @Nullable UUID theaterId;
 
+    /**
+     * Names this request in the answer, its header and the log. Every call returns the same ID: the trace ID if the
+     * request is traced, otherwise a random one.
+     */
     public String getRequestId() {
-        Tracer tracer = tracerProvider.getIfAvailable();
-        if (tracer == null) {
-            return UUID.randomUUID().toString();
+        String id = requestId;
+        if (id == null) {
+            Tracer tracer = tracerProvider.getIfAvailable();
+            Span span = tracer != null ? tracer.currentSpan() : null;
+            id = span != null ? span.context().traceId() : UUID.randomUUID().toString();
+            requestId = id;
         }
-        Span currentSpan = tracer.currentSpan();
-        if (currentSpan != null) {
-            return currentSpan.context().traceId();
-        }
-        return UUID.randomUUID().toString();
+        return id;
     }
 
-    public UUID getTheaterId() {
+    public @Nullable UUID getTheaterId() {
         return theaterId;
     }
 

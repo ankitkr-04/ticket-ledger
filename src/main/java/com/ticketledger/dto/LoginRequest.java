@@ -3,9 +3,6 @@ package com.ticketledger.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
-/**
- * Payload for user login attempts.
- */
 public record LoginRequest(
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
 

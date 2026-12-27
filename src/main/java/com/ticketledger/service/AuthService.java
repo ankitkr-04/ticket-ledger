@@ -2,7 +2,6 @@ package com.ticketledger.service;
 
 import java.time.Instant;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -20,14 +19,17 @@ import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
-import com.ticketledger.exception.BusinessException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.JwtService;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
     private final UserRepository userRepository;
@@ -39,103 +41,81 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        // 1. Authenticate (Checks password)
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
 
-        // 2. Fetch Entity
         var user = userRepository
                 .findByEmail(request.email())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
-        // 3. Generate Tokens
-        var accessToken = jwtService.generateToken(user.getEmail()); // Now works with String overload
-        var refreshToken = createRefreshToken(user);
-
-        // 4. Return Response (using the 3-arg constructor from DTO step)
-        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        return issueTokens(user);
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request.getRole() == UserRole.OWNER) {
-            throw new BusinessException(
-                    "OWNER role cannot be self-registered", "ROLE_REGISTRATION_NOT_ALLOWED", HttpStatus.FORBIDDEN);
+            throw new ApplicationException(ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED);
         }
 
-        // 1. Check if email already exists
         if (userRepository.existsByEmail(request.email())) {
-            throw new BusinessException("Email already in use", "EMAIL_ALREADY_EXISTS", HttpStatus.CONFLICT);
+            throw new ApplicationException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        // 2. Hash password
         String hashedPassword = passwordEncoder.encode(request.password());
 
-        // 3. Create user entity
         var user = new User();
         user.setEmail(request.email());
         user.setPasswordHash(hashedPassword);
-        user.setRole(request.getRole()); // Use role from request (defaults to CUSTOMER)
-        user.setVerified(true); // For MVP - skip email verification
-        user.setFullName(request.fullName()); // Optional profile field
-        user.setProfileImageUrl(request.profileImageUrl()); // Optional profile field
+        user.setRole(request.getRole());
+        user.setVerified(true); // There is no email verification yet.
+        user.setFullName(request.fullName());
+        user.setProfileImageUrl(request.profileImageUrl());
 
-        // 4. Save user
         user = userRepository.save(user);
 
-        // Note: If user registered as ADMIN, they start with 0 theater access
-        // They must create a theater or be granted access by another admin
-
-        // 5. Auto-login: Generate tokens
-        var accessToken = jwtService.generateToken(user.getEmail());
-        var refreshToken = createRefreshToken(user);
-
-        // 6. Return authentication response
-        return new AuthResponse(accessToken, refreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        return issueTokens(user);
     }
 
-    @Transactional
+    // The exception must not roll back the revocation that a reused token causes.
+    @Transactional(noRollbackFor = ApplicationException.class)
     public AuthResponse refresh(RefreshTokenRequest request) {
-        String incomingToken = request.refreshToken();
+        RefreshToken token = refreshTokenRepository
+                .findByTokenHash(CryptoUtil.sha256(request.refreshToken()))
+                .orElseThrow(AuthService::invalidRefreshToken);
 
-        // 1. Find token in DB
-        var refreshToken = refreshTokenRepository
-                .findByToken(incomingToken)
-                .orElseThrow(() -> new RuntimeException("Refresh token not found"));
-
-        // 2. Security: Verify if revoked
-        if (refreshToken.isRevoked()) {
-            revokeAllUserTokens(refreshToken.getUser());
-            throw new RuntimeException("Security Alert: Reuse of revoked token detected");
+        if (token.isRevoked()) {
+            // Each token works once. A second use means that somebody else holds a copy, so nobody stays logged in.
+            log.warn("Refresh token of user {} was used twice", token.getUser().getId());
+            revokeAllUserTokens(token.getUser());
+            throw invalidRefreshToken();
+        }
+        if (token.getExpiresAt().isBefore(Instant.now())) {
+            throw invalidRefreshToken();
         }
 
-        // 3. Verify expiry
-        if (refreshToken.getExpiresAt().isBefore(Instant.now())) {
-            throw new RuntimeException("Refresh token expired");
-        }
-
-        // 4. Token Rotation: Revoke old, issue new
-        refreshToken.setRevoked(true);
-        refreshTokenRepository.save(refreshToken);
-
-        var user = refreshToken.getUser();
-        var newAccessToken = jwtService.generateToken(user.getEmail());
-        var newRefreshToken = createRefreshToken(user);
-
-        return new AuthResponse(newAccessToken, newRefreshToken.getToken(), jwtProperties.accessTokenExpiration());
+        token.setRevoked(true);
+        refreshTokenRepository.save(token);
+        return issueTokens(token.getUser());
     }
 
-    private RefreshToken createRefreshToken(User user) {
-        // Generate secure opaque string
-        String tokenString = CryptoUtil.generateOpaqueToken();
+    /** Does not say whether the token was unknown, expired or already used: that would help only a thief. */
+    private static ApplicationException invalidRefreshToken() {
+        return new ApplicationException(ErrorCode.INVALID_REFRESH_TOKEN);
+    }
 
-        var token = new RefreshToken();
-        token.setUser(user);
-        token.setToken(tokenString);
-        token.setExpiresAt(Instant.now().plusMillis(jwtProperties.refreshTokenExpiration()));
-        token.setRevoked(false);
+    private AuthResponse issueTokens(User user) {
+        String refreshToken = CryptoUtil.generateOpaqueToken();
 
-        return refreshTokenRepository.save(token);
+        var stored = new RefreshToken();
+        stored.setUser(user);
+        stored.setTokenHash(CryptoUtil.sha256(refreshToken));
+        stored.setExpiresAt(Instant.now().plus(jwtProperties.refreshTokenTtl()));
+        refreshTokenRepository.save(stored);
+
+        return new AuthResponse(
+                jwtService.generateToken(user.getEmail()),
+                refreshToken,
+                jwtProperties.accessTokenTtl().toMillis());
     }
 
     @Transactional

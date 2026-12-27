@@ -17,6 +17,9 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Bookin
     @Query("SELECT bs.seat.id FROM BookingSeat bs WHERE bs.booking.id = :bookingId ORDER BY bs.seat.id ASC")
     List<UUID> findSeatIdsByBookingId(@Param("bookingId") UUID bookingId);
 
-    @Query("SELECT bs.booking FROM BookingSeat bs WHERE bs.seat.id IN :seatIds AND bs.booking.status = 'CONFIRMED'")
-    List<Booking> findConfirmedBookingsBySeatIds(@Param("seatIds") List<UUID> seatIds);
+    @Query("""
+            SELECT DISTINCT b FROM BookingSeat bs JOIN bs.booking b
+            WHERE bs.seat.id IN :seatIds AND b.id <> :bookingId AND b.status IN ('HELD', 'CONFIRMED')
+            """)
+    List<Booking> findOthersOccupying(@Param("seatIds") List<UUID> seatIds, @Param("bookingId") UUID bookingId);
 }

@@ -16,6 +16,7 @@ import jakarta.persistence.Version;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.PaymentProvider;
@@ -25,9 +26,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a payment transaction for a booking.
- */
 @Entity
 @Table(name = "payments")
 @Getter
@@ -50,7 +48,7 @@ public class Payment extends BaseEntity {
     private PaymentProvider provider;
 
     @Column(length = 50)
-    private String method;
+    private @Nullable String method;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
@@ -58,17 +56,17 @@ public class Payment extends BaseEntity {
     private PaymentStatus status = PaymentStatus.PENDING;
 
     @Column(name = "provider_transaction_id", length = 255)
-    private String providerTransactionId;
+    private @Nullable String providerTransactionId;
 
     @Column(name = "provider_refund_id")
-    private String providerRefundId;
+    private @Nullable String providerRefundId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "provider_response", columnDefinition = "jsonb")
-    private Map<String, Object> providerResponse;
+    private @Nullable Map<String, Object> providerResponse;
 
     @Column(name = "provider_captured_at")
-    private Instant providerCapturedAt;
+    private @Nullable Instant providerCapturedAt;
 
     @Column(name = "attempt_number", nullable = false)
     private Integer attemptNumber = 1;
@@ -76,4 +74,12 @@ public class Payment extends BaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
+
+    /** Set once the customer has paid. Without it there is nothing to ask the provider about. */
+    public String requireProviderTransactionId() {
+        if (providerTransactionId == null) {
+            throw new IllegalStateException("Payment " + getId() + " has no provider transaction");
+        }
+        return providerTransactionId;
+    }
 }

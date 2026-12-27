@@ -1,43 +1,82 @@
+# Shared by every profile. A profile file holds only what differs.
+# Values in ${...} come from the environment, or from .env in development.
 spring:
+  application:
+    name: TicketLedger
+  profiles:
+    default: dev
+  main:
+    banner-mode: "off"
   threads:
     virtual:
       enabled: true
-  application:
-    name: TicketLedger
 
-  main:
-    banner-mode: "off"
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticketledger}}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: ticketledger
+      # No request waits longer for a lock. Set here and not as a query hint, because Hibernate hides the
+      # timeout behind a second error when it resets the hint in a failed transaction.
+      connection-init-sql: SET lock_timeout = '3s'
 
-  # ACTIVATION
-  profiles:
-    active: "${SPRING_PROFILES_ACTIVE:dev}"
-
-  # JPA & FLYWAY (Common)
   jpa:
-    open-in-view: false               # CRITICAL: Keep false to prevent N+1 issues in View layer
-    generate-ddl: false               # We use Flyway
+    open-in-view: false
     hibernate:
-      ddl-auto: none              # Flyway handles schema migrations
+      ddl-auto: validate # Flyway owns the schema. Hibernate only checks that the entities match it.
     properties:
-      hibernate:
+      # Brackets keep the underscore: without them, relaxed binding may strip it from a map key.
+      "[hibernate.jdbc.batch_size]": 50
+      "[hibernate.order_inserts]": true
+      "[hibernate.order_updates]": true
 
-        jdbc:
-          batch_size: 50
-          order_inserts: true
-          order_updates: true
+springdoc: # Documentation is switched on in the dev profile only.
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
-  flyway:
-    enabled: true
-    baseline-on-migrate: true
-    locations: "classpath:db/migration"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, prometheus
+  endpoint:
+    health:
+      show-details: never
 
-admin:
-  system-user-id: "00000000-0000-0000-0000-000000000000"
-  reconciliation:
-    threshold-seconds: 60
-    max-batch-size: 50
+ticketledger:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+    refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:7d}
 
-logging:
-  pattern:
-    # Use 'console' to define the full log line format
-    console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr([${spring.application.name:ticket-ledger},%X{traceId:-},%X{spanId:-}]){yellow} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:} # Empty: no browser on another origin may call the API.
+    allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+    allowed-headers: "*"
+    allow-credentials: true
+
+  booking:
+    hold-duration: 15m
+    base-price: 10.00
+    currency: INR
+    idempotency-key-ttl: 24h
+    cleanup:
+      interval: 1m
+      safety-buffer: 30s # Covers late webhooks and clock differences before a hold is released.
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
+
+  admin:
+    system-user-id: 00000000-0000-0000-0000-000000000000 # Created by migration V3
+    alert-email: ${ADMIN_ALERT_EMAIL}
+    reconciliation:
+      interval: 1m
+      stuck-after: 1m
+      max-batch-size: 50
+
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET}

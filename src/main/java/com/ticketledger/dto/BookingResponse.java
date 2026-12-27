@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
@@ -17,20 +19,24 @@ import com.ticketledger.domain.enums.PaymentStatus;
 public record BookingResponse(
         UUID bookingId,
         BookingStatus status,
-        Instant expiresAt,
-        Instant confirmedAt,
-        Instant cancelledAt,
+        @Nullable Instant expiresAt,
+        @Nullable Instant confirmedAt,
+        @Nullable Instant cancelledAt,
         List<SeatDetails> seats,
         AmountDetails amount,
         PaymentDetails payment,
-        TicketDetails ticket) {
+        @Nullable TicketDetails ticket) {
 
     public static BookingResponse fromEntity(Booking booking, List<BookingSeat> bookingSeats, Payment payment) {
         return fromEntity(booking, bookingSeats, payment, null, null);
     }
 
     public static BookingResponse fromEntity(
-            Booking booking, List<BookingSeat> bookingSeats, Payment payment, String clientSecret, String redirectUrl) {
+            Booking booking,
+            List<BookingSeat> bookingSeats,
+            Payment payment,
+            @Nullable String clientSecret,
+            @Nullable String redirectUrl) {
 
         var amountDetails = new AmountDetails(
                 payment.getAmount(),
@@ -78,11 +84,11 @@ public record BookingResponse(
             UUID paymentId,
             PaymentProvider provider,
             PaymentStatus status,
-            String method,
-            String clientSecret,
-            String redirectUrl,
-            Instant capturedAt,
-            Integer attemptNumber) {}
+            @Nullable String method,
+            @Nullable String clientSecret,
+            @Nullable String redirectUrl,
+            @Nullable Instant capturedAt,
+            @Nullable Integer attemptNumber) {}
 
     public record TicketDetails(String qrCode, String ticketNumber) {}
 }

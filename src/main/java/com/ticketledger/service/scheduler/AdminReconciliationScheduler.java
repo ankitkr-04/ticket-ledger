@@ -12,7 +12,6 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.AdminProperties;
-import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
@@ -20,6 +19,7 @@ import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.AdminAuditLogRepository;
@@ -29,7 +29,7 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
-import com.ticketledger.exception.common.PermanentGatewayException;
+import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.EmailService;
 import com.ticketledger.service.gateway.PaymentGateway;
 
@@ -38,18 +38,10 @@ import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
- * Cron job to reconcile 'stuck' admin operations.
- * <p>
- * TARGET: AdminAuditLog entries in 'INITIATED' state > 60 seconds old.
- * PROBLEM: DB said "Start", but we crashed before writing "Finished".
- * SOLUTION:
- * 1. Find 'INITIATED' logs.
- * 2. RE-ATTEMPT the refund call using the ORIGINAL Idempotency Key.
- * - Thanks to Stripe Idempotency, this is safe.
- * - If it already succeeded at Stripe, we get the same response back.
- * - If it never reached Stripe, we process it now.
- * 3. Update DB state to match reality.
- * 4. Alert the admin that the system had to auto-heal their action.
+ * Finishes admin refunds that were interrupted between the first commit and the answer from Stripe.
+ *
+ * <p>It repeats the call with the original idempotency key: if the refund already happened, Stripe returns
+ * that result instead of paying twice.
  */
 @Service
 @RequiredArgsConstructor
@@ -65,38 +57,34 @@ public class AdminReconciliationScheduler {
     private final PaymentGateway paymentGateway;
     private final EmailService emailService;
     private final ApplicationEventPublisher eventPublisher;
-    private final StripeProperties stripeProperties;
     private final AdminProperties adminProperties;
 
-    @Scheduled(fixedDelay = 60000)
+    @Scheduled(fixedDelayString = "${ticketledger.admin.reconciliation.interval}")
     @SchedulerLock(name = "AdminReconciliationScheduler_reconcilePayments")
     public void reconcileOrphanedRefunds() {
-        Instant threshold =
-                Instant.now().minusSeconds(adminProperties.reconciliation().thresholdSeconds());
+        Instant threshold = Instant.now().minus(adminProperties.reconciliation().stuckAfter());
         int processedCount = 0;
         int maxBatchSize = adminProperties.reconciliation().maxBatchSize();
 
-        // Process one record at a time in separate transactions
-        // Each iteration: Fetch 1 -> Process (Stripe call) -> Commit
+        // One transaction per record: a failure must not undo the refunds that were already finished.
         while (processedCount < maxBatchSize) {
             boolean recordProcessed = processNextStuckJob(threshold);
             if (!recordProcessed) {
-                break; // No more stuck jobs found
+                break;
             }
             processedCount++;
         }
 
         if (processedCount > 0) {
-            log.info("✅ Reconciled {} stuck admin operations", processedCount);
+            log.info("Reconciled {} stuck admin operations", processedCount);
         }
     }
 
     /**
-     * Programmatic transaction: this method is also called from within this class,
-     * where a
-     * {@code @Transactional} proxy would be bypassed.
+     * Opens its transaction by hand: the scheduled method calls it from inside this class, where
+     * {@code @Transactional} has no effect.
      *
-     * @return true if a job was processed, false if no jobs remain
+     * @return false if nothing is left to do
      */
     public boolean processNextStuckJob(Instant threshold) {
         TransactionTemplate requiresNew = new TransactionTemplate(
@@ -119,7 +107,7 @@ public class AdminReconciliationScheduler {
             ReconciliationContext ctx = validateAndFetchContext(auditLog);
             RefundResponse response = executeRefund(ctx);
             completeRefund(ctx, response);
-            log.info("✅ Reconciled ID {} as COMPLETED", auditLog.getId());
+            log.info("Reconciled ID {} as COMPLETED", auditLog.getId());
 
             alertAdmin(
                     auditLog,
@@ -138,33 +126,35 @@ public class AdminReconciliationScheduler {
         }
     }
 
-    private record ReconciliationContext(AdminAuditLog auditLog, Booking booking, Payment payment) {}
+    private record ReconciliationContext(
+            AdminAuditLog auditLog, Booking booking, Payment payment, String idempotencyKey) {}
 
     private ReconciliationContext validateAndFetchContext(AdminAuditLog auditLog) {
-        if (auditLog.getBooking() == null) {
+        Booking target = auditLog.getBooking();
+        if (target == null) {
             throw new IllegalStateException("Skipping log ID " + auditLog.getId() + " - no booking target");
         }
 
         Booking booking = bookingRepository
-                .findByIdWithLock(auditLog.getBooking().getId())
-                .orElseThrow(() -> new IllegalStateException("No booking found for booking ID: "
-                        + auditLog.getBooking().getId()));
+                .findByIdWithLock(target.getId())
+                .orElseThrow(() -> new IllegalStateException("No booking found for booking ID: " + target.getId()));
 
         Payment payment = paymentRepository
                 .findByBookingId(booking.getId())
                 .orElseThrow(() -> new IllegalStateException("No payment found for booking ID: " + booking.getId()));
 
-        if (auditLog.getIdempotencyKey() == null) {
+        String idempotencyKey = auditLog.getIdempotencyKey();
+        if (idempotencyKey == null) {
             markAsFailed(auditLog, booking, "No idempotency key found for reconciliation");
             throw new IllegalStateException("No idempotency key found");
         }
 
-        return new ReconciliationContext(auditLog, booking, payment);
+        return new ReconciliationContext(auditLog, booking, payment, idempotencyKey);
     }
 
     private RefundResponse executeRefund(ReconciliationContext ctx) {
         return paymentGateway.refundPayment(
-                ctx.payment.getProviderTransactionId(), ctx.payment.getAmount(), ctx.auditLog.getIdempotencyKey());
+                ctx.payment.requireProviderTransactionId(), ctx.payment.getAmount(), ctx.idempotencyKey);
     }
 
     private void completeRefund(ReconciliationContext ctx, RefundResponse response) {
@@ -187,7 +177,6 @@ public class AdminReconciliationScheduler {
 
     private void handleRetryableFailure(AdminAuditLog auditLog, Exception e) {
         log.error("Retryable/Business error reconciling log ID: {}", auditLog.getId(), e);
-        // Mark as failed in audit log but Booking stays CONFIRMED (reverted state)
         if (auditLog.getBooking() != null) {
             bookingRepository
                     .findByIdWithLock(auditLog.getBooking().getId())
@@ -206,19 +195,12 @@ public class AdminReconciliationScheduler {
         alertAdmin(auditLog, "Refund Reconciliation FAILED", "Manual intervention required.\nError: " + e.getMessage());
     }
 
-    /**
-     * Complete the refund: Update booking, release seats, mark audit log as
-     * completed.
-     * This mirrors STEP 3 in BookingServiceImpl.processAdminRefund.
-     */
     private void completeRefund(AdminAuditLog auditLog, Booking booking, RefundResponse response) {
         String originalReason = auditLog.getReason();
 
-        // 1. Update Booking to REFUNDED
         booking.transitionTo(BookingStatus.REFUNDED);
         bookingRepository.save(booking);
 
-        // 2. Release all seats back to AVAILABLE
         List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
         bookingSeats.forEach(bs -> {
             Seat seat = bs.getSeat();
@@ -226,12 +208,10 @@ public class AdminReconciliationScheduler {
             seatRepository.save(seat);
         });
 
-        // 3. Mark Audit Log as COMPLETED
-        auditLog.markCompleted(auditLog.getProvider(), response.providerRefundId());
+        auditLog.markCompleted(PaymentProvider.STRIPE, response.providerRefundId());
         auditLog.setReason("Reconciled by Scheduler: " + response.status());
         adminAuditLogRepository.save(auditLog);
 
-        // 4. Publish refund event so user notification flow is triggered.
         eventPublisher.publishEvent(new BookingRefundEvent(
                 booking.getId(),
                 booking.getUser().getEmail(),
@@ -239,29 +219,20 @@ public class AdminReconciliationScheduler {
                 originalReason != null ? originalReason : "Auto-reconciled by scheduler",
                 Instant.now()));
 
-        log.info("🎫 Released {} seats for booking {}", bookingSeats.size(), booking.getId());
+        log.info("Released {} seats for booking {}", bookingSeats.size(), booking.getId());
     }
 
-    /**
-     * Mark refund as failed and revert booking state to CONFIRMED.
-     */
     private void markAsFailed(AdminAuditLog auditLog, Booking booking, String reason) {
-        // 1. Revert Booking to CONFIRMED (user can still use it)
         booking.transitionTo(BookingStatus.CONFIRMED);
         bookingRepository.save(booking);
 
-        // 2. Mark Audit Log as FAILED
         auditLog.markFailed();
         auditLog.setReason(auditLog.getReason() + " | ERROR: " + reason);
         adminAuditLogRepository.save(auditLog);
 
-        log.warn("⚠️ Reverted booking {} to CONFIRMED after reconciliation failure", booking.getId());
+        log.warn("Reverted booking {} to CONFIRMED after reconciliation failure", booking.getId());
     }
 
-    /**
-     * Mark refund as permanently failed and move booking to REFUND_FAILED for
-     * manual intervention.
-     */
     private void markAsPermanentFailure(AdminAuditLog auditLog, Booking booking, String reason) {
         booking.transitionTo(BookingStatus.REFUND_FAILED);
         bookingRepository.save(booking);
@@ -272,7 +243,7 @@ public class AdminReconciliationScheduler {
         adminAuditLogRepository.save(auditLog);
 
         log.warn(
-                "⚠️ Marked audit log {} as PERMANENT_FAILURE and moved booking {} to REFUND_FAILED",
+                "Marked audit log {} as PERMANENT_FAILURE and moved booking {} to REFUND_FAILED",
                 auditLog.getId(),
                 booking.getId());
     }
@@ -284,7 +255,7 @@ public class AdminReconciliationScheduler {
         }
 
         if (recipient == null || recipient.isEmpty()) {
-            recipient = stripeProperties.adminAlertEmail();
+            recipient = adminProperties.alertEmail();
         }
 
         emailService.sendAdminAlert(recipient, subject, body);

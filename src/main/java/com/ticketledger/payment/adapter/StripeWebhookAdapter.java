@@ -2,7 +2,7 @@ package com.ticketledger.payment.adapter;
 
 import java.util.UUID;
 
-import org.springframework.context.annotation.Profile;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import com.stripe.exception.SignatureVerificationException;
@@ -12,13 +12,13 @@ import com.stripe.net.Webhook;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.exception.domain.InvalidWebhookSignatureException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.BookingPaymentService;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
-@Profile("!test")
 @RequiredArgsConstructor
 public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
 
@@ -29,15 +29,14 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
     private static final String PAYMENT_ID_METADATA_KEY = "paymentId";
 
     @Override
-    public PaymentWebhookRequest parseWebhook(String payload, String signature) {
+    public @Nullable PaymentWebhookRequest parseWebhook(String payload, String signature) {
 
         Event event;
 
         try {
-            event = Webhook.constructEvent(
-                    payload, signature, stripeProperties.webhook().secret());
+            event = Webhook.constructEvent(payload, signature, stripeProperties.webhookSecret());
         } catch (SignatureVerificationException e) {
-            throw new InvalidWebhookSignatureException();
+            throw new ApplicationException(ErrorCode.INVALID_WEBHOOK_SIGNATURE, "Stripe: " + e.getMessage(), e);
         }
 
         if (PAYMENT_INTENT_SUCCEEDED.equals(event.getType())) {

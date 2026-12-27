@@ -10,14 +10,14 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 - **Safe retries.** Every booking carries an `Idempotency-Key`. A repeat returns the stored response, and the same key with a different body is rejected.
 - **The original payer wins.** If a payment is confirmed after the hold expired, the first customer gets the seat back, and anyone who bought it since is cancelled and refunded.
 - **Failures leave a trail.** A refund that fails becomes `REFUND_REQUIRED_MANUAL` with an audit entry, not a lost log line.
-- **Design first.** 12 architecture documents and 7 decision records, written around failure cases.
+- **Honest about its state.** What is missing or known to be wrong is written down in the [roadmap](docs/roadmap.md).
 
 ## The hard cases
 
 | Case | What happens |
 |---|---|
 | Two people book the same seat | Rows are locked with `SELECT ... FOR UPDATE`. One request gets 201, the others 409. |
-| Deadlock, or a lock held too long | Retried up to 3 times, then 503 so the client can back off |
+| Deadlock, or a lock held longer than 3 seconds | Retried up to 3 times, then 503 so the client can back off |
 | The client retries a booking | The first response is returned. No second booking. |
 | Stripe sends the same success twice | The payment row is locked first, and a payment already successful is left alone |
 | The customer leaves without paying | A job expires the hold and releases the seats |
@@ -27,7 +27,7 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | Several servers run the same job | ShedLock lets one node run it |
 | Two shows overlap on one screen | A PostgreSQL exclusion constraint rejects the second |
 
-The full failure matrix is in [booking failure recovery](docs/architecture/010_booking_failure_recovery.md).
+All cases, and what is not covered yet, are in [failure recovery](docs/failure-recovery.md).
 
 ## How a booking works
 
@@ -59,6 +59,7 @@ stateDiagram-v2
     [*] --> HELD
     HELD --> CONFIRMED: payment succeeded
     HELD --> EXPIRED: hold ran out
+    HELD --> SYSTEM_CANCELLED: displaced while still paying
     EXPIRED --> CONFIRMED: late payment, seats reclaimed
     CONFIRMED --> SYSTEM_CANCELLED: displaced by the original payer
     SYSTEM_CANCELLED --> REFUND_REQUIRED_MANUAL: refund failed
@@ -67,11 +68,11 @@ stateDiagram-v2
     REFUND_INITIATED --> REFUND_FAILED
 ```
 
-`Booking.transitionTo` refuses any step that is not on the allowed list, so an illegal jump fails instead of being saved. The diagram shows the main paths; all of them are in [lifecycle states](docs/architecture/002_lifecycle_states.md).
+`Booking.transitionTo` refuses any step that is not on the allowed list, so an illegal jump fails instead of being saved. The diagram shows the main paths; all of them are in [booking lifecycle](docs/booking-lifecycle.md).
 
 ### Reclaiming a seat
 
-Every minute, a job looks at holds that ran out at least 30 seconds ago. If a payment was started, it asks Stripe what happened before touching anything:
+Every minute, a job looks at holds that ran out at least 30 seconds ago. If it knows the Stripe payment, it asks Stripe what happened before touching anything:
 
 - **Failed:** the booking expires and the seats are released.
 - **Still pending:** nothing changes until the next run.
@@ -110,9 +111,9 @@ curl -X POST localhost:8080/api/v1/bookings \
   -d '{"showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"]}'
 ```
 
-Every answer has the same shape: `success`, `data`, `error` with a machine-readable code, and `meta` with a request ID. Details: [API contracts](docs/architecture/005_api_contracts.md).
+Every answer has the same shape: `success`, `data`, `error` with a machine-readable code, and `meta` with a request ID. Details: [API guide](docs/api.md).
 
-**Security:** access tokens last 15 minutes and refresh tokens are stored hashed. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
+**Security:** access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
 
 ## Run it
 
@@ -124,14 +125,14 @@ cd ticket-ledger
 cp .env.example .env
 ```
 
-In `.env`, set the `DB_*` values and a `JWT_SECRET` of at least 32 characters. Then:
+In `.env`, set `DB_PASSWORD` to anything and `JWT_SECRET` to at least 32 characters (`openssl rand -hex 32`). Then:
 
 ```sh
 docker compose up -d
 ./gradlew bootRun
 ```
 
-Flyway creates the schema on the first start. No films or seats are seeded, so add a theatre, screen, showtime and seats before booking. The `dev` profile uses placeholder Stripe keys; the `prod` profile reads `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flyway creates the tables on the first start. [Getting started](docs/getting-started.md) shows how to load sample seats and make a first booking.
 
 ## Tests
 
@@ -139,11 +140,11 @@ Flyway creates the schema on the first start. No films or seats are seeded, so a
 ./gradlew test    # needs Docker
 ```
 
-54 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+66 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
-| `ConcurrencyIntegrationTest` | Five simultaneous requests for one seat |
+| `ConcurrencyIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
 | `BookingReclamationIntegrationTest` | Late payments, displaced bookings, failed refunds, the 30-second buffer, repeated reclaims |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminReconciliationIntegrationTest`, `AdminSecurityIntegrationTest` | Recovery of stuck refunds, and theatre-level access |
@@ -153,27 +154,31 @@ Flyway creates the schema on the first start. No films or seats are seeded, so a
 
 ```
 src/main/java/com/ticketledger
-├── api/          controllers
+├── api/          routes and API documentation as interfaces, controllers below
 ├── service/      booking, reclamation, refunds, schedulers, gateway
 ├── payment/      Stripe webhook adapter
 ├── domain/       entities, repositories, events, state rules
-├── security/     JWT and access rules
-├── aspect/       business metrics
-└── exception/    one error format
-docs/
-├── architecture/ 12 design documents
-└── decisions/    7 decision records
+├── security/     filter chains, tokens, passwords
+├── config/       typed and validated settings
+└── exception/    one exception, one list of error codes
+docs/             guides, design documents, decision records
 ```
 
 ## Limits
 
-- **Designed, not built yet:** reading a booking's status, retrying a payment, and cancelling as a customer. The flows are documented but have no endpoints.
-- **No browsing endpoints** for films, showtimes or free seats.
+This project is in development and has not run in production.
+
+- **Paying is half built.** Stripe's webhooks are handled, but no payment is opened at Stripe yet, so a customer cannot pay.
+- **No endpoints yet** to browse films, showtimes and seats, to read or cancel a booking, or to create theatres and showtimes.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
 - **Email is a mock** that writes to the log.
 
+The [roadmap](docs/roadmap.md) has the order of work and the known gaps.
+
 ## Docs
 
-Start with the [reading order](docs/README.md), then:
+[Getting started](docs/getting-started.md) · [API guide](docs/api.md) · [Booking lifecycle](docs/booking-lifecycle.md) · [Failure recovery](docs/failure-recovery.md) · [Database](docs/database.md) · [Operations](docs/operations.md) · [Roadmap](docs/roadmap.md) · [Design documents and decisions](docs/README.md#design-documents)
 
-[Problem statement](docs/architecture/001_problem_statement.md) · [Lifecycle states](docs/architecture/002_lifecycle_states.md) · [Sequence flows](docs/architecture/003_sequence_flows.md) · [Schema](docs/architecture/004_database_schema.md) · [Distributed locking](docs/architecture/012_distributed_locking.md) · [Metrics](docs/architecture/011_metrics_catalog.md) · [Decisions](docs/decisions)
+## Security and licence
+
+Please report vulnerabilities privately, as described in the [security policy](SECURITY.md). The code is available under the [MIT licence](LICENSE.md).

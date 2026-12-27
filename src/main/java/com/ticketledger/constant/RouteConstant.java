@@ -2,9 +2,7 @@ package com.ticketledger.constant;
 
 public final class RouteConstant {
 
-    private RouteConstant() {
-        throw new IllegalStateException("Utility class");
-    }
+    private RouteConstant() {}
 
     public static final String API_BASE = "/api/v1";
 
@@ -13,4 +11,6 @@ public final class RouteConstant {
     public static final String ADMIN_BOOKING_PATH = API_BASE + "/admin/bookings";
     public static final String ADMIN_SHOWTIME_PATH = API_BASE + "/admin/showtimes";
     public static final String WEBHOOK_PATH = API_BASE + "/webhooks";
+
+    public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 }

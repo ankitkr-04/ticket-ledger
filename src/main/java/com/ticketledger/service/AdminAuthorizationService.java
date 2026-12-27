@@ -10,9 +10,8 @@ import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.exception.common.NotFoundException;
-import com.ticketledger.exception.domain.ShowtimeNotFoundException;
-import com.ticketledger.exception.domain.TheaterAccessDeniedException;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.context.BookingRequestContext;
 import com.ticketledger.util.SecurityUtil;
@@ -30,17 +29,6 @@ public class AdminAuthorizationService {
     private final ShowtimeRepository showtimeRepository;
     private final BookingRepository bookingRepository;
     private final BookingRequestContext requestContext;
-    // TheaterRepository is not strictly needed if we trust the IDs from child
-    // entities,
-    // but good for assertTheaterAccess existence check if we want to be strict
-    // (though interface says assert access, not existence).
-    // The design doc implies "IfExists" -> Check. If not exists, maybe 403 or 404?
-    // Protocol: "If resource missing -> Throw 404". So for assertTheaterAccess, if
-    // theater doesn't exist, we should probably 404.
-    // However, usually we just check the access table. If the theater doesn't
-    // exist, the access won't exist either.
-    // So 403 is acceptable for theaterId check if we don't explicitly fetch the
-    // theater.
 
     @Transactional(readOnly = true)
     public UUID assertTheaterAccess(UUID theaterId) {
@@ -49,7 +37,7 @@ public class AdminAuthorizationService {
         boolean hasAccess = adminTheaterAccessRepository.existsByUserIdAndTheaterId(user.getId(), theaterId);
 
         if (!hasAccess) {
-            throw new TheaterAccessDeniedException("Access denied to theater: " + theaterId);
+            throw new ApplicationException(ErrorCode.THEATER_ACCESS_DENIED, Map.of("theaterId", theaterId));
         }
 
         requestContext.setTheaterId(theaterId);
@@ -60,7 +48,7 @@ public class AdminAuthorizationService {
     public UUID assertScreenAccess(UUID screenId) {
         UUID theaterId = screenRepository
                 .findTheaterIdById(screenId)
-                .orElseThrow(() -> new NotFoundException("Screen not found", Map.of("screenId", screenId)));
+                .orElseThrow(() -> new ApplicationException(ErrorCode.SCREEN_NOT_FOUND, Map.of("screenId", screenId)));
 
         return assertTheaterAccess(theaterId);
     }
@@ -69,7 +57,8 @@ public class AdminAuthorizationService {
     public UUID assertShowtimeAccess(UUID showtimeId) {
         UUID theaterId = showtimeRepository
                 .findTheaterIdById(showtimeId)
-                .orElseThrow(() -> new ShowtimeNotFoundException(showtimeId));
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
         return assertTheaterAccess(theaterId);
     }
@@ -78,7 +67,8 @@ public class AdminAuthorizationService {
     public UUID assertBookingAccess(UUID bookingId) {
         UUID theaterId = bookingRepository
                 .findTheaterIdById(bookingId)
-                .orElseThrow(() -> new NotFoundException("Booking not found", Map.of("bookingId", bookingId)));
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
 
         return assertTheaterAccess(theaterId);
     }

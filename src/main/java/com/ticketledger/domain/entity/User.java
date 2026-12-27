@@ -6,6 +6,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 import com.ticketledger.domain.enums.UserRole;
@@ -14,9 +15,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Represents a user account in the system.
- */
 @Entity
 @Table(name = "users")
 @SQLDelete(sql = "UPDATE users SET deleted_at = NOW() WHERE id = ?")
@@ -41,8 +39,8 @@ public class User extends SoftDeletableEntity {
     private boolean isVerified = false;
 
     @Column(name = "full_name", length = 255)
-    private String fullName;
+    private @Nullable String fullName;
 
     @Column(name = "profile_image_url", columnDefinition = "TEXT")
-    private String profileImageUrl;
+    private @Nullable String profileImageUrl;
 }

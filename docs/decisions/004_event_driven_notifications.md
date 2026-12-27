@@ -45,10 +45,10 @@ public BookingResponse createBooking(CreateBookingRequest request) {
     // 2. Create booking (20ms)
     // 3. Charge payment (80ms)
     bookingRepository.save(booking);
-    
+
     // 4. Send email synchronously (500ms) ◄── USER WAITS HERE
     emailService.sendConfirmation(booking);
-    
+
     return toResponse(booking); // Total: 650ms
 }
 ```
@@ -62,10 +62,10 @@ public BookingResponse createBooking(CreateBookingRequest request) {
 @Transactional
 public BookingResponse createBooking(CreateBookingRequest request) {
     booking = bookingRepository.save(booking); // ✅ Booking saved
-    
+
     emailService.sendConfirmation(booking); // ❌ Email server down!
     // Throws exception → Transaction rolls back → Booking lost!
-    
+
     return toResponse(booking);
 }
 ```
@@ -79,13 +79,13 @@ public BookingResponse createBooking(CreateBookingRequest request) {
 @Transactional
 public BookingResponse createBooking(CreateBookingRequest request) {
     booking = bookingRepository.save(booking);
-    
+
     // Async email (fires immediately)
     asyncEmailService.sendConfirmation(booking); // ✅ Email sent
-    
+
     // Transaction fails (constraint violation)
     throw new DataIntegrityViolationException(); // Transaction rolls back
-    
+
     // Result: User got email for non-existent booking!
 }
 ```
@@ -117,7 +117,7 @@ sequenceDiagram
     participant DB
     participant EventBus
     participant Listener
-    
+
     Service->>Service: Business Logic
     Service->>DB: Save Booking
     Service->>EventBus: Publish Event (queued)
@@ -154,7 +154,7 @@ sequenceDiagram
     participant HTTP as HTTP Thread
     participant DB as Database
     participant Email as Email Thread
-    
+
     rect rgb(255, 200, 200)
     Note over Client,Email: Synchronous: 615ms total
     Client->>HTTP: Request
@@ -164,7 +164,7 @@ sequenceDiagram
     Email-->>HTTP: Done
     HTTP-->>Client: Response
     end
-    
+
     rect rgb(200, 255, 200)
     Note over Client,Email: Asynchronous: 117ms response
     Client->>HTTP: Request
@@ -270,7 +270,7 @@ sequenceDiagram
     participant Client
     participant HTTP as HTTP Thread
     participant Email as Email Listener
-    
+
     rect rgb(255, 220, 220)
     Note over Client,Email: Without @Async (Same Thread)
     Client->>HTTP: Request
@@ -281,7 +281,7 @@ sequenceDiagram
     Email-->>HTTP: Done
     HTTP-->>Client: Response
     end
-    
+
     rect rgb(220, 255, 220)
     Note over Client,Email: With @Async (New Thread)
     Client->>HTTP: Request
@@ -317,7 +317,7 @@ sequenceDiagram
 ```sql
 -- Same transaction as booking
 INSERT INTO bookings (...) VALUES (...);
-INSERT INTO outbox_events (event_type, payload, status) 
+INSERT INTO outbox_events (event_type, payload, status)
 VALUES ('BookingConfirmed', '{"bookingId": "..."}', 'PENDING');
 
 -- Background job (separate transaction)

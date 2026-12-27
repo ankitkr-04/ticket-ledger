@@ -70,17 +70,17 @@ stateDiagram-v2
     CONFIRMED --> REFUND_INITIATED: admin_refund ✅
     REFUND_INITIATED --> REFUNDED: stripe_success ✅
     COMPLETED --> REFUND_INITIATED: admin_refund ✅
-    
+
     HELD --> REFUNDED: ❌ FORBIDDEN
     EXPIRED --> REFUNDED: ❌ FORBIDDEN
     CANCELLED --> REFUNDED: ❌ FORBIDDEN
 ```
 
-**Valid Admin Refund States:** `CONFIRMED`, `COMPLETED`  
-**Transient Lock State:** `REFUND_INITIATED` (row locked during Stripe call)  
+**Valid Admin Refund States:** `CONFIRMED`, `COMPLETED`
+**Transient Lock State:** `REFUND_INITIATED` (row locked during Stripe call)
 **Terminal State:** `REFUNDED` (funds returned)
 
-**Rationale:**  
+**Rationale:**
 - **REFUND_INITIATED** prevents race conditions by locking the booking while calling external payment gateway
 - Blocks concurrent admin refunds, user cancellations, and entry scans during refund processing
 - Only moves to `REFUNDED` after Stripe confirms successful refund
@@ -179,7 +179,7 @@ sequenceDiagram
     Admin->>Stripe: POST /refunds
     Stripe-->>Admin: 200 OK
     Admin->>DB: UPDATE bookings (fails)
-    
+
     Note over ReconciliationJob: Every 60 seconds
     ReconciliationJob->>DB: SELECT * FROM audit_log WHERE status='INITIATED'
     ReconciliationJob->>Stripe: GET /refunds/{id}
@@ -403,9 +403,9 @@ Before implementing a new admin operation, verify:
 
 ### Case 1: Admin Attempts to Refund HELD Booking
 
-**Rule:** **Forbidden.**  
-**Rationale:** User hasn't paid yet. Refunding creates negative balance.  
-**Response:** `409 INVALID_STATE_TRANSITION`  
+**Rule:** **Forbidden.**
+**Rationale:** User hasn't paid yet. Refunding creates negative balance.
+**Response:** `409 INVALID_STATE_TRANSITION`
 **Correct Action:** Admin should cancel (not refund) HELD bookings.
 
 **State Guard:**
