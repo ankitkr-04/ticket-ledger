@@ -7,10 +7,13 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
+max_line_length = 120
 
-[*.{yml,yaml,json,md}]
+[*.{yaml,yml,json,md}]
 indent_size = 2
 
-[*.gradle]
+[{*.gradle,.githooks/*}]
 indent_style = tab
-indent_size = 4
+
+[*.bat]
+end_of_line = crlf
