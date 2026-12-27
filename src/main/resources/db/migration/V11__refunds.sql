@@ -44,7 +44,7 @@ COMMENT ON COLUMN refunds.failed_provider_refund_ids IS 'Refunds at Stripe that 
 
 -- Refunds that were on their way before this table existed. They count as sent, so Stripe is asked about them first.
 INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, requested_by, booking_status_before,
-                     status, provider_idempotency_key, attempts, first_sent_at)
+                     status, provider_idempotency_key, attempts, first_sent_at, created_at)
 SELECT b.id, p.id, p.amount, p.currency,
        CASE WHEN by_admin THEN 'ADMIN' ELSE 'LATE_PAYMENT' END,
        COALESCE(CASE WHEN by_admin THEN a.reason ELSE b.system_cancellation_reason END, 'Taken over without a reason'),
@@ -52,8 +52,7 @@ SELECT b.id, p.id, p.amount, p.currency,
        CASE WHEN by_admin THEN 'CONFIRMED' ELSE 'EXPIRED' END::booking_status,
        CASE WHEN b.status IN ('REFUND_REQUIRED', 'REFUND_INITIATED') THEN 'OPEN' ELSE 'NEEDS_PERSON' END,
        CASE WHEN by_admin THEN COALESCE(a.idempotency_key, 'refund-' || b.id) ELSE 'late-payment-' || b.id END,
-       1,
-       CASE WHEN by_admin THEN COALESCE(a.created_at, b.updated_at) ELSE b.updated_at END
+       1, sent.at, sent.at
 FROM bookings b
 CROSS JOIN LATERAL (SELECT b.status IN ('REFUND_INITIATED', 'REFUND_FAILED') AS by_admin) kind
 JOIN LATERAL (
@@ -63,4 +62,7 @@ LEFT JOIN LATERAL (
     SELECT * FROM admin_audit_log
     WHERE booking_id = b.id AND action = 'REFUND' ORDER BY created_at DESC LIMIT 1
 ) a ON TRUE
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN by_admin THEN COALESCE(a.created_at, b.updated_at) ELSE b.updated_at END AS at
+) sent
 WHERE b.status IN ('REFUND_REQUIRED', 'REFUND_INITIATED', 'REFUND_REQUIRED_MANUAL', 'REFUND_FAILED');
