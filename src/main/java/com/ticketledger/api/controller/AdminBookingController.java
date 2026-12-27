@@ -2,6 +2,7 @@ package com.ticketledger.api.controller;
 
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,15 +27,16 @@ public class AdminBookingController implements AdminBookingApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<RefundResponse> refundBooking(
-            UUID bookingId, AdminRefundRequest request, String idempotencyKey) {
+            UUID bookingId, AdminRefundRequest request, UUID idempotencyKey) {
 
         log.info("Admin initiated refund for booking: {}", bookingId);
 
         UUID adminId = adminAuthorizationService.assertBookingAccess(bookingId);
 
-        RefundResponse response =
-                bookingRefundService.processAdminRefund(bookingId, request.reason(), adminId, idempotencyKey);
+        RefundResponse response = bookingRefundService.refund(bookingId, request.reason(), adminId, idempotencyKey);
 
-        return ResponseEntity.ok(response);
+        HttpStatus status =
+                response.status() == RefundResponse.Status.IN_PROGRESS ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(response);
     }
 }

@@ -19,6 +19,8 @@ import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ErrorCode;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -29,17 +31,30 @@ public interface AdminBookingApi {
 
     @Operation(
             summary = "Refund a booking",
-            description = "Pays the full amount back and releases the seats. Needs access to the theatre.")
+            description = "Pays the full amount back and releases the seats. Needs access to the theatre. "
+                    + "Repeat the request with the same key to see how the refund stands.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The refund is finished. A repeat can also show that it needs a person.",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "202",
+            description = "In progress: Stripe is still working on it, or its answer was unclear. We go on by "
+                    + "ourselves, and the seats stay sold until the money is paid back.",
+            useReturnTypeSchema = true)
     @ApiError(value = ErrorCode.THEATER_ACCESS_DENIED, when = "the admin does not manage this theatre")
     @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown")
     @ApiError(value = ErrorCode.INVALID_REFUND_STATE, when = "the booking is neither confirmed nor completed")
     @ApiError(value = ErrorCode.PAYMENT_NOT_FOUND, when = "nothing was paid")
+    @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
     @ApiError(
-            value = ErrorCode.PAYMENT_GATEWAY_ERROR,
-            when = "Stripe could not be reached; the booking stays confirmed")
+            value = ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR,
+            when = "Stripe refused; the ticket is valid again, and a new try needs a new key")
     @PostMapping("/{bookingId}/refund")
     ResponseEntity<RefundResponse> refundBooking(
             @PathVariable UUID bookingId,
             @Valid @RequestBody AdminRefundRequest request,
-            @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER) String idempotencyKey);
+            @Parameter(description = "Choose a new UUID for each refund and repeat it when you retry.")
+                    @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER)
+                    UUID idempotencyKey);
 }

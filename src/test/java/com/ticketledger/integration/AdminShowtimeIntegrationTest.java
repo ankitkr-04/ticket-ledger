@@ -76,7 +76,7 @@ class AdminShowtimeIntegrationTest {
     @Test
     @Sql("/sql/seed_showtime_pause_test.sql")
     void pauseShowtime_withHeldBookings_shouldSucceed() {
-        String idempotencyKey = "test-pause-held-" + UUID.randomUUID();
+        String idempotencyKey = UUID.randomUUID().toString();
         UpdateShowtimeStatusRequest request =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Test pause with HELD bookings");
         ShowtimePauseResponse response = restClient
@@ -120,7 +120,7 @@ class AdminShowtimeIntegrationTest {
     @Test
     @Sql("/sql/seed_showtime_pause_test.sql")
     void pauseShowtime_withConfirmedBookings_shouldFail() {
-        String idempotencyKey = "test-pause-fail-" + UUID.randomUUID();
+        String idempotencyKey = UUID.randomUUID().toString();
         UpdateShowtimeStatusRequest request =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Test pause with CONFIRMED bookings");
         restClient

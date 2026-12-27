@@ -1,0 +1,70 @@
+package com.ticketledger.domain.repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.ticketledger.domain.entity.Refund;
+import com.ticketledger.domain.enums.RefundStatus;
+
+public interface RefundRepository extends JpaRepository<Refund, UUID> {
+
+    /**
+     * Reserves a refund that is due, until {@code leaseEnd}. The request, the listener and the jobs of all servers
+     * come through here, so only one of them asks Stripe.
+     *
+     * @return 1 if the caller has it now, otherwise 0
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE Refund r
+            SET r.attempts = r.attempts + 1,
+                r.firstSentAt = COALESCE(r.firstSentAt, :now),
+                r.nextAttemptAt = :leaseEnd,
+                r.updatedAt = :now,
+                r.version = r.version + 1
+            WHERE r.id = :id AND r.status IN (RefundStatus.OPEN, RefundStatus.PENDING) AND r.nextAttemptAt <= :now
+            """)
+    int claim(@Param("id") UUID id, @Param("now") Instant now, @Param("leaseEnd") Instant leaseEnd);
+
+    @Query("""
+            SELECT r.id FROM Refund r
+            WHERE r.status IN (RefundStatus.OPEN, RefundStatus.PENDING) AND r.nextAttemptAt <= :now
+            ORDER BY r.nextAttemptAt
+            """)
+    List<UUID> findDue(@Param("now") Instant now, Limit limit);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Refund r WHERE r.id = :id")
+    Optional<Refund> findByIdWithLock(@Param("id") UUID id);
+
+    /** What has to be locked before the refund itself. */
+    @Query("SELECT r.payment.id AS paymentId, r.booking.id AS bookingId FROM Refund r WHERE r.id = :id")
+    Optional<Owners> findOwners(@Param("id") UUID id);
+
+    Optional<Refund> findByRequestKey(UUID requestKey);
+
+    @Query("""
+            SELECT r.id FROM Refund r
+            WHERE r.payment.providerTransactionId = :providerTransactionId AND r.status <> RefundStatus.REFUSED
+            """)
+    List<UUID> findIdsByProviderTransactionId(@Param("providerTransactionId") String providerTransactionId);
+
+    long countByStatus(RefundStatus status);
+
+    interface Owners {
+        UUID getPaymentId();
+
+        UUID getBookingId();
+    }
+}

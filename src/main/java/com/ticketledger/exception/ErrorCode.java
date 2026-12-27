@@ -30,7 +30,6 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
-    PAYMENT_GATEWAY_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider could not be reached. Please try again later."),
     PAYMENT_GATEWAY_PERMANENT_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider refused the request"),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "No matching payment found"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),

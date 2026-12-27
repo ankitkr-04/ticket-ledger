@@ -9,7 +9,7 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 - **No double booking.** Seat rows are locked before their status is checked. In the test, five simultaneous requests for one seat give one booking and four conflicts.
 - **Safe retries.** Every booking carries an `Idempotency-Key`. A repeat returns the stored response, and the same key with a different body is rejected.
 - **Nobody loses a seat to a late payment.** If a payment is confirmed after the hold expired, the customer gets the seats only if all are still free, and otherwise the money back.
-- **Failures leave a trail.** A refund that fails becomes `REFUND_REQUIRED_MANUAL` with an audit entry, not a lost log line.
+- **A refund is never lost and never paid twice.** It is stored before Stripe is asked, repeated until the answer is clear, and given to a person after a day.
 - **Honest about its state.** What is missing or known to be wrong is written down in the [roadmap](docs/roadmap.md).
 
 ## The hard cases
@@ -24,7 +24,8 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | Payment succeeds after the hold expired | The customer gets the seats if all are still free |
 | One of the seats was taken since | Whoever has it keeps it, and the late payment is refunded after commit |
 | A bug tries to give a seat to a second booking | A unique index in PostgreSQL refuses it |
-| The automatic refund fails | `REFUND_REQUIRED_MANUAL`, plus an audit entry for an admin |
+| Stripe does not answer a refund | It stays open. A job looks it up at Stripe and repeats it only if it is not there. |
+| Stripe refuses a refund | An admin's ticket is valid again. A late payer has no ticket, so a person is told. |
 | Several servers run the same job | ShedLock lets one node run it |
 | Two shows overlap on one screen | A PostgreSQL exclusion constraint rejects the second |
 
@@ -63,10 +64,11 @@ stateDiagram-v2
     EXPIRED --> CONFIRMED: late payment, seats still free
     EXPIRED --> REFUND_REQUIRED: late payment, a seat is taken
     REFUND_REQUIRED --> REFUNDED
-    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refund failed
+    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused or unclear
     CONFIRMED --> REFUND_INITIATED: admin refund
     REFUND_INITIATED --> REFUNDED
-    REFUND_INITIATED --> REFUND_FAILED
+    REFUND_INITIATED --> CONFIRMED: refused
+    REFUND_INITIATED --> REFUND_FAILED: unclear
 ```
 
 `Booking.transitionTo` refuses any step that is not on the allowed list, so an illegal jump fails instead of being saved. The diagram shows the main paths; all of them are in [booking lifecycle](docs/booking-lifecycle.md).
@@ -141,7 +143,7 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flywa
 ./gradlew test    # needs Docker
 ```
 
-66 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 180 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
@@ -149,7 +151,8 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flywa
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
 | `BookingCleanupIntegrationTest` | Expired holds, verification at Stripe, the 30-second buffer |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
-| `AdminReconciliationIntegrationTest`, `AdminSecurityIntegrationTest` | Recovery of stuck refunds, and theatre-level access |
+| `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
+| `AdminSecurityIntegrationTest` | Theatre-level access |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
 
 ## Project layout

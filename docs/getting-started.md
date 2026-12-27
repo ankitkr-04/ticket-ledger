@@ -101,7 +101,8 @@ src/main/java/com/ticketledger
 ├── api/              one interface per area: routes and API documentation
 │   └── controller/   their implementations, kept thin
 ├── service/          the rules
-│   ├── booking/      create, pay, expire, refund, who owns a seat
+│   ├── booking/      create, pay, expire, ask for a refund, who owns a seat
+│   ├── refund/       pay money back and keep track of it
 │   ├── scheduler/    background jobs
 │   └── gateway/      calls to Stripe
 ├── payment/          calls from Stripe (webhooks)

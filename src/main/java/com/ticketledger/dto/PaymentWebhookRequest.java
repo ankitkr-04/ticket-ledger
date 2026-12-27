@@ -7,4 +7,5 @@ import jakarta.validation.constraints.NotNull;
 import com.ticketledger.domain.enums.PaymentStatus;
 
 public record PaymentWebhookRequest(
-        @NotNull UUID paymentId, @NotNull PaymentStatus status, String providerTransactionId) {}
+        @NotNull UUID paymentId, @NotNull PaymentStatus status, String providerTransactionId)
+        implements WebhookRequest {}

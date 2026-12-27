@@ -54,12 +54,15 @@ stateDiagram-v2
     HELD --> EXPIRED: hold ran out, or showtime paused
     EXPIRED --> CONFIRMED: paid late, seats still free
     EXPIRED --> REFUND_REQUIRED: paid late, seats taken or show not on sale
-    REFUND_REQUIRED --> REFUNDED: automatic refund worked
-    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: automatic refund failed
+    REFUND_REQUIRED --> REFUNDED: paid back
+    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused, or unclear for a day
     CONFIRMED --> REFUND_INITIATED: admin refund
-    REFUND_INITIATED --> REFUNDED: Stripe agreed
-    REFUND_INITIATED --> CONFIRMED: Stripe not reached
-    REFUND_INITIATED --> REFUND_FAILED: Stripe refused for good
+    REFUND_INITIATED --> REFUNDED: paid back
+    REFUND_INITIATED --> CONFIRMED: Stripe refused
+    REFUND_INITIATED --> REFUND_FAILED: unclear for a day, or the show began
+    REFUNDED --> REFUND_REQUIRED_MANUAL: the money came back to us
+    REFUND_FAILED --> REFUNDED: a person paid it back
+    REFUND_REQUIRED_MANUAL --> REFUNDED: a person paid it back
 ```
 
 `Booking.transitionTo` refuses every other step with an exception. The full list is in [BookingStatus](../src/main/java/com/ticketledger/domain/enums/BookingStatus.java).
@@ -70,17 +73,20 @@ stateDiagram-v2
 | `CONFIRMED` | Sold | Paid |
 | `EXPIRED` | Released | Not paid, as far as we know |
 | `REFUND_REQUIRED` | Released | Paid too late; the automatic refund is on its way |
-| `REFUND_INITIATED` | Still sold | Refund is running |
+| `REFUND_INITIATED` | Still sold | Refund is running, which can take weeks if Stripe has to wait for our money |
 | `REFUNDED` | Released | Paid back |
 | `REFUND_FAILED` | Still sold | **Needs a person** |
 | `REFUND_REQUIRED_MANUAL` | Released | **Needs a person: we owe this customer money** |
+
+A refund that Stripe refuses puts the booking back to what it was before. `confirmed_at`, `completed_at` and `cancelled_at` are set by the step that they are named after, and a refused refund does not change them.
 
 `CANCELLED`, `COMPLETED` and `SYSTEM_CANCELLED` exist in the list, but no code reaches them. The first two belong to features on the [roadmap](roadmap.md).
 
 ## States of the others
 
-- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED` after an automatic refund. A `SUCCESS` is never taken back by a later webhook. After a refund by an admin the payment still says `SUCCESS`; that is a known gap.
-- **Showtime:** `ACTIVE` or `PAUSED`. Only an active showtime that has not begun can be booked. `INACTIVE` is not used yet.
+- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again.
+- **Refund:** a row of its own in `refunds`, see [failure recovery](failure-recovery.md#while-money-goes-back).
+- **Showtime:** `ACTIVE` or `PAUSED`. Only an active showtime that has not begun can be booked. It cannot be paused while tickets are sold or a refund by an admin is not finished, because the ticket is valid again if the refund is refused. `INACTIVE` is not used yet.
 
 ## Lock order
 
@@ -88,8 +94,9 @@ Two transactions that lock the same rows in a different order can wait for each 
 
 1. **Payment**
 2. **Booking**
-3. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
-4. **Seats**, sorted by ID
+3. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
+4. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
+5. **Seats**, sorted by ID
 
 Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
 

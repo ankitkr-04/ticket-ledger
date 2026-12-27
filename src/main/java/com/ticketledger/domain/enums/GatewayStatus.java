@@ -1,24 +1,20 @@
 package com.ticketledger.domain.enums;
 
-import java.util.Locale;
-
 import org.jspecify.annotations.Nullable;
 
+/** How far a refund is at the payment provider. */
 public enum GatewayStatus {
-    SUCCEEDED,
-    FAILED,
     PENDING,
-    UNKNOWN;
+    SUCCEEDED,
+    /** The money came back to us. */
+    FAILED;
 
-    /** Anything we do not know becomes {@link #UNKNOWN}. */
-    public static GatewayStatus fromStripeStatus(@Nullable String status) {
-        if (status == null) {
-            return UNKNOWN;
-        }
-        try {
-            return valueOf(status.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return UNKNOWN;
-        }
+    /** What we do not know counts as pending: it is asked about again and never taken for paid. */
+    public static GatewayStatus ofStripeRefund(@Nullable String status) {
+        return switch (status) {
+            case "succeeded" -> SUCCEEDED;
+            case "failed", "canceled" -> FAILED;
+            case null, default -> PENDING;
+        };
     }
 }

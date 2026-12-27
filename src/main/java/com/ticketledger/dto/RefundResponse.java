@@ -2,7 +2,23 @@ package com.ticketledger.dto;
 
 import java.util.UUID;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-/** @param refundId names the refund at the payment provider */
-public record RefundResponse(UUID bookingId, String refundId, GatewayStatus status, Money amount) {}
+/** @param refundId our own ID; the name of the refund at Stripe is not shown */
+public record RefundResponse(
+        UUID bookingId,
+        UUID refundId,
+
+        @Schema(
+                description = "SUCCEEDED: Stripe has paid it back. IN_PROGRESS: we go on without a new request. "
+                        + "NEEDS_PERSON: it did not work, and we have told an admin.")
+        Status status,
+
+        Money amount) {
+
+    public enum Status {
+        SUCCEEDED,
+        IN_PROGRESS,
+        NEEDS_PERSON
+    }
+}

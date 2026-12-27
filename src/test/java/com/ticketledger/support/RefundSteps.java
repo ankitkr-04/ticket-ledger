@@ -1,0 +1,163 @@
+package com.ticketledger.support;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+import com.ticketledger.config.StripeProperties;
+import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.security.JwtService;
+import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderRefund;
+import com.ticketledger.service.gateway.RefundAnswer;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
+import com.ticketledger.service.gateway.RefundAnswer.Refused;
+import com.ticketledger.service.gateway.RefundAnswer.Unclear;
+import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.service.scheduler.RefundScheduler;
+import com.ticketledger.support.PaidBookings.Ticket;
+
+import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+
+/** What an admin, Stripe and the clock do to a refund. */
+@TestComponent
+@RequiredArgsConstructor
+public class RefundSteps {
+
+    public static final String REASON = "The projector is broken";
+
+    private final RestTestClient client;
+    private final JwtService jwtService;
+    private final JdbcTemplate jdbc;
+    private final PaymentGateway gateway;
+    private final RefundScheduler scheduler;
+    private final StripeProperties stripeProperties;
+
+    public EntityExchangeResult<JsonNode> refund(Ticket ticket) {
+        return refund(ticket, UUID.randomUUID().toString());
+    }
+
+    public EntityExchangeResult<JsonNode> refund(Ticket ticket, String key) {
+        return refund(ticket, key, REASON, PaidBookings.ADMIN_EMAIL);
+    }
+
+    public EntityExchangeResult<JsonNode> refund(Ticket ticket, String key, String reason, String adminEmail) {
+        return client.post()
+                .uri("/api/v1/admin/bookings/{id}/refund", ticket.bookingId())
+                .header("Authorization", "Bearer " + jwtService.generateToken(adminEmail))
+                .header("Idempotency-Key", key)
+                .body(Map.of("reason", reason))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+    }
+
+    /** Stripe says that the customer has paid. */
+    public void pay(Ticket ticket) {
+        send(StripeWebhooks.payload(StripeWebhooks.SUCCEEDED, ticket.paymentId(), ticket.transactionId()));
+    }
+
+    /** @param refundId null if the refund was made in the dashboard */
+    public void report(Ticket ticket, String providerRefundId, UUID refundId, String status) {
+        String type = "failed".equals(status) ? "refund.failed" : "refund.updated";
+        send(StripeWebhooks.refundPayload(type, providerRefundId, refundId, ticket.transactionId(), status));
+    }
+
+    public void send(String payload) {
+        client.post()
+                .uri("/api/v1/webhooks/payment")
+                .header("Stripe-Signature", StripeWebhooks.signature(payload, stripeProperties.webhookSecret()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    public void stripeAnswersARefundWith(GatewayStatus status) {
+        doAnswer(call -> accepted(call.getArgument(0), "re_1", status))
+                .when(gateway)
+                .refund(any());
+    }
+
+    public void stripeRefuses() {
+        doReturn(new Refused("the charge is too old")).when(gateway).refund(any());
+    }
+
+    public void stripeIsUnclear() {
+        doReturn(new Unclear("read timed out")).when(gateway).refund(any());
+    }
+
+    public void stripeListsNothing() {
+        doReturn(Optional.empty()).when(gateway).findRefund(any());
+    }
+
+    public void stripeLists(GatewayStatus status) {
+        doAnswer(call -> Optional.of(accepted(call.getArgument(0), "re_1", status)))
+                .when(gateway)
+                .findRefund(any());
+    }
+
+    public static RefundAnswer accepted(RefundOrder order, String providerRefundId, GatewayStatus status) {
+        return new Accepted(new ProviderRefund(
+                providerRefundId,
+                order.refundId(),
+                order.providerTransactionId(),
+                status,
+                new BigDecimal(PaidBookings.AMOUNT),
+                null));
+    }
+
+    /** The pause before the next attempt is over. */
+    public void runJobWhenDue() {
+        jdbc.update("UPDATE refunds SET next_attempt_at = now() - interval '1 second'");
+        scheduler.processDueRefunds();
+    }
+
+    /** All that has happened to this refund lies further back. */
+    public void letHoursPass(Ticket ticket, int hours) {
+        jdbc.update(
+                "UPDATE refunds SET first_sent_at = first_sent_at - make_interval(hours => ?),"
+                        + " created_at = created_at - make_interval(hours => ?) WHERE booking_id = ?",
+                hours,
+                hours,
+                ticket.bookingId());
+    }
+
+    public UUID refundId(Ticket ticket) {
+        return jdbc.queryForObject(
+                "SELECT id FROM refunds WHERE booking_id = ? ORDER BY created_at DESC LIMIT 1",
+                UUID.class,
+                ticket.bookingId());
+    }
+
+    public String status(Ticket ticket) {
+        return column(ticket, "status");
+    }
+
+    public String column(Ticket ticket, String column) {
+        return jdbc.queryForObject(
+                "SELECT (" + column + ")::text FROM refunds WHERE id = ?", String.class, refundId(ticket));
+    }
+
+    /** Action and status of each audit entry, oldest first. */
+    public List<String> auditOf(Ticket ticket) {
+        return jdbc.queryForList(
+                "SELECT action || ' ' || status FROM admin_audit_log WHERE booking_id = ? ORDER BY created_at",
+                String.class,
+                ticket.bookingId());
+    }
+}

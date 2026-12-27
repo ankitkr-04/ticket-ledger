@@ -2,10 +2,8 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,8 +17,10 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderRefund;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
+import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
 
 import tools.jackson.databind.JsonNode;
@@ -151,8 +151,11 @@ class ApiShapeIntegrationTest {
                 "UPDATE payments SET status = 'SUCCESS', currency = 'INR', provider_transaction_id = 'pi_1' "
                         + "WHERE booking_id = ?::uuid",
                 BOOKING_OF_THEATER_B);
-        when(paymentGateway.refundPayment(eq("pi_1"), any(), any()))
-                .thenReturn(new GatewayRefund("re_1", GatewayStatus.SUCCEEDED, new BigDecimal("100.00")));
+        when(paymentGateway.refund(any())).thenAnswer(call -> {
+            RefundOrder order = call.getArgument(0);
+            return new Accepted(new ProviderRefund(
+                    "re_1", order.refundId(), "pi_1", GatewayStatus.SUCCEEDED, order.amount(), null));
+        });
         String token = client.post()
                 .uri("/api/v1/auth/login")
                 .body(Map.of("email", "adminB@example.com", "password", "password"))
@@ -169,6 +172,8 @@ class ApiShapeIntegrationTest {
         JsonNode refund = answer.getResponseBody();
         assertThat(refund.propertyNames()).containsExactlyInAnyOrder("bookingId", "refundId", "status", "amount");
         assertMoney(refund.get("amount"));
+        assertThat(refund.toString()).doesNotContain("re_1");
+        assertThat(UUID.fromString(refund.path("refundId").asString())).isNotNull();
 
         assertProblem(refund(token), 409, "INVALID_REFUND_STATE");
     }

@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,8 +42,12 @@ import com.ticketledger.service.ShowtimeService;
 import com.ticketledger.service.booking.BookingExpirationService;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.booking.BookingRefundService;
-import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderRefund;
+import com.ticketledger.service.gateway.RefundAnswer;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
+import com.ticketledger.service.gateway.RefundAnswer.Refused;
+import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
 
 import tools.jackson.databind.JsonNode;
@@ -103,10 +105,10 @@ class SeatOwnershipIntegrationTest {
         assertThat(statusOf(ben)).isEqualTo("CONFIRMED");
         assertThat(statusOf(S1)).isEqualTo("SOLD");
         assertThat(statusOf(S2)).isEqualTo("AVAILABLE");
-        verify(gateway, never()).refundPayment(eq(transactionOf(ben)), any(), anyString());
+        verify(gateway, never()).refund(argThat(order -> isFor(ben, order)));
 
         pay(anna);
-        verify(gateway, times(1)).refundPayment(eq(transactionOf(anna)), any(), anyString());
+        verify(gateway, times(1)).refund(argThat(order -> isFor(anna, order)));
         awaitRefunded(anna);
     }
 
@@ -133,7 +135,7 @@ class SeatOwnershipIntegrationTest {
         assertThat(statusOf(anna)).isEqualTo("CONFIRMED");
         assertThat(statusOf(S1)).isEqualTo("SOLD");
         assertThat(statusOf(S2)).isEqualTo("SOLD");
-        verify(gateway, never()).refundPayment(anyString(), any(), anyString());
+        verify(gateway, never()).refund(any());
     }
 
     @Test
@@ -193,7 +195,7 @@ class SeatOwnershipIntegrationTest {
 
     @Test
     void failedRefundOfALatePayerWaitsForAPerson() {
-        when(gateway.refundPayment(anyString(), any(), anyString())).thenThrow(new IllegalStateException("down"));
+        when(gateway.refund(any())).thenReturn(new Refused("the card is closed"));
         Hold anna = holdThatRanOut("anna", S1);
         pay(hold("ben", S1));
 
@@ -210,14 +212,14 @@ class SeatOwnershipIntegrationTest {
         Hold anna = holdThatRanOut("anna", S1);
         Hold ben = hold("ben", S1);
         pay(ben);
-        when(gateway.refundPayment(anyString(), any(), anyString())).thenAnswer(call -> {
-            if (call.getArgument(0).equals(transactionOf(ben))) {
+        when(gateway.refund(any())).thenAnswer(call -> {
+            if (isFor(ben, call.getArgument(0))) {
                 pay(anna);
             }
-            return refunded();
+            return refunded(call.getArgument(0));
         });
 
-        refundService.processAdminRefund(ben.bookingId(), "The projector is broken", ADMIN, "key-1");
+        refundService.refund(ben.bookingId(), "The projector is broken", ADMIN, UUID.randomUUID());
 
         awaitRefunded(anna);
         assertThat(statusOf(ben)).isEqualTo("REFUNDED");
@@ -230,17 +232,18 @@ class SeatOwnershipIntegrationTest {
         Hold anna = holdThatRanOut("anna", S1);
         Hold ben = hold("ben", S1);
         pay(ben);
-        when(gateway.refundPayment(anyString(), any(), anyString())).thenAnswer(call -> {
-            if (call.getArgument(0).equals(transactionOf(ben))) {
+        when(gateway.refund(any())).thenAnswer(call -> {
+            if (isFor(ben, call.getArgument(0))) {
                 pay(anna);
-                throw new IllegalStateException("down");
+                return new Refused("the card is closed");
             }
-            return refunded();
+            return refunded(call.getArgument(0));
         });
 
-        assertThatThrownBy(() ->
-                        refundService.processAdminRefund(ben.bookingId(), "The projector is broken", ADMIN, "key-2"))
-                .isInstanceOf(IllegalStateException.class);
+        var refusal = catchThrowableOfType(
+                ApplicationException.class,
+                () -> refundService.refund(ben.bookingId(), "The projector is broken", ADMIN, UUID.randomUUID()));
+        assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR);
 
         awaitRefunded(anna);
         assertThat(statusOf(ben)).isEqualTo("CONFIRMED");
@@ -390,15 +393,25 @@ class SeatOwnershipIntegrationTest {
     }
 
     private void pause() {
-        showtimeService.pauseShowtime(SHOWTIME, "The projector is broken", ADMIN, "pause-1");
+        showtimeService.pauseShowtime(SHOWTIME, "The projector is broken", ADMIN, UUID.randomUUID());
     }
 
     private void refundsWork() {
-        when(gateway.refundPayment(anyString(), any(), anyString())).thenReturn(refunded());
+        when(gateway.refund(any())).thenAnswer(call -> refunded(call.getArgument(0)));
     }
 
-    private static GatewayRefund refunded() {
-        return new GatewayRefund("re_1", GatewayStatus.SUCCEEDED, BigDecimal.TEN);
+    private static RefundAnswer refunded(RefundOrder order) {
+        return new Accepted(new ProviderRefund(
+                "re_1",
+                order.refundId(),
+                order.providerTransactionId(),
+                GatewayStatus.SUCCEEDED,
+                order.amount(),
+                null));
+    }
+
+    private static boolean isFor(Hold hold, RefundOrder order) {
+        return order.providerTransactionId().equals(transactionOf(hold));
     }
 
     private void awaitRefunded(Hold hold) {

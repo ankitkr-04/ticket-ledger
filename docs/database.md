@@ -21,6 +21,8 @@ erDiagram
     bookings ||--o{ booking_seats : contains
     seats ||--o{ booking_seats : "is part of"
     bookings ||--o{ payments : "is paid by"
+    bookings ||--o{ refunds : "is paid back by"
+    payments ||--o{ refunds : "is paid back by"
     bookings ||--o{ admin_audit_log : "is named in"
 ```
 
@@ -30,10 +32,11 @@ erDiagram
 | `bookings` | Never deleted. `locked_until` is the end of the hold. |
 | `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The schema allows several per booking, for later retries. The code creates one and in places expects one. |
+| `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
 | `refresh_tokens` | Only a SHA-256 hash of the token. |
 | `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`. |
-| `admin_audit_log` | What admins and the system did. An entry in `INITIATED` is also the to-do list of the refund job. |
+| `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. |
 | `shedlock` | Lets one server at a time run a job. |
 
 ## Rules that the database enforces
@@ -45,9 +48,10 @@ These hold even if the Java code has a bug:
 | Two showtimes on one screen cannot overlap | Exclusion constraint `no_screen_overlap` |
 | A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
 | A seat exists once per showtime | Unique on showtime, row and number |
+| A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
 | One active account per email | Unique index that ignores deleted users |
-| A payment is more than zero | Check constraint |
+| A payment and a refund are more than zero | Check constraints |
 | An audit entry names what it is about | Check constraint: booking, showtime or theatre |
 
 ## Conventions
@@ -56,7 +60,7 @@ These hold even if the Java code has a bug:
 - **Deleting:** users, theatres, screens, movies, seat tiers and showtimes get a `deleted_at`. Entities hide those rows with `@SQLRestriction`. Bookings, payments and audit entries are never deleted.
 - **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
 - **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
-- **States** are PostgreSQL enums. Compare them with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **States** are PostgreSQL enums, except in `refunds` and `admin_audit_log`, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
 - **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
 
 ## Adding a migration

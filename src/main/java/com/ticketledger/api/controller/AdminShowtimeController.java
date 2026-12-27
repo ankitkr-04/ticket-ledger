@@ -29,7 +29,7 @@ public class AdminShowtimeController implements AdminShowtimeApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
-            UUID showtimeId, UpdateShowtimeStatusRequest request, String idempotencyKey) {
+            UUID showtimeId, UpdateShowtimeStatusRequest request, UUID idempotencyKey) {
 
         validateStatusRequest(request.status());
         UUID adminId = adminAuthorizationService.assertShowtimeAccess(showtimeId);

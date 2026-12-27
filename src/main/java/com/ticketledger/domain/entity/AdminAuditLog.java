@@ -63,15 +63,8 @@ public class AdminAuditLog extends BaseEntity {
     @Column(name = "completed_at")
     private @Nullable Instant completedAt;
 
-    public void markCompleted(PaymentProvider provider, String providerRefundId) {
-        this.status = AdminLogStatus.COMPLETED;
-        this.completedAt = Instant.now();
-        this.provider = provider;
-        this.providerRefundId = providerRefundId;
-    }
-
-    public void markFailed() {
-        this.status = AdminLogStatus.FAILED;
+    public void finish(AdminLogStatus result) {
+        this.status = result;
         this.completedAt = Instant.now();
     }
 

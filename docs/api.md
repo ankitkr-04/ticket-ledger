@@ -15,7 +15,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `POST /auth/refresh` | Anyone with a refresh token | 200, new tokens |
 | `POST /auth/logout` | Signed in | 204 |
 | `POST /bookings` | Signed in | 201, the booking |
-| `POST /admin/bookings/{id}/refund` | Admin of the theatre | 200, the refund |
+| `POST /admin/bookings/{id}/refund` | Admin of the theatre | 200 or 202, the refund |
 | `PATCH /admin/showtimes/{id}/status` | Admin of the theatre | 200, what was released |
 | `POST /webhooks/payment` | Stripe only | 200, empty |
 
@@ -102,11 +102,22 @@ The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a req
 
 Admins reach only the theatres they were given. Everything else answers `403 THEATER_ACCESS_DENIED`.
 
-**Refund:** `POST /admin/bookings/{id}/refund` with `{"reason": "..."}` (10 to 500 characters) and an `Idempotency-Key`. It pays the full amount back and releases the seats. Only confirmed or completed bookings can be refunded. After `502 PAYMENT_GATEWAY_ERROR` the booking is still confirmed, so you can try again.
+**Refund:** `POST /admin/bookings/{id}/refund` with `{"reason": "..."}` (10 to 500 characters) and an `Idempotency-Key`. It pays the full amount back and releases the seats. Only confirmed or completed bookings can be refunded.
 
-**Pause a showtime:** `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` and an `Idempotency-Key`. It stops the sale and releases seats that are only held. If tickets were sold, the answer is `409 SHOWTIME_HAS_SOLD_TICKETS`: refund them first. There is no way back to `ACTIVE` yet.
+```json
+{ "bookingId": "<uuid>", "refundId": "<uuid>", "status": "SUCCEEDED", "amount": { "amount": "250.00", "currency": "INR" } }
+```
 
-These two endpoints do not replay an earlier answer. A repeated request that already worked answers with an error such as `INVALID_REFUND_STATE` or `SHOWTIME_ALREADY_PAUSED`.
+| Answer | Meaning |
+|---|---|
+| `200`, `SUCCEEDED` | Stripe has paid the money back. The seats are free. |
+| `202`, `IN_PROGRESS` | Stripe is not finished, or its answer was unclear. We go on by ourselves, and the seats stay sold until the end. **Do not ask with a new key.** Repeat the request with the same key to see how it stands. |
+| `200`, `NEEDS_PERSON` | It did not work, and we have sent an alert. |
+| `502 PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused. Nothing was paid, and the ticket is valid again. To try once more, use a new key. |
+
+**Pause a showtime:** `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` and an `Idempotency-Key`. It stops the sale and releases seats that are only held. If tickets were sold or a refund is not finished, the answer is `409 SHOWTIME_HAS_SOLD_TICKETS`: refund them first, and wait until the money is paid back. There is no way back to `ACTIVE` yet.
+
+For both, the `Idempotency-Key` is a UUID that you choose for each action and repeat when you retry. A repeated pause gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`.
 
 ## Error codes
 
@@ -134,8 +145,7 @@ These two endpoints do not replay an earlier answer. A repeated request that alr
 | 409 | `DATA_INTEGRITY_VIOLATION` | The request contradicts stored data |
 | 422 | `IDEMPOTENCY_CONFLICT` | The key belongs to another request |
 | 500 | `INTERNAL_ERROR` | Our fault. Report the request ID. |
-| 502 | `PAYMENT_GATEWAY_ERROR` | Stripe did not answer. Try again later. |
-| 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused. Trying again does not help. |
+| 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused the refund, and nothing was paid |
 | 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long. Repeat with the same key. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
@@ -148,6 +158,7 @@ Stripe calls `POST /webhooks/payment`. The signature in `Stripe-Signature` is ch
 |---|---|
 | `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out |
 | `payment_intent.payment_failed` | The payment is marked as failed; the hold stays until it runs out |
+| `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that we do not know is ignored. |
 | Anything else | Accepted and ignored |
 
-The payment intent must carry our payment ID as `metadata.paymentId`. The same event may arrive several times.
+The payment intent must carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`. The same event may arrive several times.

@@ -16,8 +16,9 @@ ticketledger:
       lock-at-most-for: 30s
   admin:
     alert-email: admin@ticketledger.test
-    reconciliation:
-      interval: 1h
+  refund:
+    interval: 1h
+    lock-at-least-for: 0s
   stripe:
     secret-key: sk_test_not_a_real_key
     webhook-secret: whsec_test_not_a_real_secret

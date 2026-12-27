@@ -4,12 +4,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.domain.entity.Booking;
+import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.entity.Showtime;
-import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.repository.BookingRepository;
@@ -18,9 +19,12 @@ import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.SeatOwnershipService;
+import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -31,10 +35,18 @@ public class ShowtimeService {
     private final BookingRepository bookingRepository;
     private final SeatOwnershipService seatOwnershipService;
     private final AdminAuditLogService adminAuditLogService;
+    private final IdempotencyService idempotencyService;
+    private final JsonMapper jsonMapper;
 
     /** Not REPEATABLE_READ: its view would be older than the lock and miss holds that were made while we waited. */
     @Transactional
-    public ShowtimePauseResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, String idempotencyKey) {
+    public ShowtimePauseResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
+        String requestHash =
+                CryptoUtil.sha256(String.join("|", "pause", adminId.toString(), showtimeId.toString(), reason));
+        if (!idempotencyService.lock(idempotencyKey, adminId, requestHash)) {
+            return storedResponse(idempotencyKey);
+        }
+
         log.info("Pausing showtime: {}", showtimeId);
 
         Showtime showtime = showtimeRepository
@@ -64,9 +76,19 @@ public class ShowtimeService {
             seatsReleased += seatOwnershipService.release(booking.getId());
         }
 
-        adminAuditLogService.createShowtimeLog(
-                showtimeId, adminId, AdminLogAction.PAUSE_SHOWTIME, reason, idempotencyKey);
+        adminAuditLogService.logShowtimePaused(showtime, adminId, reason, idempotencyKey);
 
-        return new ShowtimePauseResponse(showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased);
+        ShowtimePauseResponse response =
+                new ShowtimePauseResponse(showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased);
+        idempotencyService.saveResponse(idempotencyKey, HttpStatus.OK.value(), jsonMapper.valueToTree(response));
+        return response;
+    }
+
+    private ShowtimePauseResponse storedResponse(UUID idempotencyKey) {
+        JsonNode body = idempotencyService
+                .findKey(idempotencyKey)
+                .map(IdempotencyKey::getResponseBody)
+                .orElseThrow();
+        return jsonMapper.treeToValue(body, ShowtimePauseResponse.class);
     }
 }
