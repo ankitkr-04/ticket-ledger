@@ -1,42 +1,38 @@
-HELP.md
-.gradle
+# Build output
+.gradle/
 build/
-!gradle/wrapper/gradle-wrapper.jar
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
 bin/
-!**/src/main/**/bin/
-!**/src/test/**/bin/
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
 out/
-!**/src/main/**/out/
-!**/src/test/**/out/
+!gradle/wrapper/gradle-wrapper.jar
+!src/**/build/
+!src/**/bin/
+!src/**/out/
 
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-### VS Code ###
-.vscode/
-.agent/
-### ENV files ###
+# Secrets
 .env
 .env.*
 !.env.example
+
+# Editors
+.vscode/
+.idea/
+*.iml
+*.iws
+*.ipr
+.classpath
+.factorypath
+.project
+.settings/
+.apt_generated/
+
+# Coding agents
+.agent/
+.claude/
+.kit/
+.mcp.json
+.worktreeinclude
+AGENTS.md
+CLAUDE.md
+
+# Spring Initializr leftover
+HELP.md
