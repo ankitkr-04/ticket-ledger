@@ -125,7 +125,7 @@ To follow one request from start to end, read `BookingApi`, `BookingController`,
 
 **Database changes.** Add a new file in `src/main/resources/db/migration`. Never edit one that was applied, not even a comment: Flyway compares checksums. Hibernate only checks that the entities match the tables; it never changes them.
 
-**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in `api/controller/`. A new path needs a token unless you add it to `PUBLIC_PATHS` in `SecurityConfig`.
+**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `PUBLIC_PATHS` in `SecurityConfig`.
 
 **Seats, bookings, payments.** Keep the [lock order](booking-lifecycle.md#lock-order), and add a test that fails without your change.
 

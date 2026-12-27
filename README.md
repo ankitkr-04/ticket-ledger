@@ -178,3 +178,7 @@ The [roadmap](docs/roadmap.md) has the order of work and the known gaps.
 ## Docs
 
 [Getting started](docs/getting-started.md) · [API guide](docs/api.md) · [Booking lifecycle](docs/booking-lifecycle.md) · [Failure recovery](docs/failure-recovery.md) · [Database](docs/database.md) · [Operations](docs/operations.md) · [Roadmap](docs/roadmap.md) · [Design documents and decisions](docs/README.md#design-documents)
+
+## Security and licence
+
+Please report vulnerabilities privately, as described in the [security policy](SECURITY.md). The code is available under the [MIT licence](LICENSE.md).
