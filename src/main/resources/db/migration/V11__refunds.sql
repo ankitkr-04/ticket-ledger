@@ -1,5 +1,5 @@
--- One row for each time that we owe a customer money. It is saved together with the booking status, before Stripe is
--- asked, so a slow Stripe or a server that stops cannot lose it.
+-- One row for each time that we owe a customer money. It is saved together with the booking status, before the payment
+-- provider is asked, so a slow provider or a server that stops cannot lose it.
 CREATE TABLE refunds (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     booking_id UUID NOT NULL REFERENCES bookings(id),
@@ -35,14 +35,15 @@ CREATE UNIQUE INDEX uq_refunds_payment ON refunds (payment_id) WHERE status <> '
 CREATE INDEX idx_refunds_due ON refunds (next_attempt_at) WHERE status IN ('OPEN', 'PENDING');
 
 COMMENT ON COLUMN refunds.status IS
-    'OPEN: we do not know that Stripe has it, PENDING: Stripe has accepted it, SUCCEEDED, REFUSED: a clear no, NEEDS_PERSON';
+    'OPEN: we do not know that the payment provider has it, PENDING: the provider has accepted it, SUCCEEDED, REFUSED: a clear no, NEEDS_PERSON';
 COMMENT ON COLUMN refunds.request_key IS 'Idempotency-Key of the admin who asked for it';
-COMMENT ON COLUMN refunds.provider_idempotency_key IS 'The same for every call to Stripe about this refund. Never changes.';
-COMMENT ON COLUMN refunds.first_sent_at IS 'When Stripe was first asked to pay. Stripe forgets the key 24 hours later.';
+COMMENT ON COLUMN refunds.provider_idempotency_key IS 'The same for every call to the payment provider about this refund. Never changes.';
+COMMENT ON COLUMN refunds.first_sent_at IS 'When the payment provider was first asked to pay. Providers forget the key after a while, for example Stripe after 24 hours.';
 COMMENT ON COLUMN refunds.next_attempt_at IS 'When a job may work on it. Moved ahead while somebody does.';
-COMMENT ON COLUMN refunds.failed_provider_refund_ids IS 'Refunds at Stripe that came back to us. They never count as paid again.';
+COMMENT ON COLUMN refunds.failed_provider_refund_ids IS 'Refunds at the payment provider that came back to us. They never count as paid again.';
 
--- Refunds that were on their way before this table existed. They count as sent, so Stripe is asked about them first.
+-- Refunds that were on their way before this table existed. They count as sent, so the payment
+-- provider is asked about them first.
 INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, requested_by, booking_status_before,
                      status, provider_idempotency_key, attempts, first_sent_at, created_at)
 SELECT b.id, p.id, p.amount, p.currency,
