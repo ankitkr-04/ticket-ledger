@@ -17,8 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
- * Finishes refunds that got no clear answer, that Stripe is still working on, or whose server stopped. A slow run can
- * outlive the job lock; the second server then finds the refunds reserved.
+ * Finishes refunds that got no clear answer, that Stripe is still working on, or whose server stopped.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,9 +35,18 @@ public class RefundScheduler {
             lockAtMostFor = "${ticketledger.refund.lock-at-most-for}")
     public void processDueRefunds() {
         List<UUID> due = refundRepository.findDue(Instant.now(), Limit.of(properties.batchSize()));
-        due.forEach(refundProcessor::process);
-        if (!due.isEmpty()) {
-            log.info("Worked on {} refunds", due.size());
+        Instant stopAt = Instant.now().plus(properties.timeBudget());
+        int processed = 0;
+        for (UUID refundId : due) {
+            if (!Instant.now().isBefore(stopAt)) {
+                log.warn("Stripe is slow: {} due refunds wait for the next run", due.size() - processed);
+                break;
+            }
+            refundProcessor.process(refundId);
+            processed++;
+        }
+        if (processed > 0) {
+            log.info("Worked on {} refunds", processed);
         }
     }
 }

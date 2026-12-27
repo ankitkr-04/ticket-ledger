@@ -42,7 +42,7 @@ Three promises hold in every case:
 | Stripe refuses an admin refund, or it fails | `REFUSED`: the ticket is valid again, the admin is told and may try again with a new key. If the show began in the meantime, a person decides. |
 | Stripe refuses an automatic refund, or it fails | `NEEDS_PERSON`: this customer has no ticket, so we still owe the money. |
 | No clear answer for 24 hours | `NEEDS_PERSON`, and a person is told. An admin's booking becomes `REFUND_FAILED` and keeps its seats. |
-| The server dies at any moment | The row is in the table. The job finds it, after about three minutes at most. |
+| The server dies at any moment | The row is in the table. The job goes on with it once the reservation of two minutes is over. If many refunds wait, that takes longer. |
 | Stripe has paid, but we could not save it | The row stays open. The next attempt finds the refund at Stripe and saves it. |
 | Stripe says "already refunded" | We look the refund up and take its real status. |
 | Somebody refunds the payment in Stripe's dashboard first | Each attempt looks for a refund before it asks for one, so nothing is paid twice. |
