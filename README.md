@@ -111,7 +111,7 @@ curl -X POST localhost:8080/api/v1/bookings \
   -d '{"showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"]}'
 ```
 
-Every answer has the same shape: `success`, `data`, `error` with a machine-readable code, and `meta` with a request ID. Details: [API guide](docs/api.md).
+Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
 **Security:** access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
 
