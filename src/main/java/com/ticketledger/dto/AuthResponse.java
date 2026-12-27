@@ -1,16 +1,11 @@
 package com.ticketledger.dto;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import java.time.Duration;
 
-public record AuthResponse(
-        @JsonProperty("access_token") String accessToken,
+/** @param expiresIn seconds until the access token runs out */
+public record AuthResponse(String accessToken, String refreshToken, String tokenType, long expiresIn) {
 
-        @JsonProperty("refresh_token") String refreshToken,
-
-        @JsonProperty("token_type") String tokenType,
-
-        @JsonProperty("expires_in") long expiresInMs) {
-    public AuthResponse(String accessToken, String refreshToken, long expiresInMs) {
-        this(accessToken, refreshToken, "Bearer", expiresInMs);
+    public AuthResponse(String accessToken, String refreshToken, Duration lifetime) {
+        this(accessToken, refreshToken, "Bearer", lifetime.toSeconds());
     }
 }

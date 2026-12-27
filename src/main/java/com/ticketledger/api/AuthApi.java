@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
@@ -32,14 +31,14 @@ public interface AuthApi {
     @Operation(summary = "Log in", description = "Returns a short-lived access token and a refresh token.")
     @ApiError(value = ErrorCode.UNAUTHORIZED, when = "email or password is wrong")
     @PostMapping("/login")
-    ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request);
+    ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request);
 
     @Operation(summary = "Create an account", description = "Also logs the new user in.")
     @ApiError(value = ErrorCode.EMAIL_ALREADY_EXISTS, when = "the email is taken")
     @ApiError(value = ErrorCode.ROLE_REGISTRATION_NOT_ALLOWED, when = "the OWNER role was asked for")
     @ResponseStatus(HttpStatus.CREATED)
     @PostMapping("/register")
-    ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request);
+    ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request);
 
     @Operation(
             summary = "Exchange a refresh token",
@@ -47,7 +46,7 @@ public interface AuthApi {
                     + "somebody else may hold a copy.")
     @ApiError(value = ErrorCode.INVALID_REFRESH_TOKEN, when = "the token is unknown, expired or already used")
     @PostMapping("/refresh")
-    ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request);
+    ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request);
 
     @Operation(
             summary = "Log out everywhere",

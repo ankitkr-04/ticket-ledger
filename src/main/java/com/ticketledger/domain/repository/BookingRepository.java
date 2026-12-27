@@ -39,11 +39,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b.showtime.screen.theater.id FROM Booking b WHERE b.id = :bookingId")
     Optional<UUID> findTheaterIdById(@Param("bookingId") UUID bookingId);
 
-    @Query(
-            "SELECT COUNT(b) > 0 FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED')")
-    boolean hasConfirmedBookings(@Param("showtimeId") UUID showtimeId);
+    /** A running refund counts, because the ticket is valid again if the refund fails. */
+    @Query("""
+            SELECT COUNT(b) > 0 FROM Booking b
+            WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED', 'REFUND_INITIATED')
+            """)
+    boolean hasSoldTickets(@Param("showtimeId") UUID showtimeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD'")
+    @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD' ORDER BY b.id")
     List<Booking> findHeldBookingsByShowtimeIdWithLock(@Param("showtimeId") UUID showtimeId);
 }

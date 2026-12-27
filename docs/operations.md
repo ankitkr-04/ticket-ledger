@@ -75,8 +75,7 @@ SELECT b.id, b.status, p.id AS payment_id, p.amount, p.currency, p.provider_tran
 FROM bookings b
 JOIN payments p ON p.booking_id = b.id
 WHERE b.status IN ('REFUND_REQUIRED_MANUAL', 'REFUND_FAILED')
-   OR (b.status = 'SYSTEM_CANCELLED' AND p.status = 'SUCCESS'
-       AND p.updated_at < now() - INTERVAL '10 minutes');
+   OR (b.status = 'REFUND_REQUIRED' AND b.updated_at < now() - INTERVAL '10 minutes');
 ```
 
 Look up `provider_transaction_id` in Stripe's dashboard first: the refund may have worked without our knowing. Refund it there if it did not. The reason for a failure is in `admin_audit_log.reason`.

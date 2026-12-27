@@ -22,7 +22,6 @@ import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
@@ -66,12 +65,16 @@ class BookingFlowIntegrationTest {
     @Test
     @Sql("/sql/seed_test_data.sql")
     void shouldCompleteFullBookingFlow_RegisterLoginAndBook() throws Exception {
+        // Other tests book in the same application, so only the increase counts.
+        double successesBefore = attempts("success", "none");
+        double refusalsBefore = attempts("failure", "SEAT_ALREADY_BOOKED");
+
         String newUserEmail = "integrationtest@example.com";
         String password = "SecurePass123";
 
         RegisterRequest registerRequest = new RegisterRequest(newUserEmail, password, null, null, null);
 
-        ApiResponse<AuthResponse> registerResponse = restClient
+        AuthResponse registerResponse = restClient
                 .post()
                 .uri("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -79,18 +82,16 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
                 .returnResult()
                 .getResponseBody();
         assertThat(registerResponse).isNotNull();
-        assertThat(registerResponse.success()).isTrue();
-        assertThat(registerResponse.data()).isNotNull();
-        assertThat(registerResponse.data().accessToken()).isNotBlank();
-        assertThat(registerResponse.data().refreshToken()).isNotBlank();
-        assertThat(registerResponse.data().expiresInMs()).isPositive();
+        assertThat(registerResponse.accessToken()).isNotBlank();
+        assertThat(registerResponse.refreshToken()).isNotBlank();
+        assertThat(registerResponse.expiresIn()).isEqualTo(900);
         LoginRequest loginRequest = new LoginRequest(newUserEmail, password);
 
-        ApiResponse<AuthResponse> loginResponse = restClient
+        AuthResponse loginResponse = restClient
                 .post()
                 .uri("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -98,15 +99,13 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
                 .returnResult()
                 .getResponseBody();
         assertThat(loginResponse).isNotNull();
-        assertThat(loginResponse.success()).isTrue();
-        assertThat(loginResponse.data()).isNotNull();
 
-        String accessToken = loginResponse.data().accessToken();
-        String refreshToken = loginResponse.data().refreshToken();
+        String accessToken = loginResponse.accessToken();
+        String refreshToken = loginResponse.refreshToken();
 
         assertThat(accessToken).isNotBlank();
         assertThat(refreshToken).isNotBlank();
@@ -114,7 +113,7 @@ class BookingFlowIntegrationTest {
 
         UUID idempotencyKey = UUID.randomUUID();
 
-        ApiResponse<BookingResponse> bookingResponse = restClient
+        BookingResponse booking = restClient
                 .post()
                 .uri("/api/v1/bookings")
                 .header("Authorization", "Bearer " + accessToken)
@@ -124,23 +123,20 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<BookingResponse>() {})
                 .returnResult()
                 .getResponseBody();
-        assertThat(bookingResponse).isNotNull();
-        assertThat(bookingResponse.success()).isTrue();
-        assertThat(bookingResponse.data()).isNotNull();
+        assertThat(booking).isNotNull();
 
-        BookingResponse booking = bookingResponse.data();
         assertThat(booking.bookingId()).isNotNull();
         assertThat(booking.status().name()).isEqualTo("HELD");
         assertThat(booking.seats()).hasSize(2);
         assertThat(booking.payment()).isNotNull();
         assertThat(booking.payment().status().name()).isEqualTo("PENDING");
         assertThat(booking.payment().provider().name()).isEqualTo("STRIPE");
-        assertThat(booking.amount()).isNotNull();
-        assertThat(booking.amount().total()).isPositive();
-        assertThat(booking.amount().currency()).isEqualTo("INR");
+        assertThat(booking.total()).isNotNull();
+        assertThat(booking.total().amount()).isPositive();
+        assertThat(booking.total().currency()).isEqualTo("INR");
         String webhookPayload = StripeWebhooks.payload(
                 StripeWebhooks.SUCCEEDED,
                 booking.payment().paymentId(),
@@ -169,7 +165,7 @@ class BookingFlowIntegrationTest {
                     assertThat(savedPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
                     assertThat(savedPayment.getProviderCapturedAt()).isNotNull();
                 });
-        ApiResponse<BookingResponse> idempotentResponse = restClient
+        BookingResponse idempotentResponse = restClient
                 .post()
                 .uri("/api/v1/bookings")
                 .header("Authorization", "Bearer " + accessToken)
@@ -179,12 +175,12 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<BookingResponse>() {})
                 .returnResult()
                 .getResponseBody();
 
         assertThat(idempotentResponse).isNotNull();
-        assertThat(idempotentResponse.data().bookingId()).isEqualTo(booking.bookingId());
+        assertThat(idempotentResponse.bookingId()).isEqualTo(booking.bookingId());
         UUID newIdempotencyKey = UUID.randomUUID();
 
         restClient
@@ -198,14 +194,12 @@ class BookingFlowIntegrationTest {
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
-                .jsonPath("$.success")
-                .isEqualTo(false)
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("SEAT_ALREADY_BOOKED");
 
-        assertMetricCount("business.booking.attempt", "success", "none", THEATER_ID, 2);
+        assertThat(attempts("success", "none") - successesBefore).isEqualTo(2);
         assertMetricLatency("business.booking.attempt.latency", "success", THEATER_ID);
-        assertMetricCount("business.booking.attempt", "failure", "SEAT_ALREADY_BOOKED", THEATER_ID, 1);
+        assertThat(attempts("failure", "SEAT_ALREADY_BOOKED") - refusalsBefore).isEqualTo(1);
     }
 
     @Test
@@ -263,11 +257,9 @@ class BookingFlowIntegrationTest {
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
-                .jsonPath("$.success")
-                .isEqualTo(false)
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("EMAIL_ALREADY_EXISTS")
-                .jsonPath("$.error.message")
+                .jsonPath("$.detail")
                 .value(message -> assertThat(message.toString()).containsIgnoringCase("email already in use"));
     }
 
@@ -302,7 +294,7 @@ class BookingFlowIntegrationTest {
         String email = "refreshtest@example.com";
         RegisterRequest registerRequest = new RegisterRequest(email, "password123", null, null, null);
 
-        ApiResponse<AuthResponse> registerResponse = restClient
+        AuthResponse registerResponse = restClient
                 .post()
                 .uri("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -310,16 +302,16 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
                 .returnResult()
                 .getResponseBody();
 
-        String originalRefreshToken = registerResponse.data().refreshToken();
-        String originalAccessToken = registerResponse.data().accessToken();
+        String originalRefreshToken = registerResponse.refreshToken();
+        String originalAccessToken = registerResponse.accessToken();
         Thread.sleep(1000);
         RefreshTokenRequest refreshRequest = new RefreshTokenRequest(originalRefreshToken);
 
-        ApiResponse<AuthResponse> refreshResponse = restClient
+        AuthResponse refreshResponse = restClient
                 .post()
                 .uri("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -327,17 +319,16 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
                 .returnResult()
                 .getResponseBody();
         assertThat(refreshResponse).isNotNull();
-        assertThat(refreshResponse.success()).isTrue();
-        assertThat(refreshResponse.data().refreshToken()).isNotEqualTo(originalRefreshToken);
-        assertThat(refreshResponse.data().accessToken()).isNotEqualTo(originalAccessToken);
+        assertThat(refreshResponse.refreshToken()).isNotEqualTo(originalRefreshToken);
+        assertThat(refreshResponse.accessToken()).isNotEqualTo(originalAccessToken);
 
         // Somebody uses the old token again, so one of the two holders is a thief: both lose their session.
         refreshExpectingUnauthorized(originalRefreshToken);
-        refreshExpectingUnauthorized(refreshResponse.data().refreshToken());
+        refreshExpectingUnauthorized(refreshResponse.refreshToken());
     }
 
     @Test
@@ -361,7 +352,7 @@ class BookingFlowIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody()
-                .jsonPath("$.error.code")
+                .jsonPath("$.code")
                 .isEqualTo("ACCESS_DENIED");
     }
 
@@ -397,10 +388,9 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<AuthResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
                 .returnResult()
-                .getResponseBody()
-                .data();
+                .getResponseBody();
     }
 
     private void refreshExpectingUnauthorized(String refreshToken) {
@@ -414,12 +404,10 @@ class BookingFlowIntegrationTest {
                 .isUnauthorized();
     }
 
-    private void assertMetricCount(String name, String status, String reason, String theaterId, double expectedCount) {
-        String expectedTheaterTag = theaterId == null ? GLOBAL_THEATER_TAG : theaterId;
-        double count = meterRegistry
-                .counter(name, "status", status, "reason", reason, "theater_id", expectedTheaterTag)
+    private double attempts(String status, String reason) {
+        return meterRegistry
+                .counter("business.booking.attempt", "status", status, "reason", reason, "theater_id", THEATER_ID)
                 .count();
-        assertThat(count).isEqualTo(expectedCount);
     }
 
     private void assertMetricLatency(String name, String status, String theaterId) {

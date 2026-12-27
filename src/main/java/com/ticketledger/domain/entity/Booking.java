@@ -1,7 +1,6 @@
 package com.ticketledger.domain.entity;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -46,9 +45,6 @@ public class Booking extends BaseEntity {
 
     @Column(name = "locked_until")
     private @Nullable Instant lockedUntil;
-
-    @Column(name = "displaced_by_booking_id")
-    private @Nullable UUID displacedByBookingId;
 
     @Column(name = "system_cancellation_reason")
     private @Nullable String systemCancellationReason;

@@ -27,11 +27,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.repository.SeatRepository;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.security.JwtService;
 import com.ticketledger.support.IntegrationTest;
+
+import tools.jackson.databind.JsonNode;
 
 @IntegrationTest
 public class ConcurrencyIntegrationTest {
@@ -106,7 +107,7 @@ public class ConcurrencyIntegrationTest {
         CreateBookingRequest request = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
         CountDownLatch start = new CountDownLatch(1);
 
-        List<Future<ApiResponse<BookingResponse>>> answers = new ArrayList<>();
+        List<Future<BookingResponse>> answers = new ArrayList<>();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 5; i++) {
                 answers.add(executor.submit(() -> {
@@ -119,7 +120,7 @@ public class ConcurrencyIntegrationTest {
 
         Set<UUID> bookings = new HashSet<>();
         for (var answer : answers) {
-            bookings.add(answer.get().data().bookingId());
+            bookings.add(answer.get().bookingId());
         }
         assertThat(bookings).hasSize(1);
     }
@@ -130,7 +131,7 @@ public class ConcurrencyIntegrationTest {
         CountDownLatch locked = new CountDownLatch(1);
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> otherBooking = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                seatRepository.lockSeats(List.of(SEAT_1_ID));
+                seatRepository.lockAll(List.of(SEAT_1_ID));
                 locked.countDown();
                 // Longer than the lock timeout of three seconds, so the first attempt has to fail.
                 sleep(Duration.ofMillis(3500));
@@ -139,12 +140,12 @@ public class ConcurrencyIntegrationTest {
 
             var response = book(new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID)), UUID.randomUUID());
 
-            assertThat(response.data().status()).isEqualTo(BookingStatus.HELD);
+            assertThat(response.status()).isEqualTo(BookingStatus.HELD);
             otherBooking.get();
         }
     }
 
-    private ApiResponse<BookingResponse> book(CreateBookingRequest request, UUID idempotencyKey) {
+    private BookingResponse book(CreateBookingRequest request, UUID idempotencyKey) {
         return restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -155,7 +156,7 @@ public class ConcurrencyIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated()
-                .expectBody(new ParameterizedTypeReference<ApiResponse<BookingResponse>>() {})
+                .expectBody(new ParameterizedTypeReference<BookingResponse>() {})
                 .returnResult()
                 .getResponseBody();
     }
@@ -186,7 +187,7 @@ public class ConcurrencyIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .body(new CreateBookingRequest(SHOWTIME_ID, List.of(UUID.randomUUID())))
                             .exchange()
-                            .returnResult(ApiResponse.class)
+                            .returnResult(JsonNode.class)
                             .getResponseHeaders()
                             .getFirst("X-Request-ID");
                 }));

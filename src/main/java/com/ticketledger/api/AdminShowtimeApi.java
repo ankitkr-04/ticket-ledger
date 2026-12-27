@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ErrorCode;
@@ -37,7 +36,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
     @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "another status than PAUSED was asked for")
     @PatchMapping("/{showtimeId}/status")
-    ResponseEntity<ApiResponse<ShowtimePauseResponse>> updateShowtimeStatus(
+    ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
             @PathVariable UUID showtimeId,
             @Valid @RequestBody UpdateShowtimeStatusRequest request,
             @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER) String idempotencyKey);

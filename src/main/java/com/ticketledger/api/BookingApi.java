@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.exception.ErrorCode;
@@ -46,7 +45,7 @@ public interface BookingApi {
     @SecurityRequirement(name = OpenApiConfig.BEARER)
     @ResponseStatus(HttpStatus.CREATED)
     @PostMapping
-    ResponseEntity<ApiResponse<BookingResponse>> createBooking(
+    ResponseEntity<BookingResponse> createBooking(
             @Valid @RequestBody CreateBookingRequest request,
             @Parameter(description = "Choose a new UUID for each booking and repeat it when you retry.")
                     @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER)

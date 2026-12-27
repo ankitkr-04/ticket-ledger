@@ -15,7 +15,6 @@ import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.AdminRefundRequest;
-import com.ticketledger.dto.ApiResponse;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ErrorCode;
 
@@ -39,7 +38,7 @@ public interface AdminBookingApi {
             value = ErrorCode.PAYMENT_GATEWAY_ERROR,
             when = "Stripe could not be reached; the booking stays confirmed")
     @PostMapping("/{bookingId}/refund")
-    ResponseEntity<ApiResponse<RefundResponse>> refundBooking(
+    ResponseEntity<RefundResponse> refundBooking(
             @PathVariable UUID bookingId,
             @Valid @RequestBody AdminRefundRequest request,
             @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER) String idempotencyKey);

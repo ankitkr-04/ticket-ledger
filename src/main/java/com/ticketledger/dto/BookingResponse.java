@@ -1,6 +1,5 @@
 package com.ticketledger.dto;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -15,6 +14,7 @@ import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 
+/** Fields without a value are left out. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record BookingResponse(
         UUID bookingId,
@@ -23,45 +23,18 @@ public record BookingResponse(
         @Nullable Instant confirmedAt,
         @Nullable Instant cancelledAt,
         List<SeatDetails> seats,
-        AmountDetails amount,
-        PaymentDetails payment,
-        @Nullable TicketDetails ticket) {
+        Money total,
+        PaymentDetails payment) {
 
     public static BookingResponse fromEntity(Booking booking, List<BookingSeat> bookingSeats, Payment payment) {
-        return fromEntity(booking, bookingSeats, payment, null, null);
-    }
-
-    public static BookingResponse fromEntity(
-            Booking booking,
-            List<BookingSeat> bookingSeats,
-            Payment payment,
-            @Nullable String clientSecret,
-            @Nullable String redirectUrl) {
-
-        var amountDetails = new AmountDetails(
-                payment.getAmount(),
-                payment.getCurrency(),
-                bookingSeats.stream()
-                        .map(bs -> new SeatPriceBreakdown(bs.getSeat().getId(), bs.getPriceAtBooking()))
-                        .toList());
-
-        var paymentDetails = new PaymentDetails(
-                payment.getId(),
-                payment.getProvider(),
-                payment.getStatus(),
-                payment.getMethod(),
-                clientSecret,
-                redirectUrl,
-                payment.getProviderCapturedAt(),
-                null);
-
-        List<SeatDetails> seatDTOs = bookingSeats.stream()
-                .map(bs -> new SeatDetails(
-                        bs.getSeat().getId(),
-                        bs.getSeat().getSeatRow(),
-                        bs.getSeat().getSeatNumber(),
-                        bs.getSeat().getTier().getName(),
-                        bs.getPriceAtBooking()))
+        String currency = payment.getCurrency();
+        List<SeatDetails> seats = bookingSeats.stream()
+                .map(bookingSeat -> new SeatDetails(
+                        bookingSeat.getSeat().getId(),
+                        bookingSeat.getSeat().getSeatRow(),
+                        bookingSeat.getSeat().getSeatNumber(),
+                        bookingSeat.getSeat().getTier().getName(),
+                        new Money(bookingSeat.getPriceAtBooking(), currency)))
                 .toList();
 
         return new BookingResponse(
@@ -70,25 +43,21 @@ public record BookingResponse(
                 booking.getLockedUntil(),
                 booking.getConfirmedAt(),
                 booking.getCancelledAt(),
-                seatDTOs,
-                amountDetails,
-                paymentDetails,
-                null);
+                seats,
+                new Money(payment.getAmount(), currency),
+                new PaymentDetails(
+                        payment.getId(),
+                        payment.getProvider(),
+                        payment.getStatus(),
+                        payment.getMethod(),
+                        payment.getProviderCapturedAt()));
     }
 
-    public record AmountDetails(BigDecimal total, String currency, List<SeatPriceBreakdown> breakdown) {}
-
-    public record SeatPriceBreakdown(UUID seatId, BigDecimal price) {}
-
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PaymentDetails(
             UUID paymentId,
             PaymentProvider provider,
             PaymentStatus status,
             @Nullable String method,
-            @Nullable String clientSecret,
-            @Nullable String redirectUrl,
-            @Nullable Instant capturedAt,
-            @Nullable Integer attemptNumber) {}
-
-    public record TicketDetails(String qrCode, String ticketNumber) {}
+            @Nullable Instant capturedAt) {}
 }

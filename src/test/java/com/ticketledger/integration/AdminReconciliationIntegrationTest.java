@@ -40,8 +40,8 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.PermanentGatewayException;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.AdminReconciliationScheduler;
 import com.ticketledger.support.IntegrationTest;
@@ -89,11 +89,10 @@ class AdminReconciliationIntegrationTest {
     void reconcile_stuckInitiatedLog_successfulGateway_shouldCompleteAndPublishEvent() {
         TestFixture fixture = createStuckRefundFixture();
         when(paymentGateway.refundPayment(anyString(), any(BigDecimal.class), anyString()))
-                .thenReturn(new RefundResponse(
+                .thenReturn(new GatewayRefund(
                         "re_test_123",
                         GatewayStatus.SUCCEEDED,
-                        fixture.payment().getAmount(),
-                        "{}"));
+                        fixture.payment().getAmount()));
 
         boolean processed = scheduler.processNextStuckJob(Instant.now().plusSeconds(5));
 

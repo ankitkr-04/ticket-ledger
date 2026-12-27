@@ -1,7 +1,6 @@
 package com.ticketledger.service.scheduler;
 
 import java.time.Instant;
-import java.util.List;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,23 +13,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
-import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
-import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.BookingRepository;
-import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
-import com.ticketledger.domain.repository.SeatRepository;
-import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.EmailService;
+import com.ticketledger.service.booking.SeatOwnershipService;
+import com.ticketledger.service.gateway.GatewayRefund;
 import com.ticketledger.service.gateway.PaymentGateway;
 
 import lombok.RequiredArgsConstructor;
@@ -51,9 +46,8 @@ public class AdminReconciliationScheduler {
     public final PlatformTransactionManager transactionManager;
     private final AdminAuditLogRepository adminAuditLogRepository;
     private final BookingRepository bookingRepository;
-    private final BookingSeatRepository bookingSeatRepository;
+    private final SeatOwnershipService seatOwnershipService;
     private final PaymentRepository paymentRepository;
-    private final SeatRepository seatRepository;
     private final PaymentGateway paymentGateway;
     private final EmailService emailService;
     private final ApplicationEventPublisher eventPublisher;
@@ -105,7 +99,7 @@ public class AdminReconciliationScheduler {
 
         try {
             ReconciliationContext ctx = validateAndFetchContext(auditLog);
-            RefundResponse response = executeRefund(ctx);
+            GatewayRefund response = executeRefund(ctx);
             completeRefund(ctx, response);
             log.info("Reconciled ID {} as COMPLETED", auditLog.getId());
 
@@ -152,12 +146,12 @@ public class AdminReconciliationScheduler {
         return new ReconciliationContext(auditLog, booking, payment, idempotencyKey);
     }
 
-    private RefundResponse executeRefund(ReconciliationContext ctx) {
+    private GatewayRefund executeRefund(ReconciliationContext ctx) {
         return paymentGateway.refundPayment(
                 ctx.payment.requireProviderTransactionId(), ctx.payment.getAmount(), ctx.idempotencyKey);
     }
 
-    private void completeRefund(ReconciliationContext ctx, RefundResponse response) {
+    private void completeRefund(ReconciliationContext ctx, GatewayRefund response) {
         completeRefund(ctx.auditLog, ctx.booking, response);
     }
 
@@ -195,18 +189,13 @@ public class AdminReconciliationScheduler {
         alertAdmin(auditLog, "Refund Reconciliation FAILED", "Manual intervention required.\nError: " + e.getMessage());
     }
 
-    private void completeRefund(AdminAuditLog auditLog, Booking booking, RefundResponse response) {
+    private void completeRefund(AdminAuditLog auditLog, Booking booking, GatewayRefund response) {
         String originalReason = auditLog.getReason();
 
         booking.transitionTo(BookingStatus.REFUNDED);
         bookingRepository.save(booking);
 
-        List<BookingSeat> bookingSeats = bookingSeatRepository.findByBookingId(booking.getId());
-        bookingSeats.forEach(bs -> {
-            Seat seat = bs.getSeat();
-            seat.setStatus(SeatStatus.AVAILABLE);
-            seatRepository.save(seat);
-        });
+        int releasedSeats = seatOwnershipService.release(booking.getId());
 
         auditLog.markCompleted(PaymentProvider.STRIPE, response.providerRefundId());
         auditLog.setReason("Reconciled by Scheduler: " + response.status());
@@ -219,7 +208,7 @@ public class AdminReconciliationScheduler {
                 originalReason != null ? originalReason : "Auto-reconciled by scheduler",
                 Instant.now()));
 
-        log.info("Released {} seats for booking {}", bookingSeats.size(), booking.getId());
+        log.info("Released {} seats for booking {}", releasedSeats, booking.getId());
     }
 
     private void markAsFailed(AdminAuditLog auditLog, Booking booking, String reason) {

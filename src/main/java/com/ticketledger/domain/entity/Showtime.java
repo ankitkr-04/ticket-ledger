@@ -47,12 +47,20 @@ public class Showtime extends SoftDeletableEntity {
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private ShowtimeStatus status = ShowtimeStatus.ACTIVE;
 
+    public boolean isBookable() {
+        return status == ShowtimeStatus.ACTIVE && !hasStarted();
+    }
+
+    private boolean hasStarted() {
+        return startTime.isBefore(Instant.now());
+    }
+
     public void checkBookable() {
         if (this.status != ShowtimeStatus.ACTIVE) {
             throw new ApplicationException(ErrorCode.SHOWTIME_CLOSED, Map.of("currentStatus", status));
         }
 
-        if (this.startTime.isBefore(Instant.now())) {
+        if (hasStarted()) {
             throw new ApplicationException(ErrorCode.SHOWTIME_STARTED, Map.of("startTime", startTime));
         }
     }

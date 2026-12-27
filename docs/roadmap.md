@@ -21,10 +21,8 @@ Also missing: real email, email verification, tracing, a load test, continuous i
 **Money and seats**
 
 - An automatic refund is lost if the server stops right after the commit. [This query finds them.](operations.md#who-is-still-owed-money)
-- Paying for a hold that ended because its showtime was paused still confirms the booking.
 - An admin refund leaves the payment on `SUCCESS`. Only the booking says `REFUNDED`.
 - `confirmed_at`, `cancelled_at` and `completed_at` of a booking are never filled.
-- Expiring a booking and taking seats back do not follow the [lock order](booking-lifecycle.md#lock-order). A deadlock is possible and is repaired by a retry.
 
 **Security**
 

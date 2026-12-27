@@ -1,0 +1,440 @@
+package com.ticketledger.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.PaymentWebhookRequest;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.security.JwtService;
+import com.ticketledger.service.ShowtimeService;
+import com.ticketledger.service.booking.BookingExpirationService;
+import com.ticketledger.service.booking.BookingPaymentService;
+import com.ticketledger.service.booking.BookingRefundService;
+import com.ticketledger.service.gateway.GatewayRefund;
+import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.support.IntegrationTest;
+
+import tools.jackson.databind.JsonNode;
+
+/** A seat has one owner. When a hold is over, whoever has the seat now keeps it, and a late payer is refunded. */
+@IntegrationTest
+@Sql("/sql/seed_test_data.sql")
+class SeatOwnershipIntegrationTest {
+
+    private static final UUID SHOWTIME = UUID.fromString("77777777-7777-7777-7777-777777777777");
+    private static final UUID S1 = UUID.fromString("88888888-8888-8888-8888-888888888881");
+    private static final UUID S2 = UUID.fromString("88888888-8888-8888-8888-888888888882");
+    private static final UUID SEAT_OF_ANOTHER_SHOW = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
+    private static final String SHOW_HAS_BEGUN =
+            "UPDATE showtimes SET start_time = now() - interval '5 minutes', end_time = now() + interval '1 hour' WHERE id = ?";
+    private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000000");
+
+    @Autowired
+    private RestTestClient client;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private BookingPaymentService paymentService;
+
+    @Autowired
+    private BookingExpirationService expirationService;
+
+    @Autowired
+    private BookingRefundService refundService;
+
+    @Autowired
+    private ShowtimeService showtimeService;
+
+    @Autowired
+    private PaymentGateway gateway;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
+
+    @Test
+    void latePayerIsRefundedWhenSomebodyBoughtOneOfTheSeats() {
+        refundsWork();
+        Hold anna = holdThatRanOut("anna", S1, S2);
+        Hold ben = hold("ben", S1);
+        pay(ben);
+
+        pay(anna);
+
+        awaitRefunded(anna);
+        assertThat(statusOf(ben)).isEqualTo("CONFIRMED");
+        assertThat(statusOf(S1)).isEqualTo("SOLD");
+        assertThat(statusOf(S2)).isEqualTo("AVAILABLE");
+        verify(gateway, never()).refundPayment(eq(transactionOf(ben)), any(), anyString());
+
+        pay(anna);
+        verify(gateway, times(1)).refundPayment(eq(transactionOf(anna)), any(), anyString());
+        awaitRefunded(anna);
+    }
+
+    @Test
+    void latePayerIsRefundedWhenSomebodyIsStillPaying() {
+        refundsWork();
+        Hold anna = holdThatRanOut("anna", S1);
+        Hold ben = hold("ben", S1);
+
+        pay(anna);
+        awaitRefunded(anna);
+        pay(ben);
+
+        assertThat(statusOf(ben)).isEqualTo("CONFIRMED");
+        assertThat(statusOf(S1)).isEqualTo("SOLD");
+    }
+
+    @Test
+    void latePayerGetsTheSeatsIfAllAreStillFree() {
+        Hold anna = holdThatRanOut("anna", S1, S2);
+
+        pay(anna);
+
+        assertThat(statusOf(anna)).isEqualTo("CONFIRMED");
+        assertThat(statusOf(S1)).isEqualTo("SOLD");
+        assertThat(statusOf(S2)).isEqualTo("SOLD");
+        verify(gateway, never()).refundPayment(anyString(), any(), anyString());
+    }
+
+    @Test
+    void firstOfTwoLatePayersKeepsTheSeat() {
+        refundsWork();
+        Hold anna = holdThatRanOut("anna", S1);
+        Hold ben = holdThatRanOut("ben", S1);
+
+        pay(anna);
+        pay(ben);
+
+        awaitRefunded(ben);
+        assertThat(statusOf(anna)).isEqualTo("CONFIRMED");
+        assertThat(statusOf(S1)).isEqualTo("SOLD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE showtimes SET status = 'PAUSED' WHERE id = ?", SHOW_HAS_BEGUN})
+    void latePayerIsRefundedWhenTheShowIsPausedOrHasBegun(String change) {
+        refundsWork();
+        Hold anna = holdThatRanOut("anna", S1);
+        jdbc.update(change, SHOWTIME);
+
+        pay(anna);
+
+        awaitRefunded(anna);
+        assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+    }
+
+    /** The hold is over, but the job that releases its seats has not run yet. */
+    @Test
+    void latePayerIsRefundedWhenTheShowHasBegunBeforeTheHoldWasCleanedUp() {
+        refundsWork();
+        Hold anna = hold("anna", S1);
+        runOut(anna);
+        jdbc.update(SHOW_HAS_BEGUN, SHOWTIME);
+
+        pay(anna);
+
+        awaitRefunded(anna);
+        assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void requestForSeatsOfAnotherShowNeitherWaitsForThemNorLocksThem() throws Exception {
+        String token = register("anna");
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var answer = transaction.execute(status -> {
+                jdbc.queryForList("SELECT id FROM seats WHERE id = ? FOR UPDATE", SEAT_OF_ANOTHER_SHOW);
+                return get(executor.submit(() -> book(token, SEAT_OF_ANOTHER_SHOW)));
+            });
+
+            assertThat(answer.getStatus().value()).isEqualTo(400);
+            assertThat(answer.getResponseBody().path("code").asString()).isEqualTo("INVALID_SHOWTIME_SEATS");
+        }
+    }
+
+    @Test
+    void failedRefundOfALatePayerWaitsForAPerson() {
+        when(gateway.refundPayment(anyString(), any(), anyString())).thenThrow(new IllegalStateException("down"));
+        Hold anna = holdThatRanOut("anna", S1);
+        pay(hold("ben", S1));
+
+        pay(anna);
+
+        await().untilAsserted(() -> assertThat(statusOf(anna)).isEqualTo("REFUND_REQUIRED_MANUAL"));
+        assertThat(jdbc.queryForList(
+                        "SELECT action FROM admin_audit_log WHERE booking_id = ?", String.class, anna.bookingId()))
+                .contains("AUTO_RECLAMATION_REFUND_FAILED");
+    }
+
+    @Test
+    void seatStaysTakenWhileItsRefundRuns() {
+        Hold anna = holdThatRanOut("anna", S1);
+        Hold ben = hold("ben", S1);
+        pay(ben);
+        when(gateway.refundPayment(anyString(), any(), anyString())).thenAnswer(call -> {
+            if (call.getArgument(0).equals(transactionOf(ben))) {
+                pay(anna);
+            }
+            return refunded();
+        });
+
+        refundService.processAdminRefund(ben.bookingId(), "The projector is broken", ADMIN, "key-1");
+
+        awaitRefunded(anna);
+        assertThat(statusOf(ben)).isEqualTo("REFUNDED");
+        assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+        assertThat(statusOf(hold("carl", S1))).isEqualTo("HELD");
+    }
+
+    @Test
+    void failedRefundLeavesOneOwner() {
+        Hold anna = holdThatRanOut("anna", S1);
+        Hold ben = hold("ben", S1);
+        pay(ben);
+        when(gateway.refundPayment(anyString(), any(), anyString())).thenAnswer(call -> {
+            if (call.getArgument(0).equals(transactionOf(ben))) {
+                pay(anna);
+                throw new IllegalStateException("down");
+            }
+            return refunded();
+        });
+
+        assertThatThrownBy(() ->
+                        refundService.processAdminRefund(ben.bookingId(), "The projector is broken", ADMIN, "key-2"))
+                .isInstanceOf(IllegalStateException.class);
+
+        awaitRefunded(anna);
+        assertThat(statusOf(ben)).isEqualTo("CONFIRMED");
+        assertThat(statusOf(S1)).isEqualTo("SOLD");
+    }
+
+    @Test
+    void showtimeCannotBePausedWhileARefundRuns() {
+        Hold ben = hold("ben", S1);
+        pay(ben);
+        jdbc.update("UPDATE bookings SET status = 'REFUND_INITIATED' WHERE id = ?", ben.bookingId());
+
+        var refusal = catchThrowableOfType(ApplicationException.class, this::pause);
+
+        assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.SHOWTIME_HAS_SOLD_TICKETS);
+    }
+
+    /** The booking waits for its seat while the showtime is paused. */
+    @Test
+    void bookingAndPauseNeverLeaveAHoldOnAPausedShow() throws Exception {
+        String token = register("anna");
+        var seatIsLocked = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> blocker = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM seats WHERE id = ? FOR UPDATE", S1);
+                seatIsLocked.countDown();
+                sleep(1500);
+            }));
+            seatIsLocked.await();
+            Future<EntityExchangeResult<JsonNode>> booking = executor.submit(() -> book(token, S1));
+            Thread.sleep(500);
+            pause();
+            booking.get();
+            blocker.get();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT status::text FROM showtimes WHERE id = ?", String.class, SHOWTIME))
+                .isEqualTo("PAUSED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings WHERE status = 'HELD'", Integer.class))
+                .isZero();
+        assertThat(statusOf(S1)).isEqualTo("AVAILABLE");
+    }
+
+    /** Payment first, then booking. The other way round, expiring and paying can wait for each other forever. */
+    @Test
+    void expiringWaitsForThePaymentBeforeItLocksTheBooking() throws Exception {
+        Hold anna = hold("anna", S1);
+        runOut(anna);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> expiry = transaction.execute(status -> {
+                jdbc.queryForList("SELECT id FROM payments WHERE id = ? FOR UPDATE", anna.paymentId());
+                Future<?> running = executor.submit(() -> expirationService.expireBooking(anna.bookingId()));
+                sleep(700);
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM bookings WHERE id = ? FOR UPDATE SKIP LOCKED", anna.bookingId()))
+                        .hasSize(1);
+                return running;
+            });
+            expiry.get();
+        }
+        assertThat(statusOf(anna)).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void equalPaymentMessagesAtTheSameTimeAllSucceed() throws Exception {
+        Hold anna = hold("anna", S1);
+        var start = new CountDownLatch(1);
+        List<Future<?>> messages = new ArrayList<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 5; i++) {
+                messages.add(executor.submit(() -> {
+                    start.await();
+                    pay(anna);
+                    return null;
+                }));
+            }
+            start.countDown();
+        }
+        for (Future<?> message : messages) {
+            message.get();
+        }
+        assertThat(statusOf(anna)).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void databaseRefusesASecondOwner() {
+        Hold anna = hold("anna", S1);
+        Hold ben = hold("ben", S2);
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO booking_seats (booking_id, seat_id, price_at_booking) VALUES (?, ?, 10)",
+                        ben.bookingId(),
+                        S1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(statusOf(anna)).isEqualTo("HELD");
+    }
+
+    private record Hold(UUID bookingId, UUID paymentId) {}
+
+    private Hold hold(String name, UUID... seats) {
+        var answer = book(register(name), seats);
+        assertThat(answer.getStatus().value()).isEqualTo(201);
+        JsonNode booking = answer.getResponseBody();
+        return new Hold(
+                UUID.fromString(booking.path("bookingId").asString()),
+                UUID.fromString(booking.at("/payment/paymentId").asString()));
+    }
+
+    private Hold holdThatRanOut(String name, UUID... seats) {
+        Hold hold = hold(name, seats);
+        runOut(hold);
+        expirationService.expireBooking(hold.bookingId());
+        assertThat(statusOf(hold)).isEqualTo("EXPIRED");
+        return hold;
+    }
+
+    private void runOut(Hold hold) {
+        jdbc.update("UPDATE bookings SET locked_until = now() - interval '5 minutes' WHERE id = ?", hold.bookingId());
+    }
+
+    private EntityExchangeResult<JsonNode> book(String token, UUID... seats) {
+        return client.post()
+                .uri("/api/v1/bookings")
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .body(Map.of("showtimeId", SHOWTIME, "seatIds", List.of(seats)))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+    }
+
+    private String register(String name) {
+        String email = name + "@example.com";
+        jdbc.update(
+                "INSERT INTO users (email, password_hash, role, is_verified) VALUES (?, 'unused', 'CUSTOMER', true)",
+                email);
+        return jwtService.generateToken(email);
+    }
+
+    private void pay(Hold hold) {
+        paymentService.processPaymentWebhook(
+                new PaymentWebhookRequest(hold.paymentId(), PaymentStatus.SUCCESS, transactionOf(hold)));
+    }
+
+    private static String transactionOf(Hold hold) {
+        return "pi_" + hold.paymentId();
+    }
+
+    private void pause() {
+        showtimeService.pauseShowtime(SHOWTIME, "The projector is broken", ADMIN, "pause-1");
+    }
+
+    private void refundsWork() {
+        when(gateway.refundPayment(anyString(), any(), anyString())).thenReturn(refunded());
+    }
+
+    private static GatewayRefund refunded() {
+        return new GatewayRefund("re_1", GatewayStatus.SUCCEEDED, BigDecimal.TEN);
+    }
+
+    private void awaitRefunded(Hold hold) {
+        await().untilAsserted(() -> {
+            assertThat(statusOf(hold)).isEqualTo("REFUNDED");
+            assertThat(jdbc.queryForObject(
+                            "SELECT status::text FROM payments WHERE id = ?", String.class, hold.paymentId()))
+                    .isEqualTo("REFUNDED");
+        });
+    }
+
+    private static org.awaitility.core.ConditionFactory await() {
+        return Awaitility.await().atMost(Duration.ofSeconds(5));
+    }
+
+    private String statusOf(Hold hold) {
+        return jdbc.queryForObject("SELECT status::text FROM bookings WHERE id = ?", String.class, hold.bookingId());
+    }
+
+    private String statusOf(UUID seat) {
+        return jdbc.queryForObject("SELECT status::text FROM seats WHERE id = ?", String.class, seat);
+    }
+
+    private static <T> T get(Future<T> future) {
+        try {
+            return future.get();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

@@ -17,7 +17,7 @@ import com.stripe.net.RequestOptions;
 import com.stripe.param.RefundCreateParams;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.dto.RefundResponse;
+import com.ticketledger.service.gateway.GatewayRefund;
 
 class StripePaymentGatewayRefundTest {
 
@@ -35,7 +35,7 @@ class StripePaymentGatewayRefundTest {
             refunds.when(() -> Refund.create(any(RefundCreateParams.class), any(RequestOptions.class)))
                     .thenReturn(refund);
 
-            RefundResponse response = gateway.refundPayment("pi_abc", new BigDecimal("20.50"), "idem-1");
+            GatewayRefund response = gateway.refundPayment("pi_abc", new BigDecimal("20.50"), "idem-1");
 
             ArgumentCaptor<RefundCreateParams> params = ArgumentCaptor.forClass(RefundCreateParams.class);
             ArgumentCaptor<RequestOptions> options = ArgumentCaptor.forClass(RequestOptions.class);
