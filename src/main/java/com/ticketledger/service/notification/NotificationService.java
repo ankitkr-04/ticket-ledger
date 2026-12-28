@@ -11,6 +11,7 @@ import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.service.EmailService;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,12 @@ public class NotificationService {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void sendRefundNotification(BookingRefundEvent event) {
         emailService.sendRefundNotification(event.bookingId(), event.userEmail(), event.amount());
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void sendSecondChargeRefunded(SecondChargeRefundedEvent event) {
+        emailService.sendSecondChargeRefunded(event.bookingId(), event.userEmail(), event.amount());
     }
 
     /** Runs also without a transaction, because an alert must not get lost for such a reason. */

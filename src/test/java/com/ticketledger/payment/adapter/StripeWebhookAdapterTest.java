@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.ticketledger.config.StripeProperties;
+import com.ticketledger.domain.enums.Fault;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.IgnoredWebhookRequest;
@@ -21,6 +22,7 @@ import com.ticketledger.dto.RefundWebhookRequest;
 import com.ticketledger.dto.WebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.gateway.ProviderAttempt;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.support.StripeWebhooks;
 
@@ -74,6 +76,21 @@ class StripeWebhookAdapterTest {
         assertThat(request.paymentId()).isEqualTo(paymentId);
         assertThat(request.status()).isEqualTo(PaymentStatus.FAILED);
         assertThat(request.providerTransactionId()).isEqualTo(providerTransactionId);
+    }
+
+    @Test
+    void declineTellsWhoCausedItAndNothingAboutTheCard() {
+        String payload = StripeWebhooks.withTry(
+                StripeWebhooks.payload(StripeWebhooks.FAILED, UUID.randomUUID(), "pi_1"), "ch_1", "insufficient_funds");
+
+        ProviderAttempt attempt = ((PaymentWebhookRequest) parse(payload)).attempt();
+
+        assertThat(attempt.providerAttemptId()).isEqualTo("ch_1");
+        assertThat(attempt.method()).isEqualTo("card");
+        assertThat(attempt.failureCode()).isEqualTo("insufficient_funds");
+        assertThat(attempt.fault()).isEqualTo(Fault.CUSTOMER);
+        assertThat(attempt.occurredAt()).isNotNull();
+        assertThat(attempt.toString()).doesNotContain("4242");
     }
 
     @ParameterizedTest

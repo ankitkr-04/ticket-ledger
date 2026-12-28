@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
@@ -64,6 +65,66 @@ class ApiShapeIntegrationTest {
         assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
         assertMoney(booking.get("total"));
         assertMoney(booking.at("/seats/0/price"));
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void bookingCanBeReadAgainInTheSameShape() {
+        String token = token();
+        JsonNode held = book(token, UUID.randomUUID(), SEAT_2, SEAT_1).getResponseBody();
+
+        var answer = get(token, held.path("bookingId").asString());
+
+        assertThat(answer.getStatus().value()).isEqualTo(200);
+        JsonNode booking = answer.getResponseBody();
+        assertThat(booking.propertyNames()).isEqualTo(held.propertyNames());
+        assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
+        assertThat(booking.at("/seats/0/seatId").asString()).isEqualTo(SEAT_1);
+        assertThat(booking.at("/seats/1/seatId").asString()).isEqualTo(SEAT_2);
+        assertThat(booking.at("/seats/0").propertyNames())
+                .containsExactlyInAnyOrder("seatId", "row", "number", "tier", "price");
+        assertMoney(booking.get("total"));
+        assertMoney(booking.at("/seats/0/price"));
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void bookingOfSomebodyElseLooksLikeOneThatDoesNotExist() {
+        String token = token();
+        String bookingId = book(token, UUID.randomUUID(), SEAT_1)
+                .getResponseBody()
+                .path("bookingId")
+                .asString();
+        String stranger = register("stranger@example.com").path("accessToken").asString();
+
+        assertProblem(get(stranger, bookingId), 404, "BOOKING_NOT_FOUND");
+        assertProblem(get(token, UUID.randomUUID().toString()), 404, "BOOKING_NOT_FOUND");
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void openedPaymentNamesWhatTheFrontendNeedsAndNothingInternal() {
+        when(paymentGateway.open(any())).thenReturn(new OpeningAnswer.Opened("pi_internal", "secret_1"));
+        String token = token();
+        String bookingId = book(token, UUID.randomUUID(), SEAT_1)
+                .getResponseBody()
+                .path("bookingId")
+                .asString();
+
+        var answer = client.post()
+                .uri("/api/v1/bookings/{id}/payment", bookingId)
+                .header("Authorization", "Bearer " + token)
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+
+        assertThat(answer.getStatus().value()).isEqualTo(200);
+        assertThat(answer.getResponseHeaders().getCacheControl()).isEqualTo("no-store");
+        JsonNode payment = answer.getResponseBody();
+        assertThat(payment.propertyNames())
+                .containsExactlyInAnyOrder("paymentId", "provider", "clientSecret", "amount", "expiresAt");
+        assertMoney(payment.get("amount"));
+        assertThat(payment.toString()).doesNotContain("pi_internal");
     }
 
     @Test
@@ -225,14 +286,27 @@ class ApiShapeIntegrationTest {
                 .returnResult();
     }
 
+    private EntityExchangeResult<JsonNode> get(String token, String bookingId) {
+        return client.get()
+                .uri("/api/v1/bookings/{id}", bookingId)
+                .header("Authorization", "Bearer " + token)
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+    }
+
     private String token() {
         return register().path("accessToken").asString();
     }
 
     private JsonNode register() {
+        return register("shape@example.com");
+    }
+
+    private JsonNode register(String email) {
         return client.post()
                 .uri("/api/v1/auth/register")
-                .body(Map.of("email", "shape@example.com", "password", "SecurePass123"))
+                .body(Map.of("email", email, "password", "SecurePass123"))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult()

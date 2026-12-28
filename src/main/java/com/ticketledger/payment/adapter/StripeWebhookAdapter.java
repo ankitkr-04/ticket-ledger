@@ -36,8 +36,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
 
-    private static final String PAYMENT_ID_METADATA_KEY = "paymentId";
-
     private final StripeProperties stripeProperties;
 
     @Override
@@ -79,15 +77,19 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
             throws EventDataObjectDeserializationException {
         PaymentIntent intent = (PaymentIntent) objectOf(event);
         Map<String, String> metadata = intent.getMetadata();
-        String paymentId = metadata == null ? null : metadata.get(PAYMENT_ID_METADATA_KEY);
+        String paymentId = metadata == null ? null : metadata.get(StripePayments.PAYMENT_ID_METADATA_KEY);
         if (paymentId == null) {
             return new IgnoredWebhookRequest(intent.getId());
         }
+        Instant reportedAt = Instant.ofEpochSecond(event.getCreated());
+        boolean isPaid = status == PaymentStatus.SUCCESS;
         return new PaymentWebhookRequest(
                 UUID.fromString(paymentId),
                 status,
+                PaymentProvider.STRIPE,
                 intent.getId(),
-                status == PaymentStatus.SUCCESS ? StripePayments.received(intent) : null);
+                isPaid ? StripePayments.received(intent) : null,
+                isPaid ? StripePayments.success(intent, reportedAt) : StripePayments.failure(intent, reportedAt));
     }
 
     /** The safe way finds nothing if the endpoint uses another API version. The few fields we need are in all of them. */

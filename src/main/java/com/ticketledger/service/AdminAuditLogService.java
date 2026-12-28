@@ -1,5 +1,6 @@
 package com.ticketledger.service;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,6 @@ import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
-import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.repository.AdminAuditLogRepository;
@@ -50,26 +50,31 @@ public class AdminAuditLogService {
         adminAuditLogRepository.save(entry);
     }
 
-    public void logRefundStarted(Booking booking, UUID adminId, String reason, UUID idempotencyKey) {
-        AdminAuditLog entry = newBookingEntry(booking, adminId, AdminLogAction.REFUND, reason);
+    public void logRefundStarted(Refund refund, UUID adminId, UUID idempotencyKey) {
+        AdminAuditLog entry = newBookingEntry(refund.getBooking(), adminId, AdminLogAction.REFUND, refund.getReason());
         entry.setIdempotencyKey(idempotencyKey.toString());
-        entry.setProvider(PaymentProvider.STRIPE);
+        entry.setProvider(refund.getPayment().getProvider());
         entry.setStatus(AdminLogStatus.INITIATED);
         adminAuditLogRepository.save(entry);
     }
 
-    public void logRefundCompleted(Booking booking, String reason, String providerRefundId) {
-        AdminAuditLog entry = startedRefundOr(booking, AdminLogAction.REFUND, reason);
+    public void logRefundCompleted(Refund refund, String providerRefundId) {
+        AdminLogAction action = refund.getKind() == RefundKind.DUPLICATE_PAYMENT
+                ? AdminLogAction.DUPLICATE_PAYMENT_REFUND
+                : AdminLogAction.REFUND;
+        AdminAuditLog entry = startedByAdminOr(refund, action);
         entry.setProviderRefundId(providerRefundId);
         entry.finish(AdminLogStatus.COMPLETED);
         adminAuditLogRepository.save(entry);
     }
 
     public void logRefundFailed(Refund refund, String error) {
-        AdminLogAction action = refund.getKind() == RefundKind.LATE_PAYMENT
-                ? AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED
-                : AdminLogAction.REFUND;
-        AdminAuditLog entry = startedRefundOr(refund.getBooking(), action, refund.getReason());
+        AdminLogAction action = switch (refund.getKind()) {
+            case ADMIN -> AdminLogAction.REFUND;
+            case LATE_PAYMENT -> AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED;
+            case DUPLICATE_PAYMENT -> AdminLogAction.DUPLICATE_PAYMENT_REFUND;
+        };
+        AdminAuditLog entry = startedByAdminOr(refund, action);
         entry.setReason(entry.getReason() + " | ERROR: " + error);
         entry.finish(
                 refund.getStatus() == RefundStatus.NEEDS_PERSON
@@ -79,15 +84,17 @@ public class AdminAuditLogService {
     }
 
     /** Only the first end of an admin's refund closes the entry of that admin. What happens later is the system's. */
-    private AdminAuditLog startedRefundOr(Booking booking, AdminLogAction action, String reason) {
-        return adminAuditLogRepository
-                .findFirstByBookingIdAndActionAndStatusOrderByCreatedAtDesc(
-                        booking.getId(), AdminLogAction.REFUND, AdminLogStatus.INITIATED)
-                .orElseGet(() -> {
-                    AdminAuditLog entry = newBookingEntry(booking, null, action, reason);
-                    entry.setProvider(PaymentProvider.STRIPE);
-                    return entry;
-                });
+    private AdminAuditLog startedByAdminOr(Refund refund, AdminLogAction action) {
+        // A second charge can be paid back while an admin's refund of the same booking is still running.
+        Optional<AdminAuditLog> started = refund.getKind() == RefundKind.DUPLICATE_PAYMENT
+                ? Optional.empty()
+                : adminAuditLogRepository.findFirstByBookingIdAndActionAndStatusOrderByCreatedAtDesc(
+                        refund.getBooking().getId(), AdminLogAction.REFUND, AdminLogStatus.INITIATED);
+        return started.orElseGet(() -> {
+            AdminAuditLog entry = newBookingEntry(refund.getBooking(), null, action, refund.getReason());
+            entry.setProvider(refund.getPayment().getProvider());
+            return entry;
+        });
     }
 
     /** @param adminId null for the system itself */

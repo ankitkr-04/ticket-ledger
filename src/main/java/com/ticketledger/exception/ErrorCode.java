@@ -15,6 +15,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You don't have permission to access this resource"),
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
+    BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
@@ -32,6 +33,9 @@ public enum ErrorCode {
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
     PAYMENT_GATEWAY_PERMANENT_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider refused the request"),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "No matching payment found"),
+    PAYMENT_PROVIDER_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "The payment provider does not answer. Your seats stay held, so please try again."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
     ROLE_REGISTRATION_NOT_ALLOWED(HttpStatus.FORBIDDEN, "This role cannot be chosen at registration"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),

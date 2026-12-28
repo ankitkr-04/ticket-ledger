@@ -60,13 +60,26 @@ ticketledger:
     allow-credentials: true
 
   booking:
-    hold-duration: 15m
+    hold-duration: 10m
     base-price: 10.00
     currency: INR
     idempotency-key-ttl: 24h
     cleanup:
       interval: 1m
       safety-buffer: 30s # Covers late webhooks and clock differences before a hold is released.
+      extra-time: 5m # Only while a bank checks or the payment provider is silent. The owner allows no more.
+      time-budget: 1m # All jobs share one thread. What is left waits for the next run.
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
+
+  payment:
+    provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.
+    follow-up:
+      interval: 1m
+      batch-size: 50
+      time-budget: 1m
+      first-pause: 1m
+      longest-pause: 1h
       lock-at-least-for: 30s
       lock-at-most-for: 10m
 

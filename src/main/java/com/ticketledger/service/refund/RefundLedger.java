@@ -22,12 +22,14 @@ import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.event.AdminAlertEvent;
+import com.ticketledger.domain.event.AutomaticRefundEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
-import com.ticketledger.domain.event.LatePaymentRefusedEvent;
+import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
@@ -56,6 +58,8 @@ public class RefundLedger {
 
     private static final int MOST_DOUBLINGS = 20;
     private static final double SPREAD = 0.2;
+    private static final String SECOND_CHARGE_HINT =
+            "\nThe customer was charged twice, and this is the second payment. The ticket is not affected.";
 
     private final RefundRepository refundRepository;
     private final PaymentRepository paymentRepository;
@@ -71,7 +75,7 @@ public class RefundLedger {
      *
      * @param maySend false if Stripe has accepted it, or could have forgotten our idempotency key
      */
-    public record Claim(RefundOrder order, boolean maySend) {}
+    public record Claim(PaymentProvider provider, RefundOrder order, boolean maySend) {}
 
     /** The caller holds the locks on the payment and the booking. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -82,7 +86,7 @@ public class RefundLedger {
         refundRepository.save(refund);
 
         booking.transitionTo(BookingStatus.REFUND_INITIATED);
-        adminAuditLogService.logRefundStarted(booking, adminId, reason, requestKey);
+        adminAuditLogService.logRefundStarted(refund, adminId, requestKey);
         return refund.getId();
     }
 
@@ -95,7 +99,7 @@ public class RefundLedger {
         booking.transitionTo(BookingStatus.REFUND_REQUIRED);
         booking.setSystemCancellationReason(reason);
         adminAuditLogService.logLatePaymentRefused(booking, reason);
-        eventPublisher.publishEvent(new LatePaymentRefusedEvent(refund.getId()));
+        eventPublisher.publishEvent(new AutomaticRefundEvent(refund.getId()));
     }
 
     /**
@@ -118,6 +122,16 @@ public class RefundLedger {
         alert(refund, "A customer has paid a wrong amount and is owed the money", reason);
     }
 
+    /**
+     * For a charge that we did not open, on top of the one that we did. The caller holds the locks on the payment that
+     * we opened and on the booking, and has just saved the second charge.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestForSecondCharge(Booking booking, Payment secondCharge, String reason) {
+        Refund refund = refundRepository.save(newRefund(RefundKind.DUPLICATE_PAYMENT, booking, secondCharge, reason));
+        eventPublisher.publishEvent(new AutomaticRefundEvent(refund.getId()));
+    }
+
     /** @return empty if somebody else works on it, or it is not due or already finished */
     @Transactional
     public Optional<Claim> claim(UUID refundId) {
@@ -134,7 +148,8 @@ public class RefundLedger {
                 refund.getProviderIdempotencyKey(),
                 refund.getProviderRefundId());
         boolean keyIsRemembered = now.isBefore(startOf(refund).plus(properties.sendFor()));
-        return Optional.of(new Claim(order, refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
+        return Optional.of(new Claim(
+                refund.getPayment().getProvider(), order, refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
     }
 
     /** Safe to call twice, late and in any order: what is finished stays as it is, apart from a refund that failed. */
@@ -256,23 +271,29 @@ public class RefundLedger {
         Payment payment = refund.getPayment();
         payment.setStatus(PaymentStatus.REFUNDED);
         payment.setProviderRefundId(providerRefundId);
+        adminAuditLogService.logRefundCompleted(refund, providerRefundId);
 
         Booking booking = refund.getBooking();
+        String email = userRepository.findEmailAlsoIfDeleted(booking.getUser().getId());
+        Money amount = new Money(refund.getAmount(), refund.getCurrency());
+        if (isSecondCharge(refund)) {
+            eventPublisher.publishEvent(new SecondChargeRefundedEvent(booking.getId(), email, amount));
+            return;
+        }
         booking.transitionTo(BookingStatus.REFUNDED);
         seatOwnershipService.release(booking.getId());
-
-        adminAuditLogService.logRefundCompleted(booking, refund.getReason(), providerRefundId);
-        eventPublisher.publishEvent(new BookingRefundEvent(
-                booking.getId(),
-                userRepository.findEmailAlsoIfDeleted(booking.getUser().getId()),
-                new Money(refund.getAmount(), refund.getCurrency()),
-                refund.getReason(),
-                Instant.now()));
+        eventPublisher.publishEvent(
+                new BookingRefundEvent(booking.getId(), email, amount, refund.getReason(), Instant.now()));
     }
 
-    /** Stripe did not pay. A ticket becomes valid again; a late payer has no ticket, so we still owe the money. */
+    /** Its booking and seats belong to another payment, so nothing here may touch them. */
+    private static boolean isSecondCharge(Refund refund) {
+        return refund.getKind() == RefundKind.DUPLICATE_PAYMENT;
+    }
+
+    /** Stripe did not pay. A ticket becomes valid again; everybody else has no ticket for it, so we still owe it. */
     private void refuse(Refund refund, String reason) {
-        if (refund.getKind() == RefundKind.LATE_PAYMENT || showBeganDuring(refund)) {
+        if (refund.getKind() != RefundKind.ADMIN || showBeganDuring(refund)) {
             askForPerson(refund, reason);
             return;
         }
@@ -304,11 +325,13 @@ public class RefundLedger {
     }
 
     private void askForPerson(Refund refund, String reason) {
-        Booking booking = refund.getBooking();
-        booking.transitionTo(
-                booking.getStatus() == BookingStatus.REFUND_INITIATED
-                        ? BookingStatus.REFUND_FAILED
-                        : BookingStatus.REFUND_REQUIRED_MANUAL);
+        if (!isSecondCharge(refund)) {
+            Booking booking = refund.getBooking();
+            booking.transitionTo(
+                    booking.getStatus() == BookingStatus.REFUND_INITIATED
+                            ? BookingStatus.REFUND_FAILED
+                            : BookingStatus.REFUND_REQUIRED_MANUAL);
+        }
         refund.setStatus(RefundStatus.NEEDS_PERSON);
         refund.setLastError(reason);
         adminAuditLogService.logRefundFailed(refund, reason);
@@ -366,13 +389,14 @@ public class RefundLedger {
                 Booking: %s
                 Refund: %s, %s %s
                 Payment at Stripe: %s
-                Reason: %s""".formatted(
+                Reason: %s%s""".formatted(
                         refund.getBooking().getId(),
                         refund.getId(),
                         refund.getAmount(),
                         refund.getCurrency(),
                         refund.getPayment().getProviderTransactionId(),
-                        reason)));
+                        reason,
+                        isSecondCharge(refund) ? SECOND_CHARGE_HINT : "")));
     }
 
     private @Nullable String emailOfAdmin(Refund refund) {

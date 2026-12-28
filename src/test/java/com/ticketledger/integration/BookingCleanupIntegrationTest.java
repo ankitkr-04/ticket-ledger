@@ -23,6 +23,7 @@ import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
@@ -76,7 +77,7 @@ class BookingCleanupIntegrationTest {
 
         Booking refreshed = bookingRepository.findById(booking.getId()).orElseThrow();
         assertThat(refreshed.getStatus()).isEqualTo(BookingStatus.HELD);
-        verify(paymentGateway, never()).verifyPaymentStatus(anyString());
+        verify(paymentGateway, never()).lookUp(anyString());
     }
 
     @Test
@@ -89,19 +90,19 @@ class BookingCleanupIntegrationTest {
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
         assertThat(refreshedPayment.getStatus()).isEqualTo(PaymentStatus.FAILED);
-        verify(paymentGateway, never()).verifyPaymentStatus(anyString());
+        verify(paymentGateway, never()).lookUp(anyString());
     }
 
     @Test
     @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldReclaimWhenGatewayVerifiesSuccess() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
-        when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending")).thenReturn(paid("10.00"));
+        when(paymentGateway.lookUp("pi_cleanup_pending")).thenReturn(paid("10.00"));
 
         bookingCleanupScheduler.cleanupAndVerifyExpiredBookings();
 
@@ -111,55 +112,53 @@ class BookingCleanupIntegrationTest {
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
         assertThat(paymentRepository
-                        .findByBookingId(booking.getId())
+                        .findOpenedByUs(booking.getId())
                         .orElseThrow()
                         .getStatus())
                 .isEqualTo(PaymentStatus.SUCCESS);
-        verify(paymentGateway).verifyPaymentStatus("pi_cleanup_pending");
+        verify(paymentGateway).lookUp("pi_cleanup_pending");
     }
 
     @Test
     @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldExpireWhenGatewayVerifiesFailure() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
-        when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending"))
-                .thenReturn(new ProviderPayment(PaymentStatus.FAILED, null));
+        when(paymentGateway.lookUp("pi_cleanup_pending")).thenReturn(ProviderPayment.of(ProviderPaymentState.CLOSED));
 
         bookingCleanupScheduler.cleanupAndVerifyExpiredBookings();
 
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
         assertThat(refreshedPayment.getStatus()).isEqualTo(PaymentStatus.FAILED);
-        verify(paymentGateway).verifyPaymentStatus("pi_cleanup_pending");
+        verify(paymentGateway).lookUp("pi_cleanup_pending");
     }
 
     @Test
     @Sql("/sql/seed_test_data.sql")
     void cleanup_shouldWaitWhenGatewayStillPending() {
         Booking booking = createHeldBookingForCleanup(Instant.now().minusSeconds(120), true);
-        when(paymentGateway.verifyPaymentStatus("pi_cleanup_pending"))
-                .thenReturn(new ProviderPayment(PaymentStatus.PENDING, null));
+        when(paymentGateway.lookUp("pi_cleanup_pending")).thenReturn(ProviderPayment.of(ProviderPaymentState.RUNNING));
 
         bookingCleanupScheduler.cleanupAndVerifyExpiredBookings();
 
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findByBookingId(booking.getId()).orElseThrow();
+                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.HELD);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.HELD);
         assertThat(refreshedPayment.getStatus()).isEqualTo(PaymentStatus.PENDING);
-        verify(paymentGateway).verifyPaymentStatus("pi_cleanup_pending");
+        verify(paymentGateway).lookUp("pi_cleanup_pending");
     }
 
     private static ProviderPayment paid(String amount) {
-        return new ProviderPayment(PaymentStatus.SUCCESS, new Money(new BigDecimal(amount), "INR"));
+        return new ProviderPayment(ProviderPaymentState.PAID, new Money(new BigDecimal(amount), "INR"), null, null);
     }
 
     private Booking createHeldBookingForCleanup(Instant lockedUntil, boolean withProviderTransactionId) {

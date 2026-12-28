@@ -1,6 +1,7 @@
 package com.ticketledger.service.gateway.impl.stripe;
 
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -15,13 +16,17 @@ import com.stripe.model.PaymentIntent;
 import com.stripe.model.Refund;
 import com.stripe.model.StripeError;
 import com.stripe.net.RequestOptions;
+import com.stripe.param.PaymentIntentCancelParams;
+import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.PaymentIntentRetrieveParams;
 import com.stripe.param.RefundCreateParams;
 import com.stripe.param.RefundListParams;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.exception.PermanentGatewayException;
+import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.PaymentOrder;
 import com.ticketledger.service.gateway.ProviderPayment;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
@@ -33,13 +38,15 @@ import com.ticketledger.service.gateway.RefundOrder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-@Service
+@Service("STRIPE") // The name of its PaymentProvider
 @RequiredArgsConstructor
 @Slf4j
 public class StripePaymentGateway implements PaymentGateway {
 
     private static final String CHARGE_ALREADY_REFUNDED = "charge_already_refunded";
     private static final String RESOURCE_MISSING = "resource_missing";
+    private static final String DESCRIPTION = "Cinema tickets";
+    private static final String LATEST_CHARGE = "latest_charge";
     private static final Set<Integer> CLEAR_NO = Set.of(400, 402, 404);
 
     private final StripeProperties stripeProperties;
@@ -52,6 +59,82 @@ public class StripePaymentGateway implements PaymentGateway {
         Stripe.setReadTimeout(Math.toIntExact(stripeProperties.readTimeout().toMillis()));
         // By default the library tries three times, so one call can block for minutes. Our jobs repeat instead.
         Stripe.setMaxNetworkRetries(0);
+    }
+
+    /**
+     * Cards only. Not together with {@code automatic_payment_methods}, which would let the dashboard decide. The money
+     * is taken at once, so nothing is ever only authorised.
+     */
+    @Override
+    public OpeningAnswer open(PaymentOrder order) {
+        try {
+            PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
+                    .setAmount(StripeAmounts.toSmallestUnit(order.amount(), order.currency()))
+                    .setCurrency(order.currency().toLowerCase(Locale.ROOT))
+                    .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                    .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.AUTOMATIC_ASYNC)
+                    .setDescription(DESCRIPTION)
+                    .putMetadata(
+                            StripePayments.PAYMENT_ID_METADATA_KEY,
+                            order.paymentId().toString())
+                    .build();
+            RequestOptions options = RequestOptions.builder()
+                    .setIdempotencyKey(order.idempotencyKey())
+                    .build();
+
+            PaymentIntent intent = PaymentIntent.create(params, options);
+            return intent.getId() == null || intent.getClientSecret() == null
+                    ? new OpeningAnswer.Unclear("Stripe named no payment")
+                    : new OpeningAnswer.Opened(intent.getId(), intent.getClientSecret());
+        } catch (StripeException e) {
+            log.warn("Stripe did not open payment {}: {}", order.paymentId(), e.getMessage());
+            return isClearNo(e) ? new OpeningAnswer.Refused(describe(e)) : new OpeningAnswer.Unclear(describe(e));
+        }
+    }
+
+    @Override
+    public ProviderPayment lookUp(String providerTransactionId) {
+        try {
+            PaymentIntentRetrieveParams params = PaymentIntentRetrieveParams.builder()
+                    .addExpand(LATEST_CHARGE)
+                    .build();
+            return StripePayments.read(
+                    PaymentIntent.retrieve(providerTransactionId, params, RequestOptions.getDefault()));
+        } catch (StripeException e) {
+            // We only ask about IDs that Stripe has given to us. So the payment is not gone, but we are asking the
+            // wrong
+            // account, and the customer can still pay.
+            if (RESOURCE_MISSING.equals(e.getCode())) {
+                log.error(
+                        "Stripe does not know payment {}. Does the key belong to another account, or to test mode?",
+                        providerTransactionId);
+                return ProviderPayment.of(ProviderPaymentState.UNKNOWN);
+            }
+            log.warn("Stripe did not say how payment {} stands: {}", providerTransactionId, e.getMessage());
+            return ProviderPayment.of(ProviderPaymentState.UNKNOWN);
+        } catch (RuntimeException e) {
+            log.error("The payment {} from Stripe cannot be read", providerTransactionId, e);
+            return ProviderPayment.of(ProviderPaymentState.UNKNOWN);
+        }
+    }
+
+    /**
+     * Without an idempotency key of our own: Stripe would repeat a stored error 500 for 24 hours, and cancelling twice
+     * does no harm.
+     */
+    @Override
+    public ProviderPayment close(String providerTransactionId) {
+        try {
+            PaymentIntent intent = new PaymentIntent();
+            intent.setId(providerTransactionId);
+            PaymentIntentCancelParams params =
+                    PaymentIntentCancelParams.builder().addExpand(LATEST_CHARGE).build();
+            return StripePayments.read(intent.cancel(params));
+        } catch (StripeException | RuntimeException e) {
+            // Mostly because it was paid or closed in the meantime.
+            log.info("Stripe did not cancel payment {}: {}", providerTransactionId, e.getMessage());
+            return lookUp(providerTransactionId);
+        }
     }
 
     @Override
@@ -132,42 +215,5 @@ public class StripePaymentGateway implements PaymentGateway {
 
     private static String describe(StripeException e) {
         return "Stripe: " + e.getMessage();
-    }
-
-    @Override
-    public ProviderPayment verifyPaymentStatus(String providerTransactionId) {
-        try {
-            PaymentIntent intent = PaymentIntent.retrieve(providerTransactionId);
-            log.info("Stripe payment status for txn {}: {}", providerTransactionId, intent.getStatus());
-
-            PaymentStatus status = mapPaymentIntentStatus(intent.getStatus());
-            return new ProviderPayment(
-                    status, status == PaymentStatus.SUCCESS ? StripePayments.received(intent) : null);
-
-        } catch (StripeException e) {
-            log.error("Stripe payment status check failed for txn {}", providerTransactionId, e);
-
-            // Stripe does not know this payment, so nobody paid and the seat can be released.
-            if (RESOURCE_MISSING.equals(
-                    e.getStripeError() != null ? e.getStripeError().getCode() : null)) {
-                log.warn("Stripe transaction {} not found. Marking as FAILED for cleanup.", providerTransactionId);
-                return new ProviderPayment(PaymentStatus.FAILED, null);
-            }
-
-            if (e.getStatusCode() != null && e.getStatusCode() >= 400 && e.getStatusCode() < 500) {
-                throw new PermanentGatewayException("Stripe: " + e.getMessage(), e);
-            }
-
-            return new ProviderPayment(PaymentStatus.PENDING, null);
-        }
-    }
-
-    static PaymentStatus mapPaymentIntentStatus(String status) {
-        return switch (status) {
-            case "succeeded" -> PaymentStatus.SUCCESS;
-            case "requires_payment_method", "canceled" -> PaymentStatus.FAILED;
-            // Still in progress, or unknown to us: releasing a seat that is being paid for would be worse than waiting.
-            default -> PaymentStatus.PENDING;
-        };
     }
 }

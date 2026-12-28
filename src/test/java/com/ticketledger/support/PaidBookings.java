@@ -57,6 +57,30 @@ public class PaidBookings {
         return hold;
     }
 
+    /** The seat is held, and the customer has opened the payment. The hold ended so many minutes ago. */
+    public Ticket opened(int minutesSinceHold) {
+        Ticket hold = held();
+        jdbc.update(
+                "UPDATE payments SET provider_transaction_id = ?, opened_at = now() WHERE id = ?",
+                hold.transactionId(),
+                hold.paymentId());
+        endHold(hold, minutesSinceHold);
+        return hold;
+    }
+
+    /** @param minutesAgo negative while the hold still runs */
+    public void endHold(Ticket hold, int minutesAgo) {
+        jdbc.update(
+                "UPDATE bookings SET locked_until = now() - make_interval(mins => ?) WHERE id = ?",
+                minutesAgo,
+                hold.bookingId());
+    }
+
+    public String customerEmail(Ticket ticket) {
+        return text(
+                "SELECT email FROM users WHERE id = (SELECT user_id FROM bookings WHERE id = ?)", ticket.bookingId());
+    }
+
     /** The hold is over, and the seat is free again. */
     public Ticket expired() {
         Ticket late = insert("EXPIRED", "FAILED", "AVAILABLE");

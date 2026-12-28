@@ -66,7 +66,31 @@ curl -X POST localhost:8080/api/v1/bookings \
        "seatIds": ["01937b5c-a555-7000-8000-555555555551", "01937b5c-a555-7000-8000-555555555552"]}'
 ```
 
-Send it again and you get `409 SEAT_ALREADY_BOOKED`, because `uuidgen` made a new key. After 15 minutes a job releases the seats. The seeded showtime starts one day after you load it.
+Send it again and you get `409 SEAT_ALREADY_BOOKED`, because `uuidgen` made a new key. After 10 minutes a job releases the seats. The seeded showtime starts one day after you load it.
+
+### Pay for it in Stripe's test mode
+
+There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli) plays the customer. It also brings Stripe's messages to your computer, so you need no public address.
+
+1. Run `stripe login` and choose a sandbox. Put its test key into `.env` as `STRIPE_SECRET_KEY`.
+2. Start this and leave it running. It prints a secret, which stays the same: put it into `.env` as `STRIPE_WEBHOOK_SECRET`, then start the application again.
+
+   ```sh
+   stripe listen --latest \
+     --events=payment_intent.succeeded,payment_intent.payment_failed,refund.created,refund.updated,refund.failed \
+     --forward-to localhost:8080/api/v1/webhooks/stripe
+   ```
+
+3. Hold seats as above and open the payment. The part of `clientSecret` before `_secret_` is the ID of the payment at Stripe.
+
+   ```sh
+   curl -X POST localhost:8080/api/v1/bookings/<bookingId>/payment -H "Authorization: Bearer $TOKEN"
+   stripe payment_intents confirm <pi_...> --payment-method pm_card_visa
+   ```
+
+The booking is now `CONFIRMED`. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
+
+Stripe refuses very small amounts, about 0.50 USD for an account in the USA. If opening gives `502`, start the application with a higher price, for example `TICKETLEDGER_BOOKING_BASEPRICE=200`.
 
 ### If it does not start
 

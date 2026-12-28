@@ -24,9 +24,15 @@ Three promises hold in every case:
 
 | What happens | What we do |
 |---|---|
-| The customer leaves | The hold runs out, and a job releases the seats 30 to 90 seconds later. |
-| The payment fails | The hold stays until it runs out. We store the Stripe ID, so the job can ask later whether another try worked. |
-| The webhook never arrives | The job asks Stripe before it expires a booking, and confirms it if it was paid. See the note below. |
+| Stripe does not answer when the payment is opened | 503, and the seats stay held. The client repeats, and we use the same key, so there is still only one payment. |
+| The hold ends while the payment is being opened | 409. The ID is stored, and a job closes the payment. |
+| The customer leaves | The hold runs out. A job closes the payment and then releases the seats, 30 to 90 seconds later. |
+| A card is declined | The hold stays until it runs out, and the customer can try again with the same payment. |
+| The bank still checks the customer when the hold ends | The seats wait up to 5 more minutes, but never beyond the start of the show. |
+| Stripe is silent when the hold ends | The same 5 minutes. After two questions without an answer, a run of the job asks no more: holds past their extra time expire, the others wait for the next run. The same when a run has used up its time. |
+| Stripe says that it does not know the payment | This proves nothing, because the ID came from Stripe: most likely our key belongs to another account. Treated like silence, with an error in the log. |
+| The seats are released without a clear answer, or the showtime is paused | Another job asks until the payment is paid or closed, first every minute, later every hour. Money that comes is [late](#late-payments). |
+| The webhook never arrives | A job asks Stripe at the end of the hold, and confirms the booking if it was paid. |
 | The webhook arrives twice, also at the same time | The table `webhook_events` knows each event. The second one waits for the first, gets 200 and changes nothing. |
 | Two different events say the same | The payment row is locked, and a payment that already succeeded is left alone. |
 | We cannot work on a webhook now, because a row is locked | Nothing is saved, also not the event. Stripe gets 503 and sends it again. |
@@ -35,10 +41,16 @@ Three promises hold in every case:
 | The amount or the currency is wrong | No ticket, and the seats are released. The refund is stored as `NEEDS_PERSON`, and a person is told once. We do not pay back by ourselves, because this should never happen. |
 | The account of the customer is deleted | No ticket. The seats are released, and the money goes back by itself. |
 | The booking is neither held nor expired | The payment is recorded, and a person is told. |
-| "Failed" arrives after "succeeded" | It is ignored. |
+| "Failed" arrives after "succeeded" | The payment stays paid. Only the try is stored. |
 | The payment succeeds after the hold ran out | [The seats if all are still free, otherwise the money back.](#late-payments) |
+| The customer is charged twice | [The second payment goes back by itself.](#charged-twice) |
+| A refund from the dashboard is reported before the payment | We know the Stripe ID since the payment was opened, so a person is told. |
 
-> The job can only ask Stripe about payments whose Stripe ID we know. That ID is stored when the first webhook about the payment arrives, also if it failed, because [opening a payment](roadmap.md#1-pay-for-a-booking) is not built yet. Until then a lost webhook is not noticed.
+Each try to pay is kept in `payment_attempts`, also if its message comes late or only an answer of Stripe tells us about it.
+
+#### Charged twice
+
+A message about a successful payment names another Stripe ID than the one we opened. This should not happen, because a booking has one payment. If it does, the charge gets a row of its own in `payments`, and a refund of the kind `DUPLICATE_PAYMENT` that is sent after the commit. It never gives a ticket, and never changes the booking, its seats or the first payment, whatever state they are in. If it cannot be paid back, a person is told, and the alert says that the ticket is not affected.
 
 ### While money goes back
 
@@ -47,7 +59,7 @@ Three promises hold in every case:
 | Stripe does not answer, or answers with something that is not a clear no, such as 401, 409, 429 or 5xx | We do not know if the customer was paid. The refund stays `OPEN`, the admin gets 202, and a job goes on. |
 | Stripe accepts the refund but is not finished | `PENDING`, and the admin gets 202. This can take 45 days if our balance at Stripe is too low. After 24 hours a person is told once. |
 | Stripe refuses an admin refund, or it fails | `REFUSED`: the ticket is valid again, the admin is told and may try again with a new key. If the show began in the meantime, a person decides. |
-| Stripe refuses an automatic refund, or it fails | `NEEDS_PERSON`: this customer has no ticket, so we still owe the money. |
+| Stripe refuses an automatic refund, or it fails | `NEEDS_PERSON`: this customer has no ticket for the money, so we still owe it. |
 | No clear answer for 24 hours | `NEEDS_PERSON`, and a person is told. An admin's booking becomes `REFUND_FAILED` and keeps its seats. |
 | The server dies at any moment | The row is in the table. The job goes on with it once the reservation of two minutes is over. If many refunds wait, that takes longer. |
 | Stripe has paid, but we could not save it | The row stays open. The next attempt finds the refund at Stripe and saves it. |
@@ -84,7 +96,7 @@ flowchart TD
 ```
 
 - **All or nothing:** if one of several seats is taken, Anna gets all of the money back and no seat.
-- **Paused or begun:** the money always goes back, also if the seats are free.
+- **Paused or begun:** the money always goes back, also if the seats are free. This holds too if the customer paid in time and we learn of it only now: they never got a confirmation.
 - **The refund is saved with the decision and sent after the commit.** So a slow Stripe never keeps the seats locked, and a server that stops loses nothing.
 - **Traces:** `system_cancellation_reason` of the booking says why, and the audit log has an entry `AUTO_RECLAMATION_CONFLICT`.
 
@@ -96,9 +108,13 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 |---|---|
 | `ConcurrencyIntegrationTest` | Simultaneous bookings, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, the lock order, the database guard |
-| `BookingCleanupIntegrationTest` | Holds that run out, asking Stripe first, the 30 seconds |
+| `PaymentOpeningIntegrationTest` | Opening twice, at once, by somebody else, too late, with a silent Stripe |
+| `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Holds that run out: each answer of Stripe, the 30 seconds, the extra 5 minutes |
+| `PaymentFollowUpIntegrationTest` | Payments after a pause or a silent Stripe, and their late money |
+| `SecondChargeIntegrationTest` | A second charge: repeated, at once, in every state of the booking, and when its refund fails |
+| `PaymentAttemptIntegrationTest` | Each try to pay is stored once |
 | `AdminRefundIntegrationTest` | What an admin is told, repeated and simultaneous requests, twelve refunds with ten connections |
 | `RefundProcessingIntegrationTest` | Timeouts, lost servers, the 24 hours, alerts, one bad row among good ones |
 | `WebhookIntegrationTest` | Messages about payments: twice, at once, unreadable, over a wrong amount, for a deleted customer |
 | `RefundEventIntegrationTest` | Stripe's messages: twice, in any order, and a failure after a success |
-| `StripePaymentGatewayRefundTest` | Which of Stripe's answers is a no, and which is unclear |
+| `StripePaymentGatewayRefundTest`, `StripePaymentGatewayPaymentTest` | Which of Stripe's answers is a no, and which is unclear |

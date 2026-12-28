@@ -26,15 +26,24 @@ sequenceDiagram
         A->>DB: roll back
         A-->>C: 409
     end
-    Note over C,S: Paying at Stripe is not built yet, see the roadmap
+    C->>A: POST /bookings/{id}/payment
+    A->>DB: is it the caller's booking, and does the hold run?
+    A->>S: open the payment, with a key that never changes
+    A->>DB: store its ID, and check the hold again
+    A-->>C: 200 with the client secret
+    C->>S: the customer pays
     S->>A: signed webhook: payment succeeded
     A->>DB: insert the event, unless it exists
     A->>DB: lock payment, then booking
     A->>DB: payment SUCCESS, booking CONFIRMED, seats SOLD
     A-->>S: 200
+    C->>A: GET /bookings/{id}
+    A-->>C: CONFIRMED
 ```
 
 **Holding** (`BookingCreationService`) is one transaction. A crash before the commit leaves nothing behind, and one after it is healed by the idempotency key: the client repeats and gets the stored answer. A lock is waited for at most 3 seconds, and the whole attempt is repeated up to 3 times. Then the client gets 503.
+
+**Opening the payment** (`PaymentOpeningService`) asks Stripe between two transactions, so no lock waits for Stripe. A booking has one payment, and that has one idempotency key for ever: opening again returns the same payment. If the hold ends while Stripe is still answering, we keep the ID and answer 409, and a job closes the payment.
 
 **Paying** (`BookingPaymentService`) starts with a webhook from Stripe. The booking may have moved on in the meantime:
 
@@ -46,7 +55,20 @@ sequenceDiagram
 
 Before that, two checks for `HELD` and `EXPIRED`: if the amount or the currency is not what we asked for, or if the customer's account is deleted, there is no ticket. The seats are released, and the money goes back: [by a person](operations.md#a-message-about-a-payment-needs-a-person) in the first case, by itself in the second. The cleanup job goes the same way when it learns from Stripe that a booking was paid.
 
-**Expiring** (`BookingCleanupScheduler`) runs every minute and looks at holds that ran out more than 30 seconds ago. If a Stripe payment is known, it asks Stripe first and expires only what was not paid.
+If the message is about another payment than the one we opened, the customer was charged twice. That money goes back by itself, and [neither the booking nor its seats change](failure-recovery.md#charged-twice).
+
+**Expiring** (`BookingCleanupScheduler`) runs every minute and looks at holds that ran out more than 30 seconds ago. A payment that was never opened needs no question. Otherwise the seats become free only after we have asked the provider:
+
+| The payment is | What happens |
+|---|---|
+| Paid | The same as after a webhook |
+| Closed: no money can come any more | The booking expires |
+| Open: nobody is paying | We close it, and then act on that answer |
+| Running (the bank checks), or no clear answer | The seats wait, at most 5 minutes from the end of the hold and never beyond the start of the show. Then we try to close it, and the booking expires whatever the answer is |
+
+`locked_until` never changes. During the extra minutes the booking is still `HELD`, with an end in the past.
+
+**Following up** (`PaymentFollowUpScheduler`) asks about each payment that is neither paid nor closed although its booking is not `HELD` any more, for example after a pause or while the provider was silent. The pauses grow up to an hour, and it [never gives up](decisions/011_payments_are_closed_before_seats_are_freed.md).
 
 ## States of a booking
 
@@ -87,7 +109,7 @@ A refund that Stripe refuses puts the booking back to what it was before. `confi
 
 ## States of the others
 
-- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again.
+- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again. `FAILED` is not the end, because the customer can try again; only `closed_at` says that no money can come any more.
 - **Refund:** a row of its own in `refunds`, see [failure recovery](failure-recovery.md#while-money-goes-back).
 - **Showtime:** `ACTIVE` or `PAUSED`. Only an active showtime that has not begun can be booked. It cannot be paused while tickets are sold or a refund by an admin is not finished, because the ticket is valid again if the refund is refused. `INACTIVE` is not used yet.
 
@@ -96,7 +118,7 @@ A refund that Stripe refuses puts the booking back to what it was before. `confi
 Two transactions that lock the same rows in a different order can wait for each other forever. So new code locks in this order, and skips what it does not need:
 
 1. **Webhook event**, only when a provider calls. Nothing else ever locks this row.
-2. **Payment**
+2. **Payment**, several of one booking sorted by ID
 3. **Booking**
 4. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
 5. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between

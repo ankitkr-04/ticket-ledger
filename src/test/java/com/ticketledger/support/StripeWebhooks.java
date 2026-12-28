@@ -59,6 +59,27 @@ public final class StripeWebhooks {
                         eventType);
     }
 
+    /**
+     * A decline, or a success, with what Stripe tells about the try.
+     *
+     * @param chargeId null if the customer failed the check of the bank, because then there is no charge
+     */
+    public static String withTry(String payload, String chargeId, String declineCode) {
+        String charge = chargeId == null ? "null" : "\"" + chargeId + "\"";
+        String details =
+                declineCode == null ? "\"latest_charge\": %s,".formatted(charge) : """
+                        "last_payment_error": {
+                            "type": "card_error", "code": "card_declined", "decline_code": "%s", "charge": %s,
+                            "payment_method": {
+                                "id": "pm_1", "object": "payment_method", "type": "card",
+                                "card": { "last4": "4242" }
+                            }
+                        },""".formatted(declineCode, charge);
+        return payload.replace(
+                "\"object\": \"payment_intent\",",
+                "\"object\": \"payment_intent\", \"payment_method_types\": [\"card\"], " + details);
+    }
+
     private static String newEventId() {
         return "evt_" + UUID.randomUUID();
     }

@@ -39,8 +39,10 @@ class WebhookControllerTest {
                 new PaymentWebhookRequest(
                         UUID.randomUUID(),
                         PaymentStatus.SUCCESS,
+                        PaymentProvider.STRIPE,
                         "pi_controller_test",
-                        new Money(new BigDecimal("250.00"), "INR")));
+                        new Money(new BigDecimal("250.00"), "INR"),
+                        null));
         when(webhookAdapter.parseWebhook(payload, signature)).thenReturn(event);
 
         ResponseEntity<Void> response =

@@ -7,14 +7,15 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
-import org.springframework.data.domain.Pageable;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Booking;
-import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
@@ -23,16 +24,32 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdWithLock(@Param("id") UUID id);
 
+    /**
+     * Holds that ended before the threshold, with what is needed to decide about them. The joins are outer ones, so
+     * that no hold is overlooked because something else is missing or deleted.
+     */
     @Query("""
-                        SELECT b FROM Booking b
-                        WHERE b.status = :status AND b.lockedUntil < :threshold AND b.id > :afterId
-                        ORDER BY b.id ASC
-                        """)
-    List<Booking> findExpiredPage(
-            @Param("status") BookingStatus status,
-            @Param("threshold") Instant threshold,
-            @Param("afterId") UUID afterId,
-            Pageable pageable);
+            SELECT new com.ticketledger.domain.repository.BookingRepository$EndedHold(
+                b.id, b.lockedUntil, s.startTime, p.id, p.provider, p.providerTransactionId)
+            FROM Booking b
+            LEFT JOIN b.showtime s
+            LEFT JOIN Payment p ON p.booking = b AND p.attemptNumber = 1
+            WHERE b.status = 'HELD' AND b.lockedUntil < :threshold AND b.id > :afterId
+            ORDER BY b.id
+            """)
+    List<EndedHold> findEndedHolds(@Param("threshold") Instant threshold, @Param("afterId") UUID afterId, Limit limit);
+
+    record EndedHold(
+            UUID bookingId,
+            Instant lockedUntil,
+            @Nullable Instant showStart,
+            @Nullable UUID paymentId,
+            @Nullable PaymentProvider provider,
+            @Nullable String providerTransactionId) {}
+
+    boolean existsByIdAndUserId(UUID id, UUID userId);
+
+    Optional<Booking> findByIdAndUserId(UUID id, UUID userId);
 
     List<Booking> findByUserIdOrderByCreatedAtDesc(UUID userId);
 

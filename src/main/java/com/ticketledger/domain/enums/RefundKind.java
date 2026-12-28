@@ -4,5 +4,7 @@ public enum RefundKind {
     /** An admin gives the money of a valid ticket back. */
     ADMIN,
     /** The customer paid but got no ticket: mostly too late, or the money was wrong, or their account is deleted. */
-    LATE_PAYMENT
+    LATE_PAYMENT,
+    /** The customer was charged a second time. Has nothing to do with the booking and its seats. */
+    DUPLICATE_PAYMENT
 }

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -37,12 +38,20 @@ public record BookingProperties(
     /**
      * @param interval pause between two runs of the job that releases expired holds
      * @param safetyBuffer extra time after a hold ran out, for late webhooks and clock differences
+     * @param extraTime counted from the end of the hold: how much longer the seats wait at most, while a bank still
+     *     checks or the provider is silent. Never beyond the start of the show.
+     * @param timeBudget after this time a run asks the payment provider no more, because the other jobs wait for the
+     *     same thread
      * @param lockAtLeastFor shortest time one server keeps the job lock
      * @param lockAtMostFor time after which the job lock of a crashed server is released
      */
     public record Cleanup(
             @NotNull @DurationMin(seconds = 1) Duration interval,
             @NotNull @DurationMin Duration safetyBuffer,
+
+            @NotNull @DurationMin @DurationMax(minutes = 5) Duration extraTime,
+
+            @NotNull @DurationMin(seconds = 1) Duration timeBudget,
             @NotNull @DurationMin Duration lockAtLeastFor,
             @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
 }

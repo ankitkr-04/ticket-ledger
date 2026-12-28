@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stripe.Stripe;
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.dto.Money;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderPayment;
@@ -163,7 +163,7 @@ class WebhookIntegrationTest {
         Ticket hold = bookings.held();
         steps.send(StripeWebhooks.payload(StripeWebhooks.FAILED, hold.paymentId(), "pi_first"));
         steps.send(StripeWebhooks.payload(StripeWebhooks.FAILED, hold.paymentId(), "pi_other"));
-        when(gateway.verifyPaymentStatus("pi_first")).thenReturn(paid("250.00"));
+        when(gateway.lookUp("pi_first")).thenReturn(paid("250.00"));
 
         cleanup.cleanupAndVerifyExpiredBookings();
 
@@ -197,7 +197,7 @@ class WebhookIntegrationTest {
     void wrongMoneyThatTheCleanupJobFindsIsReportedOnce(CapturedOutput output) {
         Ticket hold = bookings.held();
         steps.send(StripeWebhooks.payload(StripeWebhooks.FAILED, hold.paymentId(), hold.transactionId()));
-        when(gateway.verifyPaymentStatus(hold.transactionId())).thenReturn(paid("249.99"));
+        when(gateway.lookUp(hold.transactionId())).thenReturn(paid("249.99"));
 
         cleanup.cleanupAndVerifyExpiredBookings();
         cleanup.cleanupAndVerifyExpiredBookings();
@@ -237,7 +237,7 @@ class WebhookIntegrationTest {
     }
 
     private static ProviderPayment paid(String rupees) {
-        return new ProviderPayment(PaymentStatus.SUCCESS, new Money(new BigDecimal(rupees), "INR"));
+        return new ProviderPayment(ProviderPaymentState.PAID, new Money(new BigDecimal(rupees), "INR"), null, null);
     }
 
     private String resultOf(String payload) {
