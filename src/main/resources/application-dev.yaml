@@ -1,5 +1,12 @@
 spring:
+  # Hibernate starts in the background, so the application is ready sooner. A wrong entity or query is reported a
+  # little later. Tests and production start in the strict order.
+  data:
+    jpa:
+      repositories:
+        bootstrap-mode: deferred
   jpa:
+    bootstrap: async
     properties:
       "[hibernate.format_sql]": true
       "[hibernate.highlight_sql]": true

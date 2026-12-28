@@ -2,10 +2,19 @@ package com.ticketledger.dto;
 
 import java.util.UUID;
 
-import jakarta.validation.constraints.NotNull;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.enums.PaymentStatus;
 
+/** @param received what the customer has really paid; null unless the payment succeeded */
 public record PaymentWebhookRequest(
-        @NotNull UUID paymentId, @NotNull PaymentStatus status, String providerTransactionId)
-        implements WebhookRequest {}
+        UUID paymentId,
+        PaymentStatus status,
+        String providerTransactionId,
+        @Nullable Money received) implements WebhookRequest {
+
+    @Override
+    public String reference() {
+        return providerTransactionId;
+    }
+}

@@ -17,7 +17,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `POST /bookings` | Signed in | 201, the booking |
 | `POST /admin/bookings/{id}/refund` | Admin of the theatre | 200 or 202, the refund |
 | `PATCH /admin/showtimes/{id}/status` | Admin of the theatre | 200, what was released |
-| `POST /webhooks/payment` | Stripe only | 200, empty |
+| `POST /webhooks/stripe` | Stripe only | 200, empty |
 
 > **You cannot pay through this API yet.** A booking creates a payment record, but nothing opens the payment at Stripe. Reading, listing and cancelling bookings, and browsing showtimes and seats, are also missing. See the [roadmap](roadmap.md).
 
@@ -146,19 +146,25 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 422 | `IDEMPOTENCY_CONFLICT` | The key belongs to another request |
 | 500 | `INTERNAL_ERROR` | Our fault. Report the request ID. |
 | 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused the refund, and nothing was paid |
-| 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long. Repeat with the same key. |
+| 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat with the same key. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
 
 ## Stripe webhook
 
-Stripe calls `POST /webhooks/payment`. The signature in `Stripe-Signature` is checked against the raw body, so a proxy must not change it.
+Stripe calls `POST /webhooks/stripe`. Each payment provider has an address of its own. The signature in `Stripe-Signature` is checked against the raw body, so a proxy must not change it.
 
 | Event | Effect |
 |---|---|
-| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out |
-| `payment_intent.payment_failed` | The payment is marked as failed; the hold stays until it runs out |
+| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out. If the amount or the currency is wrong, there is no ticket and a person is told. |
+| `payment_intent.payment_failed` | The payment is marked as failed and its Stripe ID is stored; the hold stays until it runs out |
 | `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that was made in Stripe's dashboard for a payment of ours sends an alert. |
-| Anything else | Accepted and ignored |
+| Anything else, or a payment without `metadata.paymentId` | Accepted and ignored |
 
-The payment intent must carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`. The same event may arrive several times.
+The payment intent must carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`.
+
+| Answer | Meaning |
+|---|---|
+| `200` | The event is done, now or earlier. The same event may arrive several times and is worked on once. An event that we cannot read also gets 200, and a person is told, because a repeat would not help. |
+| `400` | The signature is wrong. Nothing is stored. |
+| `500`, `503` | Nothing was saved. Stripe sends the event again. |

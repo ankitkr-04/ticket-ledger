@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Currency;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
@@ -26,6 +27,12 @@ public record BookingProperties(
         @NotNull Currency currency,
         @NotNull @DurationMin(minutes = 1) Duration idempotencyKeyTtl,
         @NotNull @Valid Cleanup cleanup) {
+
+    /** The tables keep two decimals of an amount, so a third one would be lost. */
+    @AssertTrue(message = "must be a currency with at most two decimals") boolean isCurrencyWithTwoDecimalsOrLess() {
+        return currency == null
+                || (currency.getDefaultFractionDigits() >= 0 && currency.getDefaultFractionDigits() <= 2);
+    }
 
     /**
      * @param interval pause between two runs of the job that releases expired holds

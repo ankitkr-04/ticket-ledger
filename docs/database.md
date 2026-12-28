@@ -33,6 +33,7 @@ erDiagram
 | `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The schema allows several per booking, for later retries. The code creates one and in places expects one. |
 | `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
+| `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
 | `refresh_tokens` | Only a SHA-256 hash of the token. |
 | `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`. |
@@ -49,6 +50,7 @@ These hold even if the Java code has a bug:
 | A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
 | A seat exists once per showtime | Unique on showtime, row and number |
 | A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
+| A message of a payment provider is worked on once | Unique on `webhook_events.provider` and `event_id` |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
 | One active account per email | Unique index that ignores deleted users |
 | A payment and a refund are more than zero | Check constraints |
@@ -60,7 +62,7 @@ These hold even if the Java code has a bug:
 - **Deleting:** users, theatres, screens, movies, seat tiers and showtimes get a `deleted_at`. Entities hide those rows with `@SQLRestriction`. Bookings, payments and audit entries are never deleted.
 - **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
 - **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
-- **States** are PostgreSQL enums, except in `refunds` and `admin_audit_log`, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **States** are PostgreSQL enums, except in `refunds`, `webhook_events` and `admin_audit_log`, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
 - **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
 
 ## Adding a migration

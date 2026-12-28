@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
@@ -28,10 +29,13 @@ public class RefundEventHandler {
     private final RefundLedger refundLedger;
     private final ApplicationEventPublisher eventPublisher;
 
-    public void handle(ProviderRefund found) {
-        findOurs(found)
-                .ifPresentOrElse(
-                        refundId -> refundLedger.record(refundId, new Accepted(found)), () -> reportUnknown(found));
+    public WebhookResult handle(ProviderRefund found) {
+        Optional<UUID> ours = findOurs(found);
+        if (ours.isEmpty()) {
+            return reportUnknown(found);
+        }
+        refundLedger.record(ours.get(), new Accepted(found));
+        return WebhookResult.PROCESSED;
     }
 
     /** The name at Stripe comes first: only that row knows whether it has been paid with exactly this refund. */
@@ -45,16 +49,20 @@ public class RefundEventHandler {
     }
 
     /** Somebody has refunded one of our payments in Stripe's dashboard. The booking does not change by itself. */
-    private void reportUnknown(ProviderRefund found) {
+    private WebhookResult reportUnknown(ProviderRefund found) {
         log.warn(
                 "Stripe has a refund {} for {} that we did not ask for: {} {}",
                 found.providerRefundId(),
                 found.providerTransactionId(),
                 found.status(),
                 found.amount());
-        Optional.ofNullable(found.providerTransactionId())
-                .flatMap(paymentRepository::findFirstByProviderTransactionId)
-                .ifPresent(payment -> eventPublisher.publishEvent(alertAbout(found, payment)));
+        Optional<Payment> payment = Optional.ofNullable(found.providerTransactionId())
+                .flatMap(paymentRepository::findFirstByProviderTransactionId);
+        if (payment.isEmpty()) {
+            return WebhookResult.IGNORED;
+        }
+        eventPublisher.publishEvent(alertAbout(found, payment.get()));
+        return WebhookResult.NEEDS_PERSON;
     }
 
     private static AdminAlertEvent alertAbout(ProviderRefund found, Payment payment) {

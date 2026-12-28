@@ -7,8 +7,8 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -57,9 +57,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return answer(ErrorCode.ACCESS_DENIED);
     }
 
-    @ExceptionHandler(PessimisticLockingFailureException.class)
-    public ResponseEntity<Object> handleLockTimeout(PessimisticLockingFailureException ex) {
-        log.warn("Request {} gave up waiting for a lock", requestContext.getRequestId());
+    /** A lock that took too long, or a row that somebody else changed first. A repeat can work. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<Object> handleConcurrencyFailure(ConcurrencyFailureException ex) {
+        log.warn("Request {} lost against another one: {}", requestContext.getRequestId(), ex.getMessage());
         return answer(ErrorCode.CONCURRENCY_FAILURE);
     }
 

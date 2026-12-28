@@ -28,6 +28,7 @@ sequenceDiagram
     end
     Note over C,S: Paying at Stripe is not built yet, see the roadmap
     S->>A: signed webhook: payment succeeded
+    A->>DB: insert the event, unless it exists
     A->>DB: lock payment, then booking
     A->>DB: payment SUCCESS, booking CONFIRMED, seats SOLD
     A-->>S: 200
@@ -41,7 +42,9 @@ sequenceDiagram
 |---|---|
 | `HELD` | Confirms it and marks the seats as sold. If the hold is over and the show has begun, it refunds |
 | `EXPIRED` | Gives the seats back if all are still free, otherwise refunds, see [late payments](failure-recovery.md#late-payments) |
-| Anything else | Records the payment and logs an error for a person to look at |
+| Anything else | Records the payment and tells a person |
+
+Before that, two checks for `HELD` and `EXPIRED`: if the amount or the currency is not what we asked for, or if the customer's account is deleted, there is no ticket. The seats are released, and the money goes back: [by a person](operations.md#a-message-about-a-payment-needs-a-person) in the first case, by itself in the second. The cleanup job goes the same way when it learns from Stripe that a booking was paid.
 
 **Expiring** (`BookingCleanupScheduler`) runs every minute and looks at holds that ran out more than 30 seconds ago. If a Stripe payment is known, it asks Stripe first and expires only what was not paid.
 
@@ -53,9 +56,9 @@ stateDiagram-v2
     HELD --> CONFIRMED: paid
     HELD --> EXPIRED: hold ran out, or showtime paused
     EXPIRED --> CONFIRMED: paid late, seats still free
-    EXPIRED --> REFUND_REQUIRED: paid late, seats taken or show not on sale
+    EXPIRED --> REFUND_REQUIRED: paid, but no ticket
     REFUND_REQUIRED --> REFUNDED: paid back
-    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused, or unclear for a day
+    REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused, unclear for a day, or a wrong amount
     CONFIRMED --> REFUND_INITIATED: admin refund
     REFUND_INITIATED --> REFUNDED: paid back
     REFUND_INITIATED --> CONFIRMED: Stripe refused
@@ -72,7 +75,7 @@ stateDiagram-v2
 | `HELD` | Held | Not paid |
 | `CONFIRMED` | Sold | Paid |
 | `EXPIRED` | Released | Not paid, as far as we know |
-| `REFUND_REQUIRED` | Released | Paid too late; the automatic refund is on its way |
+| `REFUND_REQUIRED` | Released | Paid too late, or the account is deleted; the automatic refund is on its way |
 | `REFUND_INITIATED` | Still sold | Refund is running, which can take weeks if Stripe has to wait for our money |
 | `REFUNDED` | Released | Paid back |
 | `REFUND_FAILED` | Still sold | **Needs a person** |
@@ -92,11 +95,12 @@ A refund that Stripe refuses puts the booking back to what it was before. `confi
 
 Two transactions that lock the same rows in a different order can wait for each other forever. So new code locks in this order, and skips what it does not need:
 
-1. **Payment**
-2. **Booking**
-3. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
-4. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
-5. **Seats**, sorted by ID
+1. **Webhook event**, only when a provider calls. Nothing else ever locks this row.
+2. **Payment**
+3. **Booking**
+4. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
+5. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing in between
+6. **Seats**, sorted by ID
 
 Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
 

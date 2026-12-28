@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -384,8 +386,10 @@ class SeatOwnershipIntegrationTest {
     }
 
     private void pay(Hold hold) {
-        paymentService.processPaymentWebhook(
-                new PaymentWebhookRequest(hold.paymentId(), PaymentStatus.SUCCESS, transactionOf(hold)));
+        BigDecimal price =
+                jdbc.queryForObject("SELECT amount FROM payments WHERE id = ?", BigDecimal.class, hold.paymentId());
+        paymentService.processPaymentWebhook(new PaymentWebhookRequest(
+                hold.paymentId(), PaymentStatus.SUCCESS, transactionOf(hold), new Money(price, "INR")));
     }
 
     private static String transactionOf(Hold hold) {

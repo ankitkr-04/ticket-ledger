@@ -2,73 +2,49 @@ package com.ticketledger.payment.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.domain.event.AdminAlertEvent;
+import com.ticketledger.dto.IgnoredWebhookRequest;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.dto.RefundWebhookRequest;
 import com.ticketledger.dto.WebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.ProviderRefund;
-import com.ticketledger.service.refund.RefundEventHandler;
 import com.ticketledger.support.StripeWebhooks;
 
-@ExtendWith(MockitoExtension.class)
 class StripeWebhookAdapterTest {
 
     private static final String WEBHOOK_SECRET = "whsec_test_secret";
 
-    @Mock
-    private BookingPaymentService bookingPaymentService;
-
-    @Mock
-    private RefundEventHandler refundEventHandler;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
-
-    private StripeWebhookAdapter adapter;
-
-    @BeforeEach
-    void setUp() {
-        StripeProperties properties =
-                new StripeProperties("sk_test_dummy", WEBHOOK_SECRET, Duration.ofSeconds(1), Duration.ofSeconds(1));
-        adapter = new StripeWebhookAdapter(properties, bookingPaymentService, refundEventHandler, eventPublisher);
-    }
+    private final StripeWebhookAdapter adapter = new StripeWebhookAdapter(
+            new StripeProperties("sk_test_dummy", WEBHOOK_SECRET, Duration.ofSeconds(1), Duration.ofSeconds(1)));
 
     @Test
     void parseWebhook_shouldReturnSuccessRequest_whenSignatureAndPayloadAreValid() {
         UUID paymentId = UUID.randomUUID();
         String providerTransactionId = "pi_3MtwBwLkdIwHu7ix28a3tqPa";
         String payload = StripeWebhooks.payload(StripeWebhooks.SUCCEEDED, paymentId, providerTransactionId);
-        String signatureHeader = StripeWebhooks.signature(payload, WEBHOOK_SECRET);
 
-        WebhookRequest parsed = adapter.parseWebhook(payload, signatureHeader);
+        WebhookRequest parsed = parse(payload);
 
         assertThat(parsed).isInstanceOf(PaymentWebhookRequest.class);
         PaymentWebhookRequest request = (PaymentWebhookRequest) parsed;
         assertThat(request.paymentId()).isEqualTo(paymentId);
         assertThat(request.status()).isEqualTo(PaymentStatus.SUCCESS);
         assertThat(request.providerTransactionId()).isEqualTo(providerTransactionId);
+        assertThat(request.received()).isEqualTo(new Money(new BigDecimal("250.00"), "INR"));
     }
 
     @Test
@@ -90,9 +66,8 @@ class StripeWebhookAdapterTest {
         UUID paymentId = UUID.randomUUID();
         String providerTransactionId = "pi_3MtwBwLkdIwHu7ix28a3tqPb";
         String payload = StripeWebhooks.payload(StripeWebhooks.FAILED, paymentId, providerTransactionId);
-        String signatureHeader = StripeWebhooks.signature(payload, WEBHOOK_SECRET);
 
-        WebhookRequest parsed = adapter.parseWebhook(payload, signatureHeader);
+        WebhookRequest parsed = parse(payload);
 
         assertThat(parsed).isInstanceOf(PaymentWebhookRequest.class);
         PaymentWebhookRequest request = (PaymentWebhookRequest) parsed;
@@ -101,28 +76,15 @@ class StripeWebhookAdapterTest {
         assertThat(request.providerTransactionId()).isEqualTo(providerTransactionId);
     }
 
-    @Test
-    void dispatchWebhook_shouldDelegateToBookingPaymentService() {
-        PaymentWebhookRequest request =
-                new PaymentWebhookRequest(UUID.randomUUID(), PaymentStatus.SUCCESS, "pi_dispatch_test");
-
-        adapter.dispatchWebhook(request);
-
-        verify(bookingPaymentService).processPaymentWebhook(request);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"refund.created", "refund.updated", "refund.failed"})
-    void refundEventIsReadAndHandedOver(String eventType) {
+    void refundEventIsRead(String eventType) {
         UUID refundId = UUID.randomUUID();
         String payload = StripeWebhooks.refundPayload(eventType, "re_1", refundId, "pi_1", "failed");
 
-        WebhookRequest request = adapter.parseWebhook(payload, StripeWebhooks.signature(payload, WEBHOOK_SECRET));
-        adapter.dispatchWebhook(request);
-
-        verify(refundEventHandler)
-                .handle(new ProviderRefund(
-                        "re_1", refundId, "pi_1", GatewayStatus.FAILED, new BigDecimal("250.00"), null));
+        assertThat(parse(payload))
+                .isEqualTo(new RefundWebhookRequest(new ProviderRefund(
+                        "re_1", refundId, "pi_1", GatewayStatus.FAILED, new BigDecimal("250.00"), null)));
     }
 
     @Test
@@ -130,7 +92,7 @@ class StripeWebhookAdapterTest {
         String payload = StripeWebhooks.refundPayload("refund.updated", "re_1", null, "pi_1", "pending")
                 .replace("\"metadata\": {}", "\"metadata\": { \"refundId\": \"no UUID\" }");
 
-        WebhookRequest request = adapter.parseWebhook(payload, StripeWebhooks.signature(payload, WEBHOOK_SECRET));
+        WebhookRequest request = parse(payload);
 
         assertThat(request)
                 .isInstanceOfSatisfying(
@@ -139,15 +101,14 @@ class StripeWebhookAdapterTest {
     }
 
     @Test
-    void refundEventThatCannotBeReadAlertsAPersonAndIsNoError() {
-        String payload = StripeWebhooks.refundPayload("refund.failed", "re_1", null, "pi_1", "failed")
-                .replace("25000", "\"a lot\"");
+    void typeThatWeDoNotUseIsIgnored() {
+        String payload = StripeWebhooks.payload("customer.created", UUID.randomUUID(), "pi_1");
 
-        assertThat(adapter.parseWebhook(payload, StripeWebhooks.signature(payload, WEBHOOK_SECRET)))
-                .isNull();
+        assertThat(parse(payload)).isEqualTo(new IgnoredWebhookRequest(null));
+    }
 
-        ArgumentCaptor<AdminAlertEvent> alert = ArgumentCaptor.forClass(AdminAlertEvent.class);
-        verify(eventPublisher).publishEvent(alert.capture());
-        assertThat(alert.getValue().message()).contains("evt_test_456");
+    private WebhookRequest parse(String payload) {
+        return adapter.parseWebhook(payload, StripeWebhooks.signature(payload, WEBHOOK_SECRET))
+                .request();
     }
 }

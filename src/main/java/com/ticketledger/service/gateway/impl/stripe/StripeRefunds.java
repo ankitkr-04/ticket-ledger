@@ -1,6 +1,5 @@
 package com.ticketledger.service.gateway.impl.stripe;
 
-import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,7 +22,7 @@ public final class StripeRefunds {
                 ourId(refund.getMetadata()),
                 refund.getPaymentIntent(),
                 GatewayStatus.ofStripeRefund(refund.getStatus()),
-                BigDecimal.valueOf(refund.getAmount(), 2),
+                StripeAmounts.fromSmallestUnit(refund.getAmount(), refund.getCurrency()),
                 refund.getFailureReason());
     }
 
