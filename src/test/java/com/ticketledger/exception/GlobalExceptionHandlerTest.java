@@ -1,15 +1,25 @@
 package com.ticketledger.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Objects;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.service.context.BookingRequestContext;
 
@@ -39,5 +49,26 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode().value()).isEqualTo(409);
         assertThat(Objects.toString(response.getBody())).doesNotContain(INTERNAL);
+    }
+
+    @Test
+    void versionConflictAsksTheClientToRepeat() throws Exception {
+        var server = MockMvcBuilders.standaloneSetup(new ConflictingController())
+                .setControllerAdvice(handler)
+                .build();
+
+        server.perform(get("/conflict"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("CONCURRENCY_FAILURE"))
+                .andExpect(content().string(not(containsString(INTERNAL))));
+    }
+
+    @RestController
+    static class ConflictingController {
+
+        @GetMapping("/conflict")
+        void conflict() {
+            throw new OptimisticLockingFailureException(INTERNAL);
+        }
     }
 }

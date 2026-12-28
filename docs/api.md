@@ -146,7 +146,7 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 422 | `IDEMPOTENCY_CONFLICT` | The key belongs to another request |
 | 500 | `INTERNAL_ERROR` | Our fault. Report the request ID. |
 | 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused the refund, and nothing was paid |
-| 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long. Repeat with the same key. |
+| 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat with the same key. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
 
