@@ -20,7 +20,9 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | Deadlock, or a lock held longer than 3 seconds | Retried up to 3 times, then 503 so the client can back off |
 | The client retries a booking | The first response is returned. No second booking. |
 | Stripe sends the same success twice | The payment row is locked first, and a payment already successful is left alone |
-| The customer leaves without paying | A job expires the hold and releases the seats |
+| The customer leaves without paying | A job closes the payment at Stripe, and only then releases the seats |
+| The bank is still checking when the hold ends | The seats wait up to 5 more minutes, once |
+| A customer is charged twice for one booking | The second charge is paid back, and the ticket stays valid |
 | Payment succeeds after the hold expired | The customer gets the seats if all are still free |
 | One of the seats was taken since | Whoever has it keeps it, and the late payment is refunded after commit |
 | A bug tries to give a seat to a second booking | A unique index in PostgreSQL refuses it |
@@ -47,12 +49,16 @@ sequenceDiagram
     else a seat is taken
         A-->>C: 409
     end
+    C->>A: POST /bookings/{id}/payment
+    A->>S: open the payment, outside any transaction
+    A-->>C: 200 with clientSecret
+    C->>S: pays
     S->>A: signed webhook, payment succeeded
     A->>DB: lock payment, then booking
     A->>DB: booking CONFIRMED, seats SOLD
 ```
 
-The hold lasts 15 minutes. Key, seats, booking and payment are written in one transaction, so a crash leaves all of them or none.
+The hold lasts 10 minutes. Key, seats, booking and payment are written in one transaction, so a crash leaves all of them or none.
 
 ### Booking states
 
@@ -75,13 +81,13 @@ stateDiagram-v2
 
 ### When a hold runs out
 
-Every minute, a job looks at holds that ran out at least 30 seconds ago. If it knows the Stripe payment, it asks Stripe what happened before touching anything:
+Every minute, a job looks at holds that ran out at least 30 seconds ago. If the customer had opened the payment, it asks Stripe before touching anything:
 
-- **Failed:** the booking expires and the seats are released.
-- **Still pending:** nothing changes until the next run.
-- **Succeeded:** the booking is confirmed, because the seats were still held for it.
+- **Paid:** the booking is confirmed, because the seats were still held for it. If the show has begun by then, the money goes back.
+- **Nobody is paying:** the payment is closed at Stripe, then the seats are released.
+- **The bank is checking, or Stripe does not answer:** the seats wait up to 5 more minutes, but never past the start of the show. Then they are released.
 
-The buffer covers slow webhooks and clock differences. If a payment arrives after the seats were released, [decision 008](docs/decisions/008_late_payments_never_displace.md) says who gets them.
+A second job keeps asking about every payment that is neither paid nor surely closed. [Decision 011](docs/decisions/011_payments_are_closed_before_seats_are_freed.md) gives the reasons, and [decision 008](docs/decisions/008_late_payments_never_displace.md) says who gets the seats if money still arrives late.
 
 ### Why these choices
 
@@ -102,6 +108,8 @@ Base path `/api/v1`.
 | POST | `/auth/register`, `/auth/login`, `/auth/refresh` | Anyone |
 | POST | `/auth/logout` | Signed in |
 | POST | `/bookings` | Signed in, with `Idempotency-Key` |
+| GET | `/bookings/{id}` | The customer who made it |
+| POST | `/bookings/{id}/payment` | The customer who made it |
 | POST | `/webhooks/stripe` | Stripe, by signature |
 | POST | `/admin/bookings/{id}/refund` | Admin |
 | PATCH | `/admin/showtimes/{id}/status` | Admin |
@@ -143,13 +151,15 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flywa
 ./gradlew test    # needs Docker
 ```
 
-More than 180 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 300 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
 | `ConcurrencyIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
-| `BookingCleanupIntegrationTest` | Expired holds, verification at Stripe, the 30-second buffer |
+| `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Expired holds, asking Stripe first, the extra minutes, the 30-second buffer |
+| `PaymentOpeningIntegrationTest`, `PaymentFollowUpIntegrationTest` | Opening a payment, a silent provider, payments that are not surely closed |
+| `SecondChargeIntegrationTest` | A second charge never touches the ticket |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
 | `AdminSecurityIntegrationTest` | Theatre-level access |
@@ -161,7 +171,7 @@ More than 180 tests. Integration tests run against real PostgreSQL through Testc
 ```
 src/main/java/com/ticketledger
 ├── api/          routes and API documentation as interfaces, controllers below
-├── service/      booking, reclamation, refunds, schedulers, gateway
+├── service/      booking, refunds, schedulers, payment gateway
 ├── payment/      Stripe webhook adapter
 ├── domain/       entities, repositories, events, state rules
 ├── security/     filter chains, tokens, passwords
@@ -174,8 +184,8 @@ docs/             guides, design documents, decision records
 
 This project is in development and has not run in production.
 
-- **Paying is half built.** Stripe's webhooks are handled, but no payment is opened at Stripe yet, so a customer cannot pay.
-- **No endpoints yet** to browse films, showtimes and seats, to read or cancel a booking, or to create theatres and showtimes.
+- **Never run against the real Stripe.** The tests use a stand-in, and there is no frontend to pay with. Cards are the only payment method.
+- **No endpoints yet** to browse films, showtimes and seats, to list or cancel bookings, or to create theatres and showtimes.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
 - **Email is a mock** that writes to the log.
 
