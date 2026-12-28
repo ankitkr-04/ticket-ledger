@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.annotation.BusinessMetric;
 import com.ticketledger.config.BookingProperties;
+import com.ticketledger.config.PaymentProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.IdempotencyKey;
@@ -26,7 +27,6 @@ import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.repository.BookingRepository;
@@ -59,6 +59,7 @@ public class BookingCreationService {
     private final BookingSeatRepository bookingSeatRepository;
 
     private final BookingProperties bookingProperties;
+    private final PaymentProperties paymentProperties;
 
     private final IdempotencyService idempotencyService;
     private final JsonMapper jsonMapper;
@@ -185,7 +186,7 @@ public class BookingCreationService {
         payment.setBooking(booking);
         payment.setAmount(amount);
         payment.setCurrency(bookingProperties.currency().getCurrencyCode());
-        payment.setProvider(PaymentProvider.STRIPE);
+        payment.setProvider(paymentProperties.provider());
         payment.setStatus(PaymentStatus.PENDING);
         return paymentRepository.save(payment);
     }

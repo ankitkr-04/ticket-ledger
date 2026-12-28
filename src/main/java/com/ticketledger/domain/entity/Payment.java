@@ -33,6 +33,9 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Payment extends BaseEntity {
 
+    /** The payment that we open for the booking. A higher number is another charge for the same booking. */
+    public static final int OPENED_BY_US = 1;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id", nullable = false)
     private Booking booking;
@@ -69,13 +72,29 @@ public class Payment extends BaseEntity {
     private @Nullable Instant providerCapturedAt;
 
     @Column(name = "attempt_number", nullable = false)
-    private Integer attemptNumber = 1;
+    private Integer attemptNumber = OPENED_BY_US;
+
+    /** Set once, together with the ID of the provider. */
+    @Column(name = "opened_at")
+    private @Nullable Instant openedAt;
+
+    /** Without it the payment could still be paid, also if its status is FAILED. */
+    @Column(name = "closed_at")
+    private @Nullable Instant closedAt;
+
+    @Column(name = "next_check_at", nullable = false)
+    private Instant nextCheckAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
-    /** Set once the customer has paid. Without it there is nothing to ask the provider about. */
+    /** After FAILED the customer can still try again. */
+    public boolean isUnpaid() {
+        return status == PaymentStatus.PENDING || status == PaymentStatus.FAILED;
+    }
+
+    /** Set once the payment is opened at the provider. Without it there is nothing to ask the provider about. */
     public String requireProviderTransactionId() {
         if (providerTransactionId == null) {
             throw new IllegalStateException("Payment " + getId() + " has no provider transaction");

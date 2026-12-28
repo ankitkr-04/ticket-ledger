@@ -22,6 +22,7 @@ import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
@@ -71,7 +72,7 @@ public class RefundLedger {
      *
      * @param maySend false if Stripe has accepted it, or could have forgotten our idempotency key
      */
-    public record Claim(RefundOrder order, boolean maySend) {}
+    public record Claim(PaymentProvider provider, RefundOrder order, boolean maySend) {}
 
     /** The caller holds the locks on the payment and the booking. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -134,7 +135,8 @@ public class RefundLedger {
                 refund.getProviderIdempotencyKey(),
                 refund.getProviderRefundId());
         boolean keyIsRemembered = now.isBefore(startOf(refund).plus(properties.sendFor()));
-        return Optional.of(new Claim(order, refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
+        return Optional.of(new Claim(
+                refund.getPayment().getProvider(), order, refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
     }
 
     /** Safe to call twice, late and in any order: what is finished stays as it is, apart from a refund that failed. */

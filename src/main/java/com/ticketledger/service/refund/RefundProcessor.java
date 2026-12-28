@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.RefundAnswer;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.refund.RefundLedger.Claim;
@@ -22,7 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class RefundProcessor {
 
     private final RefundLedger refundLedger;
-    private final PaymentGateway paymentGateway;
+    private final PaymentGateways gateways;
 
     /** Does not throw: whatever goes wrong, the refund stays in the table and a job repeats it. */
     public void process(UUID refundId) {
@@ -40,17 +41,16 @@ public class RefundProcessor {
      */
     private RefundAnswer ask(Claim claim) {
         try {
-            return paymentGateway.findRefund(claim.order()).orElseGet(() -> send(claim));
+            PaymentGateway gateway = gateways.of(claim.provider());
+            return gateway.findRefund(claim.order()).orElseGet(() -> send(gateway, claim));
         } catch (RuntimeException e) {
             log.error("Refund {} got no answer", claim.order().refundId(), e);
             return new Unclear("No answer: " + e);
         }
     }
 
-    private RefundAnswer send(Claim claim) {
-        return claim.maySend()
-                ? paymentGateway.refund(claim.order())
-                : new Unclear("Stripe lists no refund for this payment");
+    private static RefundAnswer send(PaymentGateway gateway, Claim claim) {
+        return claim.maySend() ? gateway.refund(claim.order()) : new Unclear("Stripe lists no refund for this payment");
     }
 
     private void postpone(UUID refundId, RuntimeException cause) {

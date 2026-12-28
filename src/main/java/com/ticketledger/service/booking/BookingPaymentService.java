@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
@@ -26,6 +29,8 @@ import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.gateway.ProviderAttempt;
+import com.ticketledger.service.gateway.ProviderPayment;
 import com.ticketledger.service.refund.RefundLedger;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +51,7 @@ public class BookingPaymentService {
     private final UserRepository userRepository;
     private final SeatOwnershipService seatOwnershipService;
     private final RefundLedger refundLedger;
+    private final PaymentAttemptService attemptService;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -59,10 +65,10 @@ public class BookingPaymentService {
             return reportUnknown(request);
         }
         Payment payment = found.get();
+        attemptService.record(payment, request.provider(), request.attempt());
 
-        // Paid or refunded already: the provider repeats messages, also days later. After FAILED the customer can try
-        // again.
-        if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
+        // Paid or refunded already: the provider repeats messages, also days later.
+        if (!payment.isUnpaid()) {
             return WebhookResult.PROCESSED;
         }
 
@@ -71,6 +77,45 @@ public class BookingPaymentService {
             case FAILED -> recordDecline(payment, request);
             default -> WebhookResult.IGNORED;
         };
+    }
+
+    /**
+     * For the jobs and for opening a payment again: what the provider has answered instead of sent. Changes nothing
+     * about the booking unless the customer has paid.
+     */
+    @Transactional
+    public void recordAnswer(UUID paymentId, String providerTransactionId, ProviderPayment answer) {
+        Payment payment = paymentRepository.findByIdWithLock(paymentId).orElseThrow();
+        if (answer.state() == ProviderPaymentState.PAID) {
+            processPaymentWebhook(new PaymentWebhookRequest(
+                    paymentId,
+                    PaymentStatus.SUCCESS,
+                    payment.getProvider(),
+                    providerTransactionId,
+                    answer.received(),
+                    answer.latestAttempt()));
+            return;
+        }
+        attemptService.record(payment, payment.getProvider(), answer.latestAttempt());
+        if (answer.state() == ProviderPaymentState.CLOSED && payment.getClosedAt() == null) {
+            payment.setClosedAt(Instant.now());
+        }
+    }
+
+    private static void markPaid(Payment payment, @Nullable ProviderAttempt attempt) {
+        payment.setStatus(PaymentStatus.SUCCESS);
+        if (attempt != null) {
+            payment.setMethod(attempt.method());
+            payment.setProviderCapturedAt(attempt.occurredAt());
+        }
+    }
+
+    private Booking lockBookingOf(Payment payment) {
+        UUID bookingId = payment.getBooking().getId();
+        return bookingRepository
+                .findByIdWithLock(bookingId)
+                .orElseThrow(
+                        () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
     }
 
     private WebhookResult reportUnknown(PaymentWebhookRequest request) {
@@ -98,15 +143,10 @@ public class BookingPaymentService {
     }
 
     private WebhookResult recordSuccess(Payment payment, PaymentWebhookRequest request, Money received) {
-        Booking booking = bookingRepository
-                .findByIdWithLock(payment.getBooking().getId())
-                .orElseThrow(() -> new ApplicationException(
-                        ErrorCode.BOOKING_NOT_FOUND,
-                        Map.of("bookingId", payment.getBooking().getId())));
+        Booking booking = lockBookingOf(payment);
 
-        payment.setStatus(PaymentStatus.SUCCESS);
+        markPaid(payment, request.attempt());
         payment.setProviderTransactionId(request.providerTransactionId());
-        payment.setProviderCapturedAt(Instant.now());
 
         if (booking.getStatus() != BookingStatus.HELD && booking.getStatus() != BookingStatus.EXPIRED) {
             alertAboutState(booking, payment, received);

@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Refund;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.RefundStatus;
 
 public interface RefundRepository extends JpaRepository<Refund, UUID> {
@@ -54,14 +55,20 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
 
     Optional<Refund> findByRequestKey(UUID requestKey);
 
-    @Query("SELECT r.id FROM Refund r WHERE r.providerRefundId = :providerRefundId")
-    List<UUID> findIdsByProviderRefundId(@Param("providerRefundId") String providerRefundId);
+    @Query("""
+            SELECT r.id FROM Refund r
+            WHERE r.payment.provider = :provider AND r.providerRefundId = :providerRefundId
+            """)
+    List<UUID> findIdsByProviderRefundId(
+            @Param("provider") PaymentProvider provider, @Param("providerRefundId") String providerRefundId);
 
     @Query("""
             SELECT r.id FROM Refund r
-            WHERE r.payment.providerTransactionId = :providerTransactionId AND r.status <> RefundStatus.REFUSED
+            WHERE r.payment.provider = :provider AND r.payment.providerTransactionId = :providerTransactionId
+              AND r.status <> RefundStatus.REFUSED
             """)
-    List<UUID> findIdsByProviderTransactionId(@Param("providerTransactionId") String providerTransactionId);
+    List<UUID> findIdsByProviderTransactionId(
+            @Param("provider") PaymentProvider provider, @Param("providerTransactionId") String providerTransactionId);
 
     long countByStatus(RefundStatus status);
 

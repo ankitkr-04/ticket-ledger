@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
@@ -389,7 +390,12 @@ class SeatOwnershipIntegrationTest {
         BigDecimal price =
                 jdbc.queryForObject("SELECT amount FROM payments WHERE id = ?", BigDecimal.class, hold.paymentId());
         paymentService.processPaymentWebhook(new PaymentWebhookRequest(
-                hold.paymentId(), PaymentStatus.SUCCESS, transactionOf(hold), new Money(price, "INR")));
+                hold.paymentId(),
+                PaymentStatus.SUCCESS,
+                PaymentProvider.STRIPE,
+                transactionOf(hold),
+                new Money(price, "INR"),
+                null));
     }
 
     private static String transactionOf(Hold hold) {

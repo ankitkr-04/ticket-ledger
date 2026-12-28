@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.PaymentRepository;
@@ -29,27 +30,27 @@ public class RefundEventHandler {
     private final RefundLedger refundLedger;
     private final ApplicationEventPublisher eventPublisher;
 
-    public WebhookResult handle(ProviderRefund found) {
-        Optional<UUID> ours = findOurs(found);
+    public WebhookResult handle(PaymentProvider provider, ProviderRefund found) {
+        Optional<UUID> ours = findOurs(provider, found);
         if (ours.isEmpty()) {
-            return reportUnknown(found);
+            return reportUnknown(provider, found);
         }
         refundLedger.record(ours.get(), new Accepted(found));
         return WebhookResult.PROCESSED;
     }
 
     /** The name at Stripe comes first: only that row knows whether it has been paid with exactly this refund. */
-    private Optional<UUID> findOurs(ProviderRefund found) {
-        return refundRepository.findIdsByProviderRefundId(found.providerRefundId()).stream()
+    private Optional<UUID> findOurs(PaymentProvider provider, ProviderRefund found) {
+        return refundRepository.findIdsByProviderRefundId(provider, found.providerRefundId()).stream()
                 .findFirst()
                 .or(() -> Optional.ofNullable(found.refundId()).filter(refundRepository::existsById))
                 .or(() -> Optional.ofNullable(found.providerTransactionId())
-                        .flatMap(id -> refundRepository.findIdsByProviderTransactionId(id).stream()
+                        .flatMap(id -> refundRepository.findIdsByProviderTransactionId(provider, id).stream()
                                 .findFirst()));
     }
 
     /** Somebody has refunded one of our payments in Stripe's dashboard. The booking does not change by itself. */
-    private WebhookResult reportUnknown(ProviderRefund found) {
+    private WebhookResult reportUnknown(PaymentProvider provider, ProviderRefund found) {
         log.warn(
                 "Stripe has a refund {} for {} that we did not ask for: {} {}",
                 found.providerRefundId(),
@@ -57,7 +58,7 @@ public class RefundEventHandler {
                 found.status(),
                 found.amount());
         Optional<Payment> payment = Optional.ofNullable(found.providerTransactionId())
-                .flatMap(paymentRepository::findFirstByProviderTransactionId);
+                .flatMap(id -> paymentRepository.findByProviderAndProviderTransactionId(provider, id));
         if (payment.isEmpty()) {
             return WebhookResult.IGNORED;
         }

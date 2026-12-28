@@ -51,7 +51,7 @@ public class WebhookService {
     private WebhookResult work(ProviderEvent event) {
         return switch (event.request()) {
             case PaymentWebhookRequest payment -> bookingPaymentService.processPaymentWebhook(payment);
-            case RefundWebhookRequest(var refund) -> refundEventHandler.handle(refund);
+            case RefundWebhookRequest(var refund) -> refundEventHandler.handle(event.provider(), refund);
             case IgnoredWebhookRequest(var reference) -> {
                 log.info("Event {} ({}) about {} is ignored", event.eventId(), event.type(), reference);
                 yield WebhookResult.IGNORED;
