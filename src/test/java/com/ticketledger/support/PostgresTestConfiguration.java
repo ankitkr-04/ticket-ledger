@@ -1,5 +1,6 @@
 package com.ticketledger.support;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 
@@ -21,7 +22,9 @@ public class PostgresTestConfiguration {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer(DockerImageName.parse(imageFromCompose()));
+        // In memory, because it starts faster and nothing here outlives the tests.
+        return new PostgreSQLContainer(DockerImageName.parse(imageFromCompose()))
+                .withTmpFs(Map.of("/var/lib/postgresql", "rw"));
     }
 
     /** Read from the Compose file, so tests and development cannot end up on different versions. */
