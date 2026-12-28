@@ -20,14 +20,25 @@ class BookingPropertiesTest {
         assertThat(problemsWith("KWD")).containsExactly("must be a currency with at most two decimals");
     }
 
+    /** The owner allows five minutes, so that nobody waits longer for a seat. */
+    @Test
+    void refusesMoreExtraTimeThanTheOwnerAllows() {
+        assertThat(problemsWith("INR", Duration.ofMinutes(5))).isEmpty();
+        assertThat(problemsWith("INR", Duration.ofMinutes(6))).hasSize(1);
+    }
+
     private static List<String> problemsWith(String currency) {
+        return problemsWith(currency, Duration.ofMinutes(1));
+    }
+
+    private static List<String> problemsWith(String currency, Duration extraTime) {
         Duration minute = Duration.ofMinutes(1);
         BookingProperties properties = new BookingProperties(
                 minute,
                 BigDecimal.TEN,
                 Currency.getInstance(currency),
                 minute,
-                new BookingProperties.Cleanup(minute, minute, minute, minute));
+                new BookingProperties.Cleanup(minute, minute, extraTime, minute, minute, minute));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             return factory.getValidator().validate(properties).stream()
                     .map(ConstraintViolation::getMessage)

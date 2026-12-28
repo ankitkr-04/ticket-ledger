@@ -16,12 +16,12 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008, 009 and 010 are newer and right. Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 011 are newer and right. Known differences:
 
 | Document | What is different today |
 |---|---|
 | [002 Lifecycle states](architecture/002_lifecycle_states.md) | Nobody is displaced any more, see [decision 008](decisions/008_late_payments_never_displace.md) |
-| [003 Sequence flows](architecture/003_sequence_flows.md) | A hold lasts 15 minutes, not 10. Flows A.1, C, E and F are not built, and flow A does not call Stripe yet. |
+| [003 Sequence flows](architecture/003_sequence_flows.md) | Flows E and F are not built. The payment is opened with a call of its own, see [decision 011](decisions/011_payments_are_closed_before_seats_are_freed.md), and the same call replaces flow A.1. |
 | [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
 | [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. The format changed too, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
 | [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt |

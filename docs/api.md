@@ -77,7 +77,7 @@ Idempotency-Key: 6f1c1c1e-5c0a-4a36-9f0e-0b8d1f8f3a10
 { "showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"] }
 ```
 
-You get all seats or none, 1 to 10 at a time. The answer contains the booking with status `HELD`, the seats with their prices, the total, and `expiresAt`. The hold lasts 15 minutes and is not extended.
+You get all seats or none, 1 to 10 at a time. The answer contains the booking with status `HELD`, the seats with their prices, the total, and `expiresAt`. The hold lasts 10 minutes and is not extended.
 
 ### Retry safely with the idempotency key
 

@@ -66,7 +66,7 @@ curl -X POST localhost:8080/api/v1/bookings \
        "seatIds": ["01937b5c-a555-7000-8000-555555555551", "01937b5c-a555-7000-8000-555555555552"]}'
 ```
 
-Send it again and you get `409 SEAT_ALREADY_BOOKED`, because `uuidgen` made a new key. After 15 minutes a job releases the seats. The seeded showtime starts one day after you load it.
+Send it again and you get `409 SEAT_ALREADY_BOOKED`, because `uuidgen` made a new key. After 10 minutes a job releases the seats. The seeded showtime starts one day after you load it.
 
 ### If it does not start
 
