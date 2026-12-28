@@ -39,7 +39,7 @@ class StripePaymentGatewayRefundTest {
 
     private static final UUID REFUND_ID = UUID.fromString("01937b5c-c111-7000-8000-000000000001");
     private static final RefundOrder ORDER =
-            new RefundOrder(REFUND_ID, "pi_abc", new BigDecimal("20.50"), "refund-1", null);
+            new RefundOrder(REFUND_ID, "pi_abc", new BigDecimal("20.50"), "INR", "refund-1", null);
     private static final String EMPTY_LIST = list();
 
     private final StripePaymentGateway gateway = new StripePaymentGateway(
@@ -241,7 +241,7 @@ class StripePaymentGatewayRefundTest {
     @Test
     void findsTheRefundByHandAgainThatWeKnowAlready() {
         answerToList = exchange -> reply(exchange, 200, list(refund("re_known", "canceled", 2050, null)));
-        var order = new RefundOrder(REFUND_ID, "pi_abc", new BigDecimal("20.50"), "refund-1", "re_known");
+        var order = new RefundOrder(REFUND_ID, "pi_abc", new BigDecimal("20.50"), "INR", "refund-1", "re_known");
 
         assertThat(foundId(order)).isEqualTo("re_known");
     }

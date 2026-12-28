@@ -58,7 +58,7 @@ public class StripePaymentGateway implements PaymentGateway {
         try {
             RefundCreateParams params = RefundCreateParams.builder()
                     .setPaymentIntent(order.providerTransactionId())
-                    .setAmount(order.amount().movePointRight(2).longValueExact())
+                    .setAmount(StripeAmounts.toSmallestUnit(order.amount(), order.currency()))
                     .putMetadata(
                             StripeRefunds.REFUND_ID_METADATA_KEY,
                             order.refundId().toString())

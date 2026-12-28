@@ -13,5 +13,6 @@ public record RefundOrder(
         UUID refundId,
         String providerTransactionId,
         BigDecimal amount,
+        String currency,
         String idempotencyKey,
         @Nullable String providerRefundId) {}

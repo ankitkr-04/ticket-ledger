@@ -32,7 +32,7 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 
 Settings of refunds are under `ticketledger.refund`: the pauses, and after how long a person is told. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
 
-Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=10m`.
+Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=10m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
 

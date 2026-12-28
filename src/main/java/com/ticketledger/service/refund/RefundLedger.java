@@ -109,6 +109,7 @@ public class RefundLedger {
                 refund.getId(),
                 refund.getPayment().requireProviderTransactionId(),
                 refund.getAmount(),
+                refund.getCurrency(),
                 refund.getProviderIdempotencyKey(),
                 refund.getProviderRefundId());
         boolean keyIsRemembered = now.isBefore(startOf(refund).plus(properties.sendFor()));
