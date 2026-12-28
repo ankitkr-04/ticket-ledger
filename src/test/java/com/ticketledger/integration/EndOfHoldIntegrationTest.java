@@ -26,6 +26,7 @@ import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.ProviderPayments;
+import com.ticketledger.support.RefundSteps;
 
 /** The seat becomes free only after the payment is closed, or after five extra minutes at the latest. */
 @IntegrationTest
@@ -37,6 +38,9 @@ class EndOfHoldIntegrationTest {
 
     @Autowired
     private PaidBookings bookings;
+
+    @Autowired
+    private RefundSteps steps;
 
     @Autowired
     private PaymentGateway gateway;
@@ -122,6 +126,23 @@ class EndOfHoldIntegrationTest {
         runJob();
 
         assertState(hold, "EXPIRED", "AVAILABLE");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ProviderPaymentState.class,
+            names = {"CLOSED", "RUNNING", "UNKNOWN"})
+    void ticketStaysIfTheMessageComesWhileTheJobIsAsking(ProviderPaymentState oldAnswer) {
+        Ticket hold = bookings.opened(AFTER_THE_EXTRA_TIME);
+        when(gateway.lookUp(hold.transactionId())).thenAnswer(call -> {
+            steps.pay(hold);
+            return ProviderPayments.that(oldAnswer);
+        });
+        when(gateway.close(hold.transactionId())).thenReturn(ProviderPayments.that(oldAnswer));
+
+        runJob();
+
+        assertState(hold, "CONFIRMED", "SOLD");
     }
 
     @Test

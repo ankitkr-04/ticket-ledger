@@ -20,7 +20,6 @@ Also missing: real email, email verification, tracing, a load test, continuous i
 
 - A refund that was paid in another way than through Stripe can only be [closed in the database](operations.md#who-is-still-owed-money).
 - An admin who gets `202` for a refund can follow it only by repeating the request. There is no address to read it from yet.
-
 - Chargebacks are not noticed, because we do not listen to Stripe's messages about disputes.
 
 **Security**

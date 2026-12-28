@@ -101,9 +101,14 @@ public class StripePaymentGateway implements PaymentGateway {
             return StripePayments.read(
                     PaymentIntent.retrieve(providerTransactionId, params, RequestOptions.getDefault()));
         } catch (StripeException e) {
+            // We only ask about IDs that Stripe has given to us. So the payment is not gone, but we are asking the
+            // wrong
+            // account, and the customer can still pay.
             if (RESOURCE_MISSING.equals(e.getCode())) {
-                log.warn("Stripe does not know the payment {}, so nobody can pay it", providerTransactionId);
-                return ProviderPayment.of(ProviderPaymentState.CLOSED);
+                log.error(
+                        "Stripe does not know payment {}. Does the key belong to another account, or to test mode?",
+                        providerTransactionId);
+                return ProviderPayment.of(ProviderPaymentState.UNKNOWN);
             }
             log.warn("Stripe did not say how payment {} stands: {}", providerTransactionId, e.getMessage());
             return ProviderPayment.of(ProviderPaymentState.UNKNOWN);

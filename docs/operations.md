@@ -154,7 +154,7 @@ WHERE p.provider_transaction_id IS NOT NULL AND p.closed_at IS NULL
 ORDER BY b.locked_until;
 ```
 
-These go on by themselves, and the seats are free already. If a row is older than a day, look the payment up at the provider: cancel it there, and the job notices.
+These go on by themselves, and the seats are free already. If a row is older than a day, look the payment up at the provider: cancel it there, and the job notices. If the log says `Stripe does not know payment`, check first whether `STRIPE_SECRET_KEY` belongs to the right account and mode.
 
 ### Give an admin a theatre
 
@@ -168,4 +168,4 @@ To take it away, set `revoked_at = now()` on that row.
 
 ### Bookings that stay HELD
 
-If a hold is more than ten minutes over and still `HELD`, look for `Cleanup failed for booking` in the log. If nothing is there, check in the table `shedlock` which server has the job.
+If a hold is more than ten minutes over and still `HELD`, look for `Cleanup failed for booking` in the log. (`holds wait for the next run` is normal for a few minutes while the provider is slow.) If nothing is there, check in the table `shedlock` which server has the job.

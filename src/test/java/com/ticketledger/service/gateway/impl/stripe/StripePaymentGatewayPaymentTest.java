@@ -178,10 +178,12 @@ class StripePaymentGatewayPaymentTest {
     }
 
     @Test
-    void paymentThatStripeDoesNotKnowIsClosed() {
+    void paymentThatStripeDoesNotKnowIsNotTakenAsClosed() {
         toLookUp = new Reply(404, error("invalid_request_error", "resource_missing"));
+        toCancel = toLookUp;
 
-        assertThat(gateway.lookUp("pi_abc").state()).isEqualTo(ProviderPaymentState.CLOSED);
+        assertThat(gateway.lookUp("pi_abc").state()).isEqualTo(ProviderPaymentState.UNKNOWN);
+        assertThat(gateway.close("pi_abc").state()).isEqualTo(ProviderPaymentState.UNKNOWN);
     }
 
     @ParameterizedTest

@@ -68,6 +68,16 @@ public class PaymentFollowUpScheduler {
             bookingPaymentService.recordAnswer(payment.paymentId(), transactionId, answer);
         } catch (RuntimeException e) {
             log.error("Payment {} stays open and is asked about again", payment.paymentId(), e);
+            postpone(payment);
+        }
+    }
+
+    /** Otherwise it would come first in every run, and many of them would keep the others from being asked about. */
+    private void postpone(Unsettled payment) {
+        try {
+            bookingPaymentService.postponeQuestion(payment.paymentId());
+        } catch (RuntimeException e) {
+            log.error("Payment {} could not be postponed", payment.paymentId(), e);
         }
     }
 }

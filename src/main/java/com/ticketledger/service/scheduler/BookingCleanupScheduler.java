@@ -70,6 +70,9 @@ public class BookingCleanupScheduler {
             }
         } while (batch.size() == PAGE_SIZE);
 
+        if (questions.unasked > 0) {
+            log.warn("A provider is silent or slow: {} holds wait for the next run", questions.unasked);
+        }
         if (totalProcessed > 0) {
             log.info("Cleanup looked at {} holds that ran out", totalProcessed);
         }
@@ -85,14 +88,13 @@ public class BookingCleanupScheduler {
             return;
         }
         boolean mayWait = Instant.now().isBefore(latestEndOf(hold));
-        if (questions.isSilent(provider)) {
-            if (!mayWait) {
-                log.warn("Expiring booking {} unasked: {} does not answer", hold.bookingId(), provider);
+        if (questions.isSilent(provider) || questions.isTimeUp()) {
+            if (mayWait) {
+                questions.countUnasked();
+            } else {
+                log.warn("Expiring booking {} unasked: {} is silent or slow", hold.bookingId(), provider);
                 bookingExpirationService.expireBooking(hold.bookingId());
             }
-            return;
-        }
-        if (questions.isTimeUp()) {
             return;
         }
 
@@ -137,6 +139,7 @@ public class BookingCleanupScheduler {
 
         private final Instant stopAt;
         private final Map<PaymentProvider, Integer> silencesInARow = new EnumMap<>(PaymentProvider.class);
+        private int unasked;
 
         Questions(Duration timeBudget) {
             this.stopAt = Instant.now().plus(timeBudget);
@@ -153,6 +156,10 @@ public class BookingCleanupScheduler {
 
         boolean isSilent(PaymentProvider provider) {
             return silencesInARow.getOrDefault(provider, 0) >= MOST_SILENCES;
+        }
+
+        void countUnasked() {
+            unasked++;
         }
 
         boolean isTimeUp() {

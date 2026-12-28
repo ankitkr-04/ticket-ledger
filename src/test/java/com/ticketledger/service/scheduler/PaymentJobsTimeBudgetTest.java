@@ -53,12 +53,13 @@ class PaymentJobsTimeBudgetTest {
     }
 
     @Test
-    void holdsThatNeedNoQuestionEndAlsoWhenTheTimeIsUp() {
+    void onlyHoldsThatMayStillWaitAreLeftWhenTheTimeIsUp() {
         EndedHold slow = endedHold("pi_slow");
-        EndedHold next = endedHold("pi_next");
+        EndedHold tooLate = endedHold("pi_too_late");
+        EndedHold mayWait = endedHold("pi_may_wait", Instant.now().minusSeconds(1));
         EndedHold neverOpened = endedHold(null);
         BookingRepository repository = mock(BookingRepository.class);
-        when(repository.findEndedHolds(any(), any(), any())).thenReturn(List.of(slow, next, neverOpened));
+        when(repository.findEndedHolds(any(), any(), any())).thenReturn(List.of(slow, tooLate, mayWait, neverOpened));
         BookingProperties properties = new BookingProperties(
                 ANY,
                 BigDecimal.TEN,
@@ -70,8 +71,10 @@ class PaymentJobsTimeBudgetTest {
                 .cleanupAndVerifyExpiredBookings();
 
         verify(expirationService).expireBooking(slow.bookingId());
-        verify(gateway, never()).lookUp("pi_next");
-        verify(expirationService, never()).expireBooking(next.bookingId());
+        verify(gateway, never()).lookUp("pi_too_late");
+        verify(expirationService).expireBooking(tooLate.bookingId());
+        verify(gateway, never()).lookUp("pi_may_wait");
+        verify(expirationService, never()).expireBooking(mayWait.bookingId());
         verify(expirationService).expireBooking(neverOpened.bookingId());
     }
 
@@ -87,7 +90,10 @@ class PaymentJobsTimeBudgetTest {
     }
 
     private static EndedHold endedHold(String transactionId) {
-        Instant heldUntil = Instant.now().minus(ANY.multipliedBy(5));
+        return endedHold(transactionId, Instant.now().minus(ANY.multipliedBy(5)));
+    }
+
+    private static EndedHold endedHold(String transactionId, Instant heldUntil) {
         return new EndedHold(
                 UUID.randomUUID(),
                 heldUntil,

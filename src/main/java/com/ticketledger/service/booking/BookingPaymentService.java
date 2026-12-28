@@ -113,6 +113,13 @@ public class BookingPaymentService {
         }
     }
 
+    /** For a payment whose answer could not be saved. */
+    @Transactional
+    public void postponeQuestion(UUID paymentId) {
+        Payment payment = paymentRepository.findByIdWithLock(paymentId).orElseThrow();
+        payment.setNextCheckAt(Instant.now().plus(pauseUntilNextCheck(payment)));
+    }
+
     /** As long as the hold is over already, so that the time between two questions doubles. */
     private Duration pauseUntilNextCheck(Payment payment) {
         PaymentProperties.FollowUp followUp = properties.followUp();

@@ -153,6 +153,9 @@ class PaymentFollowUpIntegrationTest {
 
         assertThat(column(good, "closed_at")).isNotNull();
         assertThat(column(broken, "closed_at")).isNull();
+        assertThat(column(broken, "next_check_at > now()"))
+                .as("does not keep its place at the front")
+                .isEqualTo("true");
     }
 
     @Test

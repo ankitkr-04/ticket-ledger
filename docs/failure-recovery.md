@@ -29,7 +29,8 @@ Three promises hold in every case:
 | The customer leaves | The hold runs out. A job closes the payment and then releases the seats, 30 to 90 seconds later. |
 | A card is declined | The hold stays until it runs out, and the customer can try again with the same payment. |
 | The bank still checks the customer when the hold ends | The seats wait up to 5 more minutes, but never beyond the start of the show. |
-| Stripe is silent when the hold ends | The same 5 minutes. After two questions without an answer, a run of the job asks no more: holds past their extra time expire, the others wait for the next run. |
+| Stripe is silent when the hold ends | The same 5 minutes. After two questions without an answer, a run of the job asks no more: holds past their extra time expire, the others wait for the next run. The same when a run has used up its time. |
+| Stripe says that it does not know the payment | This proves nothing, because the ID came from Stripe: most likely our key belongs to another account. Treated like silence, with an error in the log. |
 | The seats are released without a clear answer, or the showtime is paused | Another job asks until the payment is paid or closed, first every minute, later every hour. Money that comes is [late](#late-payments). |
 | The webhook never arrives | A job asks Stripe at the end of the hold, and confirms the booking if it was paid. |
 | The webhook arrives twice, also at the same time | The table `webhook_events` knows each event. The second one waits for the first, gets 200 and changes nothing. |
@@ -95,7 +96,7 @@ flowchart TD
 ```
 
 - **All or nothing:** if one of several seats is taken, Anna gets all of the money back and no seat.
-- **Paused or begun:** the money always goes back, also if the seats are free.
+- **Paused or begun:** the money always goes back, also if the seats are free. This holds too if the customer paid in time and we learn of it only now: they never got a confirmation.
 - **The refund is saved with the decision and sent after the commit.** So a slow Stripe never keeps the seats locked, and a server that stops loses nothing.
 - **Traces:** `system_cancellation_reason` of the booking says why, and the audit log has an entry `AUTO_RECLAMATION_CONFLICT`.
 
