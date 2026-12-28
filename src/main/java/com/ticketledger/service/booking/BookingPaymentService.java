@@ -1,5 +1,6 @@
 package com.ticketledger.service.booking;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -11,6 +12,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketledger.config.PaymentProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Showtime;
@@ -52,6 +54,7 @@ public class BookingPaymentService {
     private final SeatOwnershipService seatOwnershipService;
     private final RefundLedger refundLedger;
     private final PaymentAttemptService attemptService;
+    private final PaymentProperties properties;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -97,9 +100,24 @@ public class BookingPaymentService {
             return;
         }
         attemptService.record(payment, payment.getProvider(), answer.latestAttempt());
-        if (answer.state() == ProviderPaymentState.CLOSED && payment.getClosedAt() == null) {
-            payment.setClosedAt(Instant.now());
+        if (answer.state() == ProviderPaymentState.CLOSED) {
+            if (payment.getClosedAt() == null) {
+                payment.setClosedAt(Instant.now());
+            }
+        } else if (payment.getBooking().getStatus() != BookingStatus.HELD) {
+            payment.setNextCheckAt(Instant.now().plus(pauseUntilNextCheck(payment)));
         }
+    }
+
+    /** As long as the hold is over already, so that the time between two questions doubles. */
+    private Duration pauseUntilNextCheck(Payment payment) {
+        PaymentProperties.FollowUp followUp = properties.followUp();
+        Instant heldUntil = payment.getBooking().getLockedUntil();
+        Duration sinceHold = heldUntil == null ? Duration.ZERO : Duration.between(heldUntil, Instant.now());
+        if (sinceHold.compareTo(followUp.firstPause()) < 0) {
+            return followUp.firstPause();
+        }
+        return sinceHold.compareTo(followUp.longestPause()) > 0 ? followUp.longestPause() : sinceHold;
     }
 
     private static void markPaid(Payment payment, @Nullable ProviderAttempt attempt) {

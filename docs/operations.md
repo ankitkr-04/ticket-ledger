@@ -32,7 +32,9 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 
 Settings of refunds are under `ticketledger.refund`: the pauses, and after how long a person is told. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
 
-Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=10m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
+Settings of payments are under `ticketledger.payment`. `provider` is who gets each new payment; payments from before stay with theirs. The extra time after a hold is `ticketledger.booking.cleanup.extra-time`, 5 minutes at most.
+
+Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
 
@@ -44,7 +46,8 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 
 | Job | Every | Does |
 |---|---|---|
-| `BookingCleanupScheduler` | minute | Releases holds that ran out more than 30 seconds ago, after asking Stripe where possible |
+| `BookingCleanupScheduler` | minute | Ends holds that ran out more than 30 seconds ago: asks Stripe, closes the payment, releases the seats |
+| `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 
 Each runs on one server at a time and may safely run twice. Expired idempotency keys, refresh tokens and the rows in `webhook_events` are not deleted yet, so these three tables grow.
@@ -90,17 +93,18 @@ To solve a case:
 1. Look up `provider_transaction_id` in Stripe's dashboard. **The refund may have worked without our knowing.**
 2. If there is no refund that worked, make one there over the full amount. Stripe tells us, and the refund, the booking and the seats are finished by themselves.
 3. If a refund did work there and our row still says `NEEDS_PERSON`, its message was lost. Open the event at Stripe and send it again; Stripe allows this for 15 days. After that, close the case by hand as below, with the name of the refund (`re_...`).
-4. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand:
+4. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand. A second charge (`DUPLICATE_PAYMENT`) has a booking that may be a valid ticket, so the statements leave that booking and its seats alone:
 
 ```sql
 BEGIN;
 UPDATE payments SET status = 'REFUNDED', version = version + 1
 WHERE id = (SELECT payment_id FROM refunds WHERE id = '<refund>');
 UPDATE bookings SET status = 'REFUNDED', version = version + 1
-WHERE id = (SELECT booking_id FROM refunds WHERE id = '<refund>');
+WHERE id = (SELECT booking_id FROM refunds WHERE id = '<refund>' AND kind <> 'DUPLICATE_PAYMENT');
 WITH given_back AS (
     UPDATE booking_seats SET released_at = now()
-    WHERE released_at IS NULL AND booking_id = (SELECT booking_id FROM refunds WHERE id = '<refund>')
+    WHERE released_at IS NULL
+      AND booking_id = (SELECT booking_id FROM refunds WHERE id = '<refund>' AND kind <> 'DUPLICATE_PAYMENT')
     RETURNING seat_id
 )
 UPDATE seats SET status = 'AVAILABLE', version = version + 1 WHERE id IN (SELECT seat_id FROM given_back);
@@ -139,6 +143,19 @@ What to do after each alert:
 | A customer has paid a wrong amount and is owed the money | There is no ticket, and the seats are free. Pay the full amount back in Stripe's dashboard; the case then [closes by itself](#who-is-still-owed-money). Find out why the amount was wrong, because we give it to the provider ourselves. |
 | A payment came for a booking that does not wait for one | Compare the booking with the payments of this customer at the provider. If there is no ticket for this money, pay it back there. |
 
+### Payments that never get an answer
+
+```sql
+SELECT p.id, p.provider, p.provider_transaction_id, b.locked_until, p.next_check_at
+FROM payments p
+JOIN bookings b ON b.id = p.booking_id
+WHERE p.provider_transaction_id IS NOT NULL AND p.closed_at IS NULL
+  AND p.status IN ('PENDING', 'FAILED') AND b.status <> 'HELD'
+ORDER BY b.locked_until;
+```
+
+These go on by themselves, and the seats are free already. If a row is older than a day, look the payment up at the provider: cancel it there, and the job notices.
+
 ### Give an admin a theatre
 
 There is no endpoint for this yet:
@@ -151,4 +168,4 @@ To take it away, set `revoked_at = now()` on that row.
 
 ### Bookings that stay HELD
 
-If a hold is more than five minutes over and still `HELD`, look for `Cleanup failed for booking` in the log. If nothing is there, check in the table `shedlock` which server has the job.
+If a hold is more than ten minutes over and still `HELD`, look for `Cleanup failed for booking` in the log. If nothing is there, check in the table `shedlock` which server has the job.
