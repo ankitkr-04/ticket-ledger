@@ -45,6 +45,7 @@ public class BookingPaymentService {
 
     private static final String NOT_ON_SALE =
             "The payment came after the hold had ended, and the showtime is not on sale.";
+    private static final String SECOND_CHARGE = "The customer was charged a second time for the same booking.";
     private static final String CUSTOMER_IS_DELETED = "The customer's account is deleted.";
 
     private final PaymentRepository paymentRepository;
@@ -68,6 +69,9 @@ public class BookingPaymentService {
             return reportUnknown(request);
         }
         Payment payment = found.get();
+        if (isAboutAnotherPayment(payment, request)) {
+            return recordOther(payment, request);
+        }
         attemptService.record(payment, request.provider(), request.attempt());
 
         // Paid or refunded already: the provider repeats messages, also days later.
@@ -118,6 +122,42 @@ public class BookingPaymentService {
             return followUp.firstPause();
         }
         return sinceHold.compareTo(followUp.longestPause()) > 0 ? followUp.longestPause() : sinceHold;
+    }
+
+    private static boolean isAboutAnotherPayment(Payment payment, PaymentWebhookRequest request) {
+        String ours = payment.getProviderTransactionId();
+        return payment.getProvider() != request.provider()
+                || (ours != null && !ours.equals(request.providerTransactionId()));
+    }
+
+    /**
+     * About a payment that carries our ID, but is not the one that we opened. If the customer has paid it, they were
+     * charged for something that we did not ask for, so it goes back without touching the booking.
+     */
+    private WebhookResult recordOther(Payment opened, PaymentWebhookRequest request) {
+        if (request.status() != PaymentStatus.SUCCESS) {
+            attemptService.record(opened, request.provider(), request.attempt());
+            return WebhookResult.PROCESSED;
+        }
+        Booking booking = lockBookingOf(opened);
+        if (paymentRepository.existsByProviderAndProviderTransactionId(
+                request.provider(), request.providerTransactionId())) {
+            return WebhookResult.PROCESSED;
+        }
+        log.warn("Booking {} was charged a second time: {}", booking.getId(), request.providerTransactionId());
+        Money received = Objects.requireNonNull(request.received());
+        Payment secondCharge = new Payment();
+        secondCharge.setBooking(booking);
+        secondCharge.setAmount(received.amount());
+        secondCharge.setCurrency(received.currency());
+        secondCharge.setProvider(request.provider());
+        secondCharge.setProviderTransactionId(request.providerTransactionId());
+        secondCharge.setAttemptNumber(paymentRepository.findHighestAttemptNumber(booking.getId()) + 1);
+        markPaid(secondCharge, request.attempt());
+        paymentRepository.save(secondCharge);
+        attemptService.record(secondCharge, request.provider(), request.attempt());
+        refundLedger.requestForSecondCharge(booking, secondCharge, SECOND_CHARGE);
+        return WebhookResult.PROCESSED;
     }
 
     private static void markPaid(Payment payment, @Nullable ProviderAttempt attempt) {

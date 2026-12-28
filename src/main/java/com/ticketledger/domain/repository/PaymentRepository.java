@@ -28,9 +28,14 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     Optional<Payment> findByProviderAndProviderTransactionId(PaymentProvider provider, String providerTransactionId);
 
+    boolean existsByProviderAndProviderTransactionId(PaymentProvider provider, String providerTransactionId);
+
     /** Never a second charge, of which a booking can have several. */
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
     Optional<Payment> findOpenedByUs(@Param("bookingId") UUID bookingId);
+
+    @Query("SELECT MAX(p.attemptNumber) FROM Payment p WHERE p.booking.id = :bookingId")
+    int findHighestAttemptNumber(@Param("bookingId") UUID bookingId);
 
     /** Payments that somebody could still pay, although nobody waits for them any more. */
     @Query("""

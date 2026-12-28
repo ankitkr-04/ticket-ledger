@@ -21,6 +21,7 @@ import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.dto.Money;
 import com.ticketledger.service.EmailService;
 import com.ticketledger.service.MockEmailService;
@@ -62,6 +63,21 @@ class NotificationServiceTest {
                 .contains("Sent to anna@example.com for 250.00 INR")
                 .contains("ben@example.com, Subject: 'Your money was paid back'. Amount: 250.00 INR")
                 .doesNotContain("$");
+    }
+
+    /** The customer still has the ticket, and must not stay at home because of this email. */
+    @Test
+    void emailAboutASecondChargeDoesNotSoundLikeACancelledTicket(CapturedOutput output) {
+        UUID booking = UUID.randomUUID();
+
+        new NotificationService(new MockEmailService(), ADMIN)
+                .sendSecondChargeRefunded(new SecondChargeRefundedEvent(booking, "anna@example.com", PRICE));
+
+        assertThat(output)
+                .contains("anna@example.com")
+                .contains("250.00 INR")
+                .contains("Your booking " + booking + " has not changed")
+                .doesNotContainIgnoringCase("cancel");
     }
 
     @Test

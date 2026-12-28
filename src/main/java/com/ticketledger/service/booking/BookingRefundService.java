@@ -75,6 +75,7 @@ public class BookingRefundService {
             throw new ApplicationException(ErrorCode.INVALID_REFUND_STATE, Map.of("status", booking.getStatus()));
         }
         Payment payment = payments.stream()
+                .filter(candidate -> candidate.getAttemptNumber() == Payment.OPENED_BY_US)
                 .filter(candidate -> candidate.getStatus() == PaymentStatus.SUCCESS)
                 .findFirst()
                 .orElseThrow(

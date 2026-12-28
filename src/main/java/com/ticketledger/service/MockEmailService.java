@@ -46,6 +46,17 @@ public class MockEmailService implements EmailService {
     }
 
     @Override
+    public void sendSecondChargeRefunded(UUID bookingId, String userEmail, Money amount) {
+        log.info(
+                "[Mock Email] To: {}, Subject: 'You were charged twice'. The second payment of {} {} was paid back."
+                        + " Your booking {} has not changed.",
+                userEmail,
+                amount.amount(),
+                amount.currency(),
+                bookingId);
+    }
+
+    @Override
     public void sendAdminAlert(String recipientEmail, String subject, String message) {
         log.error("[Mock Email] Admin alert To: {}, Subject: {}, Body: {}", recipientEmail, subject, message);
     }
