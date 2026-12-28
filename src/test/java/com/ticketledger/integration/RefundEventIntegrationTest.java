@@ -23,6 +23,8 @@ import org.springframework.test.context.jdbc.Sql;
 
 import com.stripe.Stripe;
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.service.booking.PaymentOpeningService;
+import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
@@ -44,6 +46,9 @@ class RefundEventIntegrationTest {
 
     @Autowired
     private PaymentGateway gateway;
+
+    @Autowired
+    private PaymentOpeningService paymentOpeningService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -202,6 +207,34 @@ class RefundEventIntegrationTest {
         assertThat(bookings.paymentStatus(ticket)).isEqualTo("SUCCESS");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Integer.class))
                 .isZero();
+    }
+
+    /**
+     * Somebody refunds a payment in the dashboard, and that message overtakes the one about the payment. The ID was
+     * stored when the payment was opened, so the refund is not taken for one of somebody else.
+     */
+    @Test
+    void refundThatOvertakesItsPaymentIsNotOverlooked(CapturedOutput output) {
+        Ticket hold = bookings.held();
+        bookings.endHold(hold, -5);
+        when(gateway.open(any())).thenReturn(new OpeningAnswer.Opened(hold.transactionId(), "secret"));
+        paymentOpeningService.open(
+                hold.bookingId(),
+                jdbc.queryForObject("SELECT user_id FROM bookings WHERE id = ?", UUID.class, hold.bookingId()));
+        String refund =
+                StripeWebhooks.refundPayload("refund.updated", "re_early", null, hold.transactionId(), "succeeded");
+
+        steps.send(refund);
+        steps.pay(hold);
+
+        assertThat(bookings.text(
+                        "SELECT result FROM webhook_events WHERE event_id = ?", StripeWebhooks.eventIdOf(refund)))
+                .isEqualTo("NEEDS_PERSON");
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() ->
+                        assertThat(output).contains("the ticket may still be valid\nBooking: " + hold.bookingId()));
+        assertThat(bookings.paymentStatus(hold)).isEqualTo("SUCCESS");
     }
 
     @Test

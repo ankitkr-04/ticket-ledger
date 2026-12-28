@@ -15,11 +15,13 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `POST /auth/refresh` | Anyone with a refresh token | 200, new tokens |
 | `POST /auth/logout` | Signed in | 204 |
 | `POST /bookings` | Signed in | 201, the booking |
+| `GET /bookings/{id}` | Its customer | 200, the booking |
+| `POST /bookings/{id}/payment` | Its customer | 200, what the frontend needs to pay |
 | `POST /admin/bookings/{id}/refund` | Admin of the theatre | 200 or 202, the refund |
 | `PATCH /admin/showtimes/{id}/status` | Admin of the theatre | 200, what was released |
 | `POST /webhooks/stripe` | Stripe only | 200, empty |
 
-> **You cannot pay through this API yet.** A booking creates a payment record, but nothing opens the payment at Stripe. Reading, listing and cancelling bookings, and browsing showtimes and seats, are also missing. See the [roadmap](roadmap.md).
+> Listing and cancelling bookings, and browsing showtimes and seats, are missing. See the [roadmap](roadmap.md).
 
 ## Answers and errors
 
@@ -77,7 +79,7 @@ Idempotency-Key: 6f1c1c1e-5c0a-4a36-9f0e-0b8d1f8f3a10
 { "showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"] }
 ```
 
-You get all seats or none, 1 to 10 at a time. The answer contains the booking with status `HELD`, the seats with their prices, the total, and `expiresAt`. The hold lasts 10 minutes and is not extended.
+You get all seats or none, 1 to 10 at a time. The answer contains the booking with status `HELD`, the seats with their prices, the total, and `expiresAt`. The hold lasts 10 minutes and is not extended. Now [open the payment](#paying).
 
 ### Retry safely with the idempotency key
 
@@ -97,6 +99,32 @@ The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a req
 | `503 CONCURRENCY_FAILURE` | Too many people want these seats right now. Wait a moment and repeat with the **same** key. |
 | `409 SHOWTIME_CLOSED`, `SHOWTIME_STARTED` | The show is not on sale. Do not retry. |
 | `400 SEATS_NOT_FOUND`, `INVALID_SHOWTIME_SEATS` | Your seat map is out of date, or the same seat was sent twice. |
+
+## Paying
+
+`POST /bookings/{id}/payment`, without a body and without an `Idempotency-Key`:
+
+```json
+{
+  "paymentId": "<uuid>",
+  "provider": "STRIPE",
+  "clientSecret": "pi_..._secret_...",
+  "amount": { "amount": "250.00", "currency": "INR" },
+  "expiresAt": "2026-12-28T14:30:00Z"
+}
+```
+
+1. Give `clientSecret` to Stripe's library in the browser. Do not store or log it.
+2. If a card is declined, let the customer try again with the same secret. If you lost it, call again: you get the same payment.
+3. When Stripe's library says that it is done, read `GET /bookings/{id}` until the status is not `HELD` any more. **Only this answer says whether there is a ticket.** What the browser gets from Stripe does not.
+
+`HELD` with an `expiresAt` in the past means that we are still finding out whether the payment worked. That takes a few minutes at most. Show "confirming", not "expired".
+
+| Answer | What it means for your user |
+|---|---|
+| `409 BOOKING_NOT_PAYABLE` | The hold is over, or the booking is paid already. Read the booking. |
+| `503 PAYMENT_PROVIDER_UNAVAILABLE` | Stripe does not answer. The seats stay held, so repeat after a moment. |
+| `404 BOOKING_NOT_FOUND` | There is no such booking, or it belongs to somebody else. |
 
 ## Admin requests
 
@@ -139,13 +167,15 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 405, 406, 415 | `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE` | Wrong method or format |
 | 409 | `SEAT_ALREADY_BOOKED` | A seat is held or sold |
 | 409 | `SHOWTIME_CLOSED`, `SHOWTIME_STARTED` | The showtime is not on sale |
+| 409 | `BOOKING_NOT_PAYABLE` | The hold is over, or the booking is paid already |
 | 409 | `INVALID_REFUND_STATE` | The booking is neither confirmed nor completed |
 | 409 | `EMAIL_ALREADY_EXISTS` | The email has an account |
 | 409 | `SHOWTIME_ALREADY_PAUSED`, `SHOWTIME_HAS_SOLD_TICKETS` | The showtime cannot be paused |
 | 409 | `DATA_INTEGRITY_VIOLATION` | The request contradicts stored data |
 | 422 | `IDEMPOTENCY_CONFLICT` | The key belongs to another request |
 | 500 | `INTERNAL_ERROR` | Our fault. Report the request ID. |
-| 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused the refund, and nothing was paid |
+| 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused a refund or to open a payment, and nothing was paid |
+| 503 | `PAYMENT_PROVIDER_UNAVAILABLE` | Stripe did not answer when the payment was opened. Repeat. |
 | 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat with the same key. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
@@ -156,12 +186,12 @@ Stripe calls `POST /webhooks/stripe`. Each payment provider has an address of it
 
 | Event | Effect |
 |---|---|
-| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out. If the amount or the currency is wrong, there is no ticket and a person is told. |
-| `payment_intent.payment_failed` | The payment is marked as failed and its Stripe ID is stored; the hold stays until it runs out |
+| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md) if the hold had run out. If the amount or the currency is wrong, there is no ticket and a person is told. Another payment than the one we opened is [paid back](failure-recovery.md#charged-twice). |
+| `payment_intent.payment_failed` | The payment is marked as failed and the try is stored; the hold stays until it runs out, and the customer can try again |
 | `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that was made in Stripe's dashboard for a payment of ours sends an alert. |
 | Anything else, or a payment without `metadata.paymentId` | Accepted and ignored |
 
-The payment intent must carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`.
+The payment intents that we open carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`.
 
 | Answer | Meaning |
 |---|---|

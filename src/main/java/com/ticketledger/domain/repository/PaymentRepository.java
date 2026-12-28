@@ -34,6 +34,10 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
     Optional<Payment> findOpenedByUs(@Param("bookingId") UUID bookingId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
+    Optional<Payment> lockOpenedByUs(@Param("bookingId") UUID bookingId);
+
     @Query("SELECT MAX(p.attemptNumber) FROM Payment p WHERE p.booking.id = :bookingId")
     int findHighestAttemptNumber(@Param("bookingId") UUID bookingId);
 

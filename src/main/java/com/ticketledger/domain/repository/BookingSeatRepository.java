@@ -15,6 +15,13 @@ import com.ticketledger.domain.key.BookingSeatId;
 public interface BookingSeatRepository extends JpaRepository<BookingSeat, BookingSeatId> {
     List<BookingSeat> findByBookingId(UUID bookingId);
 
+    /** With all that an answer shows, in one query. */
+    @Query("""
+            SELECT bs FROM BookingSeat bs JOIN FETCH bs.seat s JOIN FETCH s.tier
+            WHERE bs.booking.id = :bookingId ORDER BY s.seatRow, s.seatNumber
+            """)
+    List<BookingSeat> findWithSeatAndTier(@Param("bookingId") UUID bookingId);
+
     /** Also the seats that the booking has lost since. */
     @Query("SELECT bs.seat.id FROM BookingSeat bs WHERE bs.booking.id = :bookingId")
     List<UUID> findSeatIds(@Param("bookingId") UUID bookingId);
