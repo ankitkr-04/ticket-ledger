@@ -22,6 +22,7 @@ import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.exception.PermanentGatewayException;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderPayment;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
@@ -134,13 +135,14 @@ public class StripePaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public PaymentStatus verifyPaymentStatus(String providerTransactionId) {
+    public ProviderPayment verifyPaymentStatus(String providerTransactionId) {
         try {
             PaymentIntent intent = PaymentIntent.retrieve(providerTransactionId);
-            String status = intent.getStatus();
-            log.info("Stripe payment status for txn {}: {}", providerTransactionId, status);
+            log.info("Stripe payment status for txn {}: {}", providerTransactionId, intent.getStatus());
 
-            return mapPaymentIntentStatus(status);
+            PaymentStatus status = mapPaymentIntentStatus(intent.getStatus());
+            return new ProviderPayment(
+                    status, status == PaymentStatus.SUCCESS ? StripePayments.received(intent) : null);
 
         } catch (StripeException e) {
             log.error("Stripe payment status check failed for txn {}", providerTransactionId, e);
@@ -149,14 +151,14 @@ public class StripePaymentGateway implements PaymentGateway {
             if (RESOURCE_MISSING.equals(
                     e.getStripeError() != null ? e.getStripeError().getCode() : null)) {
                 log.warn("Stripe transaction {} not found. Marking as FAILED for cleanup.", providerTransactionId);
-                return PaymentStatus.FAILED;
+                return new ProviderPayment(PaymentStatus.FAILED, null);
             }
 
             if (e.getStatusCode() != null && e.getStatusCode() >= 400 && e.getStatusCode() < 500) {
                 throw new PermanentGatewayException("Stripe: " + e.getMessage(), e);
             }
 
-            return PaymentStatus.PENDING;
+            return new ProviderPayment(PaymentStatus.PENDING, null);
         }
     }
 

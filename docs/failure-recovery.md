@@ -25,13 +25,20 @@ Three promises hold in every case:
 | What happens | What we do |
 |---|---|
 | The customer leaves | The hold runs out, and a job releases the seats 30 to 90 seconds later. |
-| The payment fails | The hold stays until it runs out. |
+| The payment fails | The hold stays until it runs out. We store the Stripe ID, so the job can ask later whether another try worked. |
 | The webhook never arrives | The job asks Stripe before it expires a booking, and confirms it if it was paid. See the note below. |
-| The webhook arrives twice | The payment row is locked, and a payment that already succeeded is left alone. |
+| The webhook arrives twice, also at the same time | The table `webhook_events` knows each event. The second one waits for the first, gets 200 and changes nothing. |
+| Two different events say the same | The payment row is locked, and a payment that already succeeded is left alone. |
+| We cannot work on a webhook now, because a row is locked | Nothing is saved, also not the event. Stripe gets 503 and sends it again. |
+| The webhook has another API version | We read it anyway. If that fails, Stripe gets 200 and a person is told. |
+| The payment is not one of ours | Without our payment ID it is ignored. With an ID that we do not have, a person is told. |
+| The amount or the currency is wrong | No ticket, and the seats are released. The refund is stored as `NEEDS_PERSON`, and a person is told once. We do not pay back by ourselves, because this should never happen. |
+| The account of the customer is deleted | No ticket. The seats are released, and the money goes back by itself. |
+| The booking is neither held nor expired | The payment is recorded, and a person is told. |
 | "Failed" arrives after "succeeded" | It is ignored. |
 | The payment succeeds after the hold ran out | [The seats if all are still free, otherwise the money back.](#late-payments) |
 
-> The job can only ask Stripe about payments whose Stripe ID we know. That ID is stored when a webhook arrives, because [opening a payment](roadmap.md#1-pay-for-a-booking) is not built yet. Until then a lost webhook is not noticed.
+> The job can only ask Stripe about payments whose Stripe ID we know. That ID is stored when the first webhook about the payment arrives, also if it failed, because [opening a payment](roadmap.md#1-pay-for-a-booking) is not built yet. Until then a lost webhook is not noticed.
 
 ### While money goes back
 
@@ -56,7 +63,7 @@ An attempt first asks Stripe which refunds the payment has, and sends the refund
 
 | What happens | What we do |
 |---|---|
-| Sending an email fails | The booking is not affected. The email is lost, also if it was an alert. The [metric](operations.md#watching-it) and the table still show the refund. |
+| Sending an email fails | The booking is not affected. The email is lost, also if it was an alert. The [metric](operations.md#watching-it) and the table still show the refund, and `webhook_events` the messages that need a person. |
 | Several servers run the same job | A lock in the table `shedlock` lets one of them work. |
 | A server dies while it runs a job | The lock ends after 10 minutes at most, and another server takes over. |
 
@@ -92,5 +99,6 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `BookingCleanupIntegrationTest` | Holds that run out, asking Stripe first, the 30 seconds |
 | `AdminRefundIntegrationTest` | What an admin is told, repeated and simultaneous requests, twelve refunds with ten connections |
 | `RefundProcessingIntegrationTest` | Timeouts, lost servers, the 24 hours, alerts, one bad row among good ones |
+| `WebhookIntegrationTest` | Messages about payments: twice, at once, unreadable, over a wrong amount, for a deleted customer |
 | `RefundEventIntegrationTest` | Stripe's messages: twice, in any order, and a failure after a success |
 | `StripePaymentGatewayRefundTest` | Which of Stripe's answers is a no, and which is unclear |

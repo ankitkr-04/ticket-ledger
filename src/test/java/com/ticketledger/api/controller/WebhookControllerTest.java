@@ -1,73 +1,52 @@
 package com.ticketledger.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 
+import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.payment.adapter.PaymentGatewayWebhookAdapter;
+import com.ticketledger.dto.ProviderEvent;
+import com.ticketledger.payment.adapter.StripeWebhookAdapter;
+import com.ticketledger.service.WebhookService;
 
-@ExtendWith(MockitoExtension.class)
 class WebhookControllerTest {
 
-    @Mock
-    private PaymentGatewayWebhookAdapter webhookAdapter;
-
-    private WebhookController controller;
-
-    @BeforeEach
-    void setUp() {
-        controller = new WebhookController(webhookAdapter);
-    }
+    private final StripeWebhookAdapter webhookAdapter = mock();
+    private final WebhookService webhookService = mock();
+    private final WebhookController controller = new WebhookController(webhookAdapter, webhookService);
 
     @Test
-    void handlePaymentWebhook_shouldDecodeRawBytesAndDelegateToAdapter() {
-        UUID paymentId = UUID.randomUUID();
+    void rawBytesAreDecodedAndWhatTheyMeanIsHandedOver() {
         String payload = "{\"type\":\"payment_intent.succeeded\",\"note\":\"Jos\u00e9 \u4f60\u597d\"}";
         String signature = "t=1710000000,v1=test-signature";
-
-        PaymentWebhookRequest parsedRequest =
-                new PaymentWebhookRequest(paymentId, PaymentStatus.SUCCESS, "pi_controller_test");
-
-        when(webhookAdapter.parseWebhook(eq(payload), eq(signature))).thenReturn(parsedRequest);
-
-        ResponseEntity<Void> response =
-                controller.handlePaymentWebhook(payload.getBytes(StandardCharsets.UTF_8), signature);
-
-        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-
-        ArgumentCaptor<PaymentWebhookRequest> dispatchCaptor = ArgumentCaptor.forClass(PaymentWebhookRequest.class);
-        verify(webhookAdapter).parseWebhook(eq(payload), eq(signature));
-        verify(webhookAdapter).dispatchWebhook(dispatchCaptor.capture());
-        assertThat(dispatchCaptor.getValue()).isEqualTo(parsedRequest);
-    }
-
-    @Test
-    void handlePaymentWebhook_shouldNotDispatchWhenAdapterReturnsNull() {
-        String payload = "{\"type\":\"unknown.event\"}";
-        String signature = "t=1710000000,v1=test-signature";
-
-        when(webhookAdapter.parseWebhook(eq(payload), eq(signature))).thenReturn(null);
+        ProviderEvent event = new ProviderEvent(
+                PaymentProvider.STRIPE,
+                "evt_1",
+                "payment_intent.succeeded",
+                Instant.now(),
+                new PaymentWebhookRequest(
+                        UUID.randomUUID(),
+                        PaymentStatus.SUCCESS,
+                        "pi_controller_test",
+                        new Money(new BigDecimal("250.00"), "INR")));
+        when(webhookAdapter.parseWebhook(payload, signature)).thenReturn(event);
 
         ResponseEntity<Void> response =
-                controller.handlePaymentWebhook(payload.getBytes(StandardCharsets.UTF_8), signature);
+                controller.handleStripeWebhook(payload.getBytes(StandardCharsets.UTF_8), signature);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        verify(webhookAdapter).parseWebhook(eq(payload), eq(signature));
-        verify(webhookAdapter, never()).dispatchWebhook(org.mockito.ArgumentMatchers.any());
+        verify(webhookService).receive(event);
     }
 }

@@ -140,11 +140,12 @@ class BookingFlowIntegrationTest {
         String webhookPayload = StripeWebhooks.payload(
                 StripeWebhooks.SUCCEEDED,
                 booking.payment().paymentId(),
-                "pi_test_" + booking.payment().paymentId());
+                "pi_test_" + booking.payment().paymentId(),
+                booking.total().amount());
 
         restClient
                 .post()
-                .uri("/api/v1/webhooks/payment")
+                .uri("/api/v1/webhooks/stripe")
                 .header("Stripe-Signature", StripeWebhooks.signature(webhookPayload, stripeProperties.webhookSecret()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(webhookPayload)

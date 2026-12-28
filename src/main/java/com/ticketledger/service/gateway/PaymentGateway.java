@@ -2,8 +2,6 @@ package com.ticketledger.service.gateway;
 
 import java.util.Optional;
 
-import com.ticketledger.domain.enums.PaymentStatus;
-
 public interface PaymentGateway {
 
     /**
@@ -15,5 +13,5 @@ public interface PaymentGateway {
     /** @return empty if the provider has no refund that pays this order */
     Optional<RefundAnswer> findRefund(RefundOrder order);
 
-    PaymentStatus verifyPaymentStatus(String providerTransactionId);
+    ProviderPayment verifyPaymentStatus(String providerTransactionId);
 }

@@ -36,7 +36,7 @@ Business settings such as hold time, base price and currency are in [application
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
 
-At Stripe, send these events to `/api/v1/webhooks/payment`: `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.created`, `refund.updated` and `refund.failed`. Without `refund.failed` nobody notices that a refund came back after it had worked. Set the endpoint's API version to the one of the `stripe-java` library in use; events of another version may not be readable.
+At Stripe, send only these events to `/api/v1/webhooks/stripe`: `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.created`, `refund.updated` and `refund.failed`. Without `refund.failed` nobody notices that a refund came back after it had worked. Set the endpoint's API version to the one of the `stripe-java` library in use; events of another version are usually still read, and if not, you get an alert.
 
 Keep some money in the Stripe balance. If it is too low for a refund, the customer waits.
 
@@ -47,7 +47,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | `BookingCleanupScheduler` | minute | Releases holds that ran out more than 30 seconds ago, after asking Stripe where possible |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 
-Each runs on one server at a time and may safely run twice. Expired idempotency keys and refresh tokens are not deleted yet, so these two tables grow.
+Each runs on one server at a time and may safely run twice. Expired idempotency keys, refresh tokens and the rows in `webhook_events` are not deleted yet, so these three tables grow.
 
 ## Watching it
 
@@ -112,6 +112,32 @@ COMMIT;
 A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but sends an alert. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
 
 Bookings that were already `REFUNDED` before the table `refunds` existed are not checked, because nothing had been released then.
+
+### A message about a payment needs a person
+
+The table `webhook_events` has a row for each message that is done: who sent it, the ID and time of the provider, the payment or refund that it is about (`reference`), and what became of it. The message itself is not stored; open it at the provider with `event_id`.
+
+```sql
+SELECT received_at, provider, event_id, type, reference, result
+FROM webhook_events
+WHERE result = 'NEEDS_PERSON' -- or: reference = 'pi_...'
+ORDER BY received_at DESC;
+```
+
+| `result` | Meaning |
+|---|---|
+| `PROCESSED` | Done. How a refund stands is in the table `refunds`. |
+| `IGNORED` | It does not concern us. |
+| `NEEDS_PERSON` | An alert was sent to `ADMIN_ALERT_EMAIL`. The row stays like this after you have solved the case. |
+
+What to do after each alert:
+
+| Alert | What to do |
+|---|---|
+| A message from a payment provider cannot be read | Open the event at the provider. **Sending it again does nothing**, because it counts as done. If a payment of ours succeeded, pay it back there or repair the booking by hand. If this happens for every message, set the API version of the endpoint to the one of our library. |
+| Somebody has paid, but we do not know this payment | Look at the payment at the provider. Often it belongs to another environment that uses the same account. If nobody gets a ticket for the money, pay it back there. |
+| A customer has paid a wrong amount and is owed the money | There is no ticket, and the seats are free. Pay the full amount back in Stripe's dashboard; the case then [closes by itself](#who-is-still-owed-money). Find out why the amount was wrong, because we give it to the provider ourselves. |
+| A payment came for a booking that does not wait for one | Compare the booking with the payments of this customer at the provider. If there is no ticket for this money, pay it back there. |
 
 ### Give an admin a theatre
 

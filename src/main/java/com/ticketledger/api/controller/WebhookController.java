@@ -6,8 +6,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.WebhookApi;
-import com.ticketledger.dto.WebhookRequest;
-import com.ticketledger.payment.adapter.PaymentGatewayWebhookAdapter;
+import com.ticketledger.payment.adapter.StripeWebhookAdapter;
+import com.ticketledger.service.WebhookService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -15,18 +15,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WebhookController implements WebhookApi {
 
-    private final PaymentGatewayWebhookAdapter webhookAdapter;
+    private final StripeWebhookAdapter stripeWebhookAdapter;
+    private final WebhookService webhookService;
 
     @Override
-    public ResponseEntity<Void> handlePaymentWebhook(byte[] rawPayload, String signature) {
-
+    public ResponseEntity<Void> handleStripeWebhook(byte[] rawPayload, String signature) {
         String payload = new String(rawPayload, StandardCharsets.UTF_8);
-        WebhookRequest request = webhookAdapter.parseWebhook(payload, signature);
-
-        if (request != null) {
-            webhookAdapter.dispatchWebhook(request);
-        }
-
+        webhookService.receive(stripeWebhookAdapter.parseWebhook(payload, signature));
         return ResponseEntity.ok().build();
     }
 }

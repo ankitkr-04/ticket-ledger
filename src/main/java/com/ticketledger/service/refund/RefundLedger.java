@@ -19,6 +19,7 @@ import com.ticketledger.config.RefundProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
+import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
@@ -95,6 +96,26 @@ public class RefundLedger {
         booking.setSystemCancellationReason(reason);
         adminAuditLogService.logLatePaymentRefused(booking, reason);
         eventPublisher.publishEvent(new LatePaymentRefusedEvent(refund.getId()));
+    }
+
+    /**
+     * For a payment over other money than we asked for. Something is wrong that we do not understand, so we do not pay
+     * back by ourselves. The caller holds the locks on the payment and the booking, and the hold is over.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestFromPerson(Booking booking, Payment payment, Money received, String reason) {
+        Refund request = newRefund(RefundKind.LATE_PAYMENT, booking, payment, reason);
+        request.setAmount(received.amount());
+        request.setCurrency(received.currency());
+        request.setStatus(RefundStatus.NEEDS_PERSON);
+        request.setLastError(reason);
+        Refund refund = refundRepository.save(request);
+
+        booking.transitionTo(BookingStatus.REFUND_REQUIRED);
+        booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
+        booking.setSystemCancellationReason(reason);
+        adminAuditLogService.logLatePaymentRefused(booking, reason);
+        alert(refund, "A customer has paid a wrong amount and is owed the money", reason);
     }
 
     /** @return empty if somebody else works on it, or it is not due or already finished */
@@ -243,7 +264,7 @@ public class RefundLedger {
         adminAuditLogService.logRefundCompleted(booking, refund.getReason(), providerRefundId);
         eventPublisher.publishEvent(new BookingRefundEvent(
                 booking.getId(),
-                booking.getUser().getEmail(),
+                userRepository.findEmailAlsoIfDeleted(booking.getUser().getId()),
                 new Money(refund.getAmount(), refund.getCurrency()),
                 refund.getReason(),
                 Instant.now()));
@@ -354,7 +375,8 @@ public class RefundLedger {
                         reason)));
     }
 
-    private static @Nullable String emailOfAdmin(Refund refund) {
-        return refund.getRequestedBy() == null ? null : refund.getRequestedBy().getEmail();
+    private @Nullable String emailOfAdmin(Refund refund) {
+        User admin = refund.getRequestedBy();
+        return admin == null ? null : userRepository.findEmailAlsoIfDeleted(admin.getId());
     }
 }

@@ -102,7 +102,7 @@ Base path `/api/v1`.
 | POST | `/auth/register`, `/auth/login`, `/auth/refresh` | Anyone |
 | POST | `/auth/logout` | Signed in |
 | POST | `/bookings` | Signed in, with `Idempotency-Key` |
-| POST | `/webhooks/payment` | Stripe, by signature |
+| POST | `/webhooks/stripe` | Stripe, by signature |
 | POST | `/admin/bookings/{id}/refund` | Admin |
 | PATCH | `/admin/showtimes/{id}/status` | Admin |
 
@@ -154,6 +154,7 @@ More than 180 tests. Integration tests run against real PostgreSQL through Testc
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
 | `AdminSecurityIntegrationTest` | Theatre-level access |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
+| `WebhookIntegrationTest` | Repeated and unreadable messages, wrong amounts, deleted customers |
 
 ## Project layout
 

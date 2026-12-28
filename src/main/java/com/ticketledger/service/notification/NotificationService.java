@@ -36,7 +36,7 @@ public class NotificationService {
         emailService.sendRefundNotification(event.bookingId(), event.userEmail(), event.amount());
     }
 
-    /** Runs also without a transaction, because a message from Stripe that we cannot read does not open one. */
+    /** Runs also without a transaction, because an alert must not get lost for such a reason. */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void sendAdminAlert(AdminAlertEvent event) {

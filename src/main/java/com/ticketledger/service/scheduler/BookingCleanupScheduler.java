@@ -19,6 +19,7 @@ import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.service.booking.BookingExpirationService;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderPayment;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,13 +83,13 @@ public class BookingCleanupScheduler {
         }
 
         // The customer may have paid without the webhook having reached us.
-        PaymentStatus gatewayStatus = paymentGateway.verifyPaymentStatus(transactionId);
-        switch (gatewayStatus) {
+        ProviderPayment atProvider = paymentGateway.verifyPaymentStatus(transactionId);
+        switch (atProvider.status()) {
             case SUCCESS -> {
                 log.info("Booking {} was paid, but its webhook never arrived", booking.getId());
                 // The same path as the webhook, so that the payment is recorded too and can be refunded later.
-                bookingPaymentService.processPaymentWebhook(
-                        new PaymentWebhookRequest(payment.getId(), PaymentStatus.SUCCESS, transactionId));
+                bookingPaymentService.processPaymentWebhook(new PaymentWebhookRequest(
+                        payment.getId(), PaymentStatus.SUCCESS, transactionId, atProvider.received()));
             }
             case FAILED -> {
                 log.info("Expiring booking {}: the payment failed", booking.getId());

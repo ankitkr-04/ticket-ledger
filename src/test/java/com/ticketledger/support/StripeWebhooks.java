@@ -1,5 +1,6 @@
 package com.ticketledger.support;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -11,6 +12,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 import com.stripe.Stripe;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /** Builds webhook calls the way Stripe sends them, with a real signature. */
 public final class StripeWebhooks {
 
@@ -19,10 +22,16 @@ public final class StripeWebhooks {
 
     private StripeWebhooks() {}
 
+    /** Over the amount of {@link PaidBookings}. Each call is a new event. */
     public static String payload(String eventType, UUID paymentId, String paymentIntentId) {
+        return payload(eventType, paymentId, paymentIntentId, new BigDecimal(PaidBookings.AMOUNT));
+    }
+
+    /** @param rupees what the customer has paid */
+    public static String payload(String eventType, UUID paymentId, String paymentIntentId, BigDecimal rupees) {
         return """
                 {
-                    "id": "evt_test_123",
+                    "id": "%s",
                     "object": "event",
                     "api_version": "%s",
                     "created": %d,
@@ -30,6 +39,8 @@ public final class StripeWebhooks {
                         "object": {
                             "id": "%s",
                             "object": "payment_intent",
+                            "amount_received": %d,
+                            "currency": "inr",
                             "metadata": { "paymentId": "%s" }
                         }
                     },
@@ -38,7 +49,22 @@ public final class StripeWebhooks {
                     "request": { "id": null, "idempotency_key": null },
                     "type": "%s"
                 }
-                """.formatted(Stripe.API_VERSION, Instant.now().getEpochSecond(), paymentIntentId, paymentId, eventType);
+                """.formatted(
+                        newEventId(),
+                        Stripe.API_VERSION,
+                        Instant.now().getEpochSecond(),
+                        paymentIntentId,
+                        SUCCEEDED.equals(eventType) ? rupees.movePointRight(2).longValueExact() : 0,
+                        paymentId,
+                        eventType);
+    }
+
+    private static String newEventId() {
+        return "evt_" + UUID.randomUUID();
+    }
+
+    public static String eventIdOf(String payload) {
+        return JsonMapper.shared().readTree(payload).path("id").asString();
     }
 
     /**
@@ -50,7 +76,7 @@ public final class StripeWebhooks {
         String metadata = refundId == null ? "{}" : "{ \"refundId\": \"%s\" }".formatted(refundId);
         return """
                 {
-                    "id": "evt_test_456",
+                    "id": "%s",
                     "object": "event",
                     "api_version": "%s",
                     "created": %d,
@@ -71,6 +97,7 @@ public final class StripeWebhooks {
                     "type": "%s"
                 }
                 """.formatted(
+                        newEventId(),
                         Stripe.API_VERSION,
                         Instant.now().getEpochSecond(),
                         providerRefundId,

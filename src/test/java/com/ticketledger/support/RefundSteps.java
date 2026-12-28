@@ -1,5 +1,6 @@
 package com.ticketledger.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -77,14 +78,19 @@ public class RefundSteps {
     }
 
     public void send(String payload) {
-        client.post()
-                .uri("/api/v1/webhooks/payment")
+        assertThat(statusFor(payload)).isEqualTo(200);
+    }
+
+    public int statusFor(String payload) {
+        return client.post()
+                .uri("/api/v1/webhooks/stripe")
                 .header("Stripe-Signature", StripeWebhooks.signature(payload, stripeProperties.webhookSecret()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
                 .exchange()
-                .expectStatus()
-                .isOk();
+                .returnResult(Void.class)
+                .getStatus()
+                .value();
     }
 
     public void stripeAnswersARefundWith(GatewayStatus status) {

@@ -49,6 +49,27 @@ public class PaidBookings {
         return ticket;
     }
 
+    /** The seat is held, and nobody has tried to pay yet. */
+    public Ticket held() {
+        Ticket hold = insert("HELD", "PENDING", "HELD");
+        jdbc.update("INSERT INTO booking_seats VALUES (?, ?, 250, now())", hold.bookingId(), hold.seatId());
+        jdbc.update("UPDATE payments SET provider_transaction_id = NULL WHERE id = ?", hold.paymentId());
+        return hold;
+    }
+
+    /** The hold is over, and the seat is free again. */
+    public Ticket expired() {
+        Ticket late = insert("EXPIRED", "FAILED", "AVAILABLE");
+        jdbc.update("INSERT INTO booking_seats VALUES (?, ?, 250, now(), now())", late.bookingId(), late.seatId());
+        return late;
+    }
+
+    public void deleteCustomer(Ticket ticket) {
+        jdbc.update(
+                "UPDATE users SET deleted_at = now() WHERE id = (SELECT user_id FROM bookings WHERE id = ?)",
+                ticket.bookingId());
+    }
+
     /** The hold is over and somebody else has bought the seat, so a payment that succeeds now must go back. */
     public Ticket tooLate() {
         Ticket late = insert("EXPIRED", "PENDING", "SOLD");

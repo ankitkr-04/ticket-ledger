@@ -18,11 +18,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface WebhookApi {
 
     @Operation(
-            summary = "Receive the result of a payment or refund from Stripe",
-            description = "Only for Stripe, which signs the raw body. Event types that we do not use are accepted "
-                    + "and ignored, because Stripe repeats every call that is not answered with 2xx.")
+            summary = "Receive a message about a payment or refund from Stripe",
+            description = "Only for Stripe, which signs the raw body. Everything with a right signature is "
+                    + "accepted once and remembered, also what we do not use or cannot read, because Stripe repeats "
+                    + "every call that is not answered with 2xx.")
     @ApiError(value = ErrorCode.INVALID_WEBHOOK_SIGNATURE, when = "the signature does not match the body")
-    @PostMapping("/payment")
-    ResponseEntity<Void> handlePaymentWebhook(
+    @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = "a row is locked. Nothing is saved, and Stripe repeats")
+    @PostMapping("/stripe")
+    ResponseEntity<Void> handleStripeWebhook(
             @RequestBody byte[] rawPayload, @RequestHeader("Stripe-Signature") String signature);
 }
