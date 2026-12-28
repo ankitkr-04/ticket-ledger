@@ -184,7 +184,7 @@ docs/             guides, design documents, decision records
 
 This project is in development and has not run in production.
 
-- **Never run against the real Stripe.** The tests use a stand-in, and there is no frontend to pay with. Cards are the only payment method.
+- **No real money yet.** Paying and refunding were tried in Stripe's test mode, by hand. The automatic tests use a stand-in, there is no frontend to pay with, and cards are the only payment method.
 - **No endpoints yet** to browse films, showtimes and seats, to list or cancel bookings, or to create theatres and showtimes.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
 - **Email is a mock** that writes to the log.
