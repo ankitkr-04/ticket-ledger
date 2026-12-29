@@ -10,6 +10,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -33,6 +34,9 @@ import org.springframework.validation.annotation.Validated;
  * @param firstPause pause after the first attempt; it doubles with each further one
  * @param longestPause the pause does not grow beyond this
  * @param tryFor a mail that fails this long after its first attempt is given up
+ * @param tryCodesFor the same for mails that somebody waits for, such as a code
+ * @param dailyLimit most mails that the mail service takes in one day (UTC)
+ * @param dailyReserve part of the daily limit that is not used for codes
  * @param lockAtLeastFor shortest time one server keeps the job lock
  * @param lockAtMostFor time after which the job lock of a crashed server is released
  */
@@ -62,6 +66,9 @@ public record MailDeliveryProperties(
         @NotNull @DurationMin(seconds = 1) Duration firstPause,
         @NotNull @DurationMin(seconds = 1) Duration longestPause,
         @NotNull @DurationMin(seconds = 1) Duration tryFor,
+        @NotNull @DurationMin(seconds = 1) Duration tryCodesFor,
+        @Positive int dailyLimit,
+        @PositiveOrZero int dailyReserve,
         @NotNull @DurationMin Duration lockAtLeastFor,
         @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor,
         @NotNull @Valid Cleanup cleanup) {
@@ -109,6 +116,10 @@ public record MailDeliveryProperties(
                 || (real != null
                         && Stream.of(real.host(), real.port(), real.username(), real.password(), from, support)
                                 .noneMatch(value -> value == null || value.isBlank()));
+    }
+
+    @AssertTrue(message = "daily-reserve must be smaller than daily-limit") boolean isReserveSmallerThanLimit() {
+        return dailyReserve < dailyLimit;
     }
 
     @AssertTrue(message = "MAIL_PORT must be a number from 1 to 65535, mostly 587") boolean isRealPortUsable() {

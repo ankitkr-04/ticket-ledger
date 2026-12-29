@@ -18,6 +18,10 @@ ticketledger:
       lock-at-least-for: 0s
     leaked-passwords:
       url: http://localhost:1/ # Nobody answers there. LeakedPasswordsStandIn sets a better one.
+  one-time-code:
+    cleanup:
+      interval: 24h
+      lock-at-least-for: 0s
   cors:
     allowed-origins: http://localhost:3000
   booking:

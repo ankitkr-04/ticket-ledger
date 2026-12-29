@@ -43,8 +43,9 @@ public interface OwnerApi {
 
     @Operation(
             summary = "Invite an admin",
-            description = "Returns a code that works once. Give it to the person yourself: it is shown only here. The "
-                    + "account that accepts it becomes an admin of the theatres.")
+            description = "Makes a code that works once. The account that accepts it becomes an admin of the theatres, "
+                    + "whatever its email is. With an email, the code goes there and is not in the answer. Without "
+                    + "one, give the code to the person yourself: it is shown only here.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = "a theatre is unknown")
     @ResponseStatus(HttpStatus.CREATED)
     @PostMapping("/invitations")

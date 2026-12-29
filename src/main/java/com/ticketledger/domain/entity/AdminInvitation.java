@@ -29,8 +29,9 @@ import lombok.Setter;
 @NoArgsConstructor
 public class AdminInvitation extends BaseEntity {
 
-    @Column(name = "code_hash", nullable = false, unique = true, length = 64)
-    private String codeHash;
+    /** Null until the mail with the code goes out. */
+    @Column(name = "code_hash", unique = true, length = 64)
+    private @Nullable String codeHash;
 
     @Column(length = 200)
     private @Nullable String note;

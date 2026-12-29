@@ -38,6 +38,20 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
     @Query("SELECT m FROM Mail m WHERE m.id = :id")
     Optional<Mail> findByIdWithLock(@Param("id") UUID id);
 
+    boolean existsBySecretIdAndCreatedAtAfter(UUID secretId, Instant createdAt);
+
+    /**
+     * Mails that the mail service has taken since then or still has to take. Codes count also if they were not sent:
+     * otherwise the number would tell whether an email has an account.
+     */
+    @Query("""
+            SELECT COUNT(m) FROM Mail m
+            WHERE m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay
+                OR (m.createdAt >= :startOfDay
+                    AND m.kind IN (MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE))
+            """)
+    long countForToday(@Param("startOfDay") Instant startOfDay);
+
     long countByStatus(MailStatus status);
 
     @Modifying

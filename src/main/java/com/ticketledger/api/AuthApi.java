@@ -22,11 +22,17 @@ import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.ChangePasswordRequest;
+import com.ticketledger.dto.ConfirmRegistrationRequest;
+import com.ticketledger.dto.ForgotPasswordRequest;
+import com.ticketledger.dto.ForgotPasswordResponse;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.LogoutRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
+import com.ticketledger.dto.RegistrationResponse;
+import com.ticketledger.dto.ResendCodeRequest;
+import com.ticketledger.dto.ResetPasswordRequest;
 import com.ticketledger.dto.SessionResponse;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
@@ -41,7 +47,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface AuthApi {
 
     @Operation(summary = "Log in", description = "Returns a short-lived access token and a refresh token.")
-    @ApiError(value = ErrorCode.UNAUTHORIZED, when = "email or password is wrong")
+    @ApiError(
+            value = ErrorCode.LOGIN_FAILED,
+            when =
+                    "email or password is wrong, the email is not confirmed or the account is disabled; which one is not told")
     @ApiError(
             value = ErrorCode.TOO_MANY_ATTEMPTS,
             when = "too many wrong passwords. Then the right one is refused too; wait as long as Retry-After says")
@@ -50,17 +59,76 @@ public interface AuthApi {
     ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest);
 
     @Operation(
-            summary = "Create an account",
-            description = "Creates a customer and logs them in. The password needs 15 to 128 characters of any kind.")
-    @ApiError(value = ErrorCode.EMAIL_ALREADY_EXISTS, when = "the email is taken")
+            summary = "Register",
+            description = "Sends a code by mail. The account exists only after it was confirmed with that code. The "
+                    + "answer is the same if the email has an account already; then the mail says so. The password "
+                    + "needs 15 to 128 characters of any kind.")
     @ApiError(value = ErrorCode.PASSWORD_LEAKED, when = "the password is on a public list of leaked ones")
     @ApiError(
             value = ErrorCode.TOO_MANY_ATTEMPTS,
-            when = "too many registrations from this address; wait as long as Retry-After says")
+            when = "this address or this email has asked for too many codes; wait as long as Retry-After says")
+    @ApiError(value = ErrorCode.NO_MORE_MAILS_TODAY, when = "the mails of today are used up; Retry-After says how long")
     @ApiError(value = ErrorCode.SERVER_BUSY, when = "too many passwords are checked right now; try again")
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.ACCEPTED)
     @PostMapping("/register")
-    ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest);
+    ResponseEntity<RegistrationResponse> register(
+            @Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "Confirm a registration",
+            description =
+                    "Creates the customer and logs them in. A code works once, for 15 minutes and five tries, and "
+                            + "only for the registration that it was sent for.")
+    @ApiError(value = ErrorCode.CODE_INVALID, when = "the code is wrong or not valid any more; which one is not told")
+    @ApiError(value = ErrorCode.EMAIL_ALREADY_EXISTS, when = "another registration for this email was confirmed first")
+    @ApiError(
+            value = ErrorCode.TOO_MANY_ATTEMPTS,
+            when = "too many wrong codes or passwords from this address; wait as long as Retry-After says")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/register/confirm")
+    ResponseEntity<AuthResponse> confirmRegistration(
+            @Valid @RequestBody ConfirmRegistrationRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "Send the code of a registration again",
+            description = "Sends a new code, and the old one stops working. The answer is the same if the registration "
+                    + "is unknown. A registration waits for 24 hours.")
+    @ApiError(
+            value = ErrorCode.TOO_MANY_ATTEMPTS,
+            when = "this address or this email has asked for too many codes; wait as long as Retry-After says")
+    @ApiError(value = ErrorCode.NO_MORE_MAILS_TODAY, when = "the mails of today are used up; Retry-After says how long")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PostMapping("/register/resend")
+    ResponseEntity<Void> resendCode(@Valid @RequestBody ResendCodeRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "Forgot password",
+            description =
+                    "Sends a code by mail if there is an active account with this email. The answer is the same if "
+                            + "there is none.")
+    @ApiError(
+            value = ErrorCode.TOO_MANY_ATTEMPTS,
+            when = "this address or this email has asked for too many codes; wait as long as Retry-After says")
+    @ApiError(value = ErrorCode.NO_MORE_MAILS_TODAY, when = "the mails of today are used up; Retry-After says how long")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PostMapping("/password/forgot")
+    ResponseEntity<ForgotPasswordResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "Choose a new password with a code",
+            description = "Ends all sessions of the user and confirms the email. Does not log in. A password that is "
+                    + "refused does not use up the code. The new password needs 15 to 128 characters of any kind.")
+    @ApiError(value = ErrorCode.CODE_INVALID, when = "the code is wrong or not valid any more; which one is not told")
+    @ApiError(value = ErrorCode.PASSWORD_LEAKED, when = "the new password is on a public list of leaked ones")
+    @ApiError(
+            value = ErrorCode.TOO_MANY_ATTEMPTS,
+            when = "too many wrong codes or passwords from this address; wait as long as Retry-After says")
+    @ApiError(value = ErrorCode.SERVER_BUSY, when = "too many passwords are checked right now; try again")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PostMapping("/password/reset")
+    ResponseEntity<Void> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request, HttpServletRequest httpRequest);
 
     @Operation(
             summary = "Exchange a refresh token",

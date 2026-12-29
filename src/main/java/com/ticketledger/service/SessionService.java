@@ -3,6 +3,7 @@ package com.ticketledger.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,7 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.security.JwtService;
+import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -58,6 +60,7 @@ public class SessionService {
     private final JwtProperties jwtProperties;
     private final SessionProperties sessionProperties;
     private final SecurityEvents securityEvents;
+    private final AccountMails accountMails;
 
     /**
      * For a user whose password was checked a moment ago.
@@ -107,7 +110,7 @@ public class SessionService {
         Instant now = Instant.now();
         return sessionRepository
                 .findWithUser(sessionId, userId)
-                .filter(session -> !session.getUser().isDisabled())
+                .filter(session -> session.getUser().mayLogIn())
                 .filter(session -> isOpen(session, session.getUser(), now));
     }
 
@@ -205,6 +208,32 @@ public class SessionService {
                 .filter(session -> !session.getId().equals(currentUser.getSessionId()))
                 .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
         securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
+        userRepository.findById(userId).map(User::getEmail).ifPresent(accountMails::writePasswordChanged);
+    }
+
+    /**
+     * For somebody who has just used a code from the mailbox of the account, so this confirms the email too. The caller
+     * holds the lock on that code.
+     *
+     * @return false if the account may not be used any more; then nothing has changed
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean resetPassword(UUID userId, String newHash) {
+        userRepository.lockAlsoIfDeleted(userId);
+        User user = userRepository
+                .findById(userId)
+                .filter(found -> !found.isDisabled())
+                .orElse(null);
+        if (user == null) {
+            return false;
+        }
+        Instant now = Instant.now();
+        user.setPasswordHash(newHash);
+        user.setEmailVerifiedAt(Objects.requireNonNullElse(user.getEmailVerifiedAt(), now));
+        endAll(userId, SessionEndReason.PASSWORD_RESET, now);
+        securityEvents.record(SecurityEventKind.PASSWORD_RESET, null, userId, null, null);
+        accountMails.writePasswordReset(user.getEmail());
+        return true;
     }
 
     @Transactional
@@ -228,6 +257,7 @@ public class SessionService {
         log.warn("A refresh token of user {} was used twice", userId);
         // Without an actor: it was the user or the thief, and we cannot know which.
         securityEvents.record(SecurityEventKind.TOKEN_REUSED, null, userId, null, null);
+        user.map(User::getEmail).ifPresent(accountMails::writeTokenReused);
         session.end(SessionEndReason.TOKEN_REUSED, now);
         if (user.filter(SessionService::isCustomer).isEmpty()) {
             endAll(userId, SessionEndReason.TOKEN_REUSED, now);
@@ -270,7 +300,7 @@ public class SessionService {
     }
 
     private Optional<User> findActiveUser(UUID userId) {
-        return userRepository.findById(userId).filter(user -> !user.isDisabled());
+        return userRepository.findById(userId).filter(User::mayLogIn);
     }
 
     private static boolean isCustomer(User user) {

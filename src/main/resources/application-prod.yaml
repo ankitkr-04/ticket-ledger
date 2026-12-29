@@ -11,3 +11,7 @@ spring:
 logging:
   level:
     "[org.hibernate]": warn
+
+ticketledger:
+  mail:
+    delivery: ${MAIL_DELIVERY:real} # Here a forgotten variable stops the start instead of keeping all mails.

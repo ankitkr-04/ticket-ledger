@@ -2,12 +2,15 @@ package com.ticketledger.service.mail;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,12 +40,28 @@ public class MailOutbox {
     private static final int MOST_DOUBLINGS = 20;
     private static final double SPREAD = 0.2;
 
+    /** Somebody sits in front of the page and waits for these. */
+    private static final Set<MailKind> ANSWERS_TO_A_REQUEST =
+            EnumSet.of(MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE);
+
     private final MailRepository mailRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final MailDeliveryProperties properties;
+    private final SecretTexts secretTexts;
 
-    /** A mail that the caller may send alone for a while. */
-    public record Claim(UUID mailId, String recipient, String subject, String body) {}
+    /**
+     * A mail that the caller may send alone for a while.
+     *
+     * @param sendingId the same at each try as long as the text is the same
+     */
+    public record Claim(UUID mailId, String sendingId, String recipient, String subject, String body) {
+
+        /** Without the text, because it can hold a code. */
+        @Override
+        public String toString() {
+            return "Claim[mailId=" + mailId + "]";
+        }
+    }
 
     /**
      * Joins the transaction of the change that the mail tells about. That can be a payment, so no text may make this
@@ -50,26 +69,62 @@ public class MailOutbox {
      */
     @Transactional
     public void add(MailKind kind, String recipient, String subject, String body) {
+        save(kind, recipient, subject, withoutNul(body), null);
+    }
+
+    /**
+     * For a text with a code in it, which is written by {@link SecretTexts} when the mail goes out and is never saved.
+     *
+     * @param secretId what the code belongs to
+     */
+    @Transactional
+    public void addWithSecret(MailKind kind, String recipient, String subject, UUID secretId) {
+        save(kind, recipient, subject, null, secretId);
+    }
+
+    private void save(MailKind kind, String recipient, String subject, @Nullable String body, @Nullable UUID secretId) {
         Mail mail = new Mail();
         mail.setKind(kind);
         mail.setRecipient(withoutNul(recipient));
         mail.setSubject(oneShortLine(subject));
-        mail.setBody(withoutNul(body));
+        mail.setBody(body);
+        mail.setSecretId(secretId);
         mail.setNextAttemptAt(Instant.now());
         mailRepository.save(mail);
         eventPublisher.publishEvent(new MailWaitingEvent(mail.getId()));
     }
 
-    /** @return empty if somebody else has it, or it is not due or already finished */
+    /**
+     * Locks the mail and then the row of its code. Everybody else locks codes first, but only adds mails and never waits
+     * for one, so nobody waits in a circle.
+     *
+     * @return empty if somebody else has it, or it is not due, already finished or no longer wanted
+     */
     @Transactional
     public Optional<Claim> claim(UUID mailId) {
         Instant now = Instant.now();
-        return mailRepository.lockIfDue(mailId, now).map(mail -> {
+        return mailRepository.lockIfDue(mailId, now).flatMap(mail -> {
+            UUID secretId = mail.getSecretId();
+            Optional<String> text =
+                    secretId == null ? Optional.ofNullable(mail.getBody()) : textWithSecret(mail, secretId);
+            if (text.isEmpty()) {
+                mail.setStatus(MailStatus.SKIPPED);
+                mail.setLastError("Nobody may get this code, or it is no longer needed");
+                return Optional.empty();
+            }
             mail.setAttempts(mail.getAttempts() + 1);
             mail.setFirstAttemptAt(Objects.requireNonNullElse(mail.getFirstAttemptAt(), now));
             mail.setNextAttemptAt(now.plus(properties.lease()));
-            return new Claim(mail.getId(), mail.getRecipient(), mail.getSubject(), mail.getBody());
+            String sendingId = secretId == null ? mail.getId().toString() : mail.getId() + "-" + mail.getAttempts();
+            return Optional.of(new Claim(mail.getId(), sendingId, mail.getRecipient(), mail.getSubject(), text.get()));
         });
+    }
+
+    /** Only the newest mail gets a code. Two that go out together would end each other's code. */
+    private Optional<String> textWithSecret(Mail mail, UUID secretId) {
+        return mailRepository.existsBySecretIdAndCreatedAtAfter(secretId, mail.getCreatedAt())
+                ? Optional.empty()
+                : secretTexts.write(mail.getKind(), secretId);
     }
 
     /**
@@ -117,7 +172,9 @@ public class MailOutbox {
     private void repeatLater(Mail mail, String reason) {
         Instant now = Instant.now();
         Instant firstAttempt = Objects.requireNonNullElse(mail.getFirstAttemptAt(), mail.getCreatedAt());
-        if (now.isBefore(firstAttempt.plus(properties.tryFor()))) {
+        Duration tryFor =
+                ANSWERS_TO_A_REQUEST.contains(mail.getKind()) ? properties.tryCodesFor() : properties.tryFor();
+        if (now.isBefore(firstAttempt.plus(tryFor))) {
             mail.setLastError(reason);
             mail.setNextAttemptAt(now.plus(pauseAfter(mail.getAttempts())));
         } else {

@@ -81,11 +81,14 @@ public class MailDelivery {
         }
     }
 
-    /** Both IDs are the same at each try, so that the service or the mail program can drop a second copy. */
+    /**
+     * Both IDs are the same at each try, so that the service or the mail program can drop a second copy. Only a text with
+     * a new code gets new ones: the copy that is dropped would be the one that works.
+     */
     private MimeMessage messageTo(InternetAddress recipient, Claim mail) throws MessagingException {
         MimeMessage message = sender.createMimeMessage();
-        message.setHeader("Message-ID", "<" + mail.mailId() + "@" + domainOf(from) + ">");
-        message.setHeader("Resend-Idempotency-Key", mail.mailId().toString());
+        message.setHeader("Message-ID", "<" + mail.sendingId() + "@" + domainOf(from) + ">");
+        message.setHeader("Resend-Idempotency-Key", mail.sendingId());
         MimeMessageHelper content = new MimeMessageHelper(message);
         content.setFrom(from);
         content.setReplyTo(support);

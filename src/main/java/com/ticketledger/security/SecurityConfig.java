@@ -42,6 +42,10 @@ public class SecurityConfig {
     static final String[] PUBLIC_PATHS = {
         RouteConstant.AUTH_PATH + "/login",
         RouteConstant.AUTH_PATH + "/register",
+        RouteConstant.AUTH_PATH + "/register/confirm",
+        RouteConstant.AUTH_PATH + "/register/resend",
+        RouteConstant.AUTH_PATH + "/password/forgot",
+        RouteConstant.AUTH_PATH + "/password/reset",
         RouteConstant.AUTH_PATH + "/refresh",
         RouteConstant.WEBHOOK_PATH + "/**", // Stripe signs its calls instead
         "/livez", // For load balancers

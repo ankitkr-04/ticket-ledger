@@ -14,6 +14,8 @@ public enum SecurityEventKind {
     ACCESS_REFUSED,
     TOKEN_REUSED,
     PASSWORD_CHANGED,
+    /** With a code from a mail, by somebody who is not logged in. */
+    PASSWORD_RESET,
     LOGGED_OUT_EVERYWHERE,
     /** Too many wrong passwords. Once for each pause, not for each try. */
     LOGIN_PAUSED

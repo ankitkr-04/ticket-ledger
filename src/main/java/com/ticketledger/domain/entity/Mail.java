@@ -1,6 +1,7 @@
 package com.ticketledger.domain.entity;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,8 +37,13 @@ public class Mail extends BaseEntity {
     @Column(nullable = false, updatable = false, columnDefinition = "TEXT")
     private String subject;
 
+    /** Null if the text holds a secret: then it is written when the mail goes out. */
     @Column(updatable = false, columnDefinition = "TEXT")
-    private String body;
+    private @Nullable String body;
+
+    /** What the secret in the text belongs to. */
+    @Column(name = "secret_id", updatable = false)
+    private @Nullable UUID secretId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

@@ -87,9 +87,16 @@ ticketledger:
       failures: 100
       window: 15m
       pause: 15m
-    registrations:
-      count: 20
-      window: 1h
+    code-requests: # Registering, a new code for it, and a forgotten password. Also for emails without an account.
+      address:
+        count: 20
+        window: 1h
+      email-and-address:
+        count: 3
+        window: 1h
+      email:
+        count: 6
+        window: 1h
     forget-after: 24h
     cleanup:
       interval: 1h
@@ -99,6 +106,15 @@ ticketledger:
       enabled: ${LEAKED_PASSWORDS_ENABLED:true}
       url: https://api.pwnedpasswords.com/range/
       timeout: 2s
+
+  one-time-code: # Sent by mail to prove who reads the mailbox.
+    lifetime: 15m # From the moment when the mail goes out.
+    max-attempts: 5
+    keep-for: 24h # Also the longest time that a registration waits.
+    cleanup:
+      interval: 1h
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
 
   request:
     max-size: 64KB
@@ -160,6 +176,9 @@ ticketledger:
     first-pause: 1m
     longest-pause: 1h
     try-for: 48h
+    try-codes-for: 15m # Somebody waits for these. Later they ask for a new one.
+    daily-limit: 100 # Of the mail service. Its day ends at 00:00 UTC. Only counted with delivery real.
+    daily-reserve: 20 # For alerts and mails about accounts: nobody gets a code when only these are left.
     lock-at-least-for: 30s
     lock-at-most-for: 10m
     cleanup:

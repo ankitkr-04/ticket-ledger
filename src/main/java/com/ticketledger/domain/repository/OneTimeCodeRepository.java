@@ -1,0 +1,44 @@
+package com.ticketledger.domain.repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.ticketledger.domain.entity.OneTimeCode;
+
+public interface OneTimeCodeRepository extends JpaRepository<OneTimeCode, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM OneTimeCode c WHERE c.id = :id")
+    Optional<OneTimeCode> findByIdWithLock(@Param("id") UUID id);
+
+    /**
+     * The code and the other unused ones of the same user and purpose. All at once and sorted, because a right code
+     * ends the others: two that first took their own one would wait for each other.
+     */
+    @Query(nativeQuery = true, value = """
+            SELECT * FROM one_time_codes
+            WHERE purpose = :purpose AND (id = :id OR used_at IS NULL
+                AND user_id = (SELECT user_id FROM one_time_codes WHERE id = :id AND purpose = :purpose))
+            ORDER BY id
+            FOR NO KEY UPDATE
+            """)
+    List<OneTimeCode> lockWithOthersOfTheUser(@Param("id") UUID id, @Param("purpose") String purpose);
+
+    /** Waiting registrations go with them. Leaves out what somebody uses at this moment. */
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM one_time_codes WHERE id IN (
+                SELECT id FROM one_time_codes WHERE created_at < :before FOR UPDATE SKIP LOCKED)
+            """)
+    int deleteOlderThan(@Param("before") Instant before);
+}

@@ -160,7 +160,7 @@ class MailDeliveryTest {
     private DeliveryResult send(Delivery delivery, String recipient) {
         try {
             return new MailDelivery(MailSettings.of(delivery, server.getLocalPort(), TIMEOUT, TIMEOUT))
-                    .send(new Claim(UUID.randomUUID(), recipient, "Subject", "Text"));
+                    .send(new Claim(UUID.randomUUID(), "sending", recipient, "Subject", "Text"));
         } catch (AddressException e) {
             throw new AssertionError(e);
         }

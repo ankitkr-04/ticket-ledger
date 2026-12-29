@@ -16,6 +16,7 @@ public enum ErrorCode {
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
+    CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
@@ -29,10 +30,15 @@ public enum ErrorCode {
     INVALID_SHOWTIME_SEATS(HttpStatus.BAD_REQUEST, "Some seats belong to another showtime"),
     INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status PAUSED can be set"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),
+    LOGIN_FAILED(
+            HttpStatus.UNAUTHORIZED,
+            "Email or password is wrong, or the email is not confirmed yet. 'Forgot password' also confirms it."),
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Invalid JSON format"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
+    NO_MORE_MAILS_TODAY(
+            HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
     OWNER_CANNOT_ACCEPT_INVITATION(HttpStatus.CONFLICT, "The owner cannot accept an invitation"),
     PASSWORD_LEAKED(
             HttpStatus.BAD_REQUEST,

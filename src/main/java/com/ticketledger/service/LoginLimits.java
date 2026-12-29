@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.LoginProperties;
+import com.ticketledger.config.LoginProperties.Allowance;
+import com.ticketledger.config.LoginProperties.CodeRequests;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
 import com.ticketledger.domain.entity.User;
@@ -31,7 +34,7 @@ import com.ticketledger.util.CryptoUtil;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Slows down everybody who guesses passwords. There are three counters, because a stranger must not be able to lock
+ * Slows down everybody who guesses passwords or codes, or lets us send mails. For passwords there are three counters, because a stranger must not be able to lock
  * the owner of an account out, and because many people can share one address.
  */
 @Service
@@ -75,15 +78,43 @@ public class LoginLimits {
         return result;
     }
 
-    /** Counts every registration, also one that is refused later. */
-    public void countRegistration(String address) {
-        Duration window = properties.registrations().window();
-        count(List.of(new Counter(
-                Kind.REGISTRATION,
-                CryptoUtil.sha256(network(address)),
-                properties.registrations().count(),
-                window,
-                (attempts, windowStart, now) -> windowStart.plus(window))));
+    /**
+     * Counts everybody who asks for a code by mail, also if the request is refused later. An email without an account
+     * counts the same, or the pause would tell who has one.
+     *
+     * @param email null if nobody knows which one is meant
+     */
+    public void countCodeRequest(@Nullable String email, String address) {
+        CodeRequests rules = properties.codeRequests();
+        var counters = new ArrayList<Counter>();
+        counters.add(allowance(Kind.CODE_ADDRESS, network(address), rules.address()));
+        if (email != null) {
+            counters.add(
+                    allowance(Kind.CODE_EMAIL_AND_ADDRESS, email + "\n" + network(address), rules.emailAndAddress()));
+            counters.add(allowance(Kind.CODE_EMAIL, email, rules.email()));
+        }
+        count(counters);
+    }
+
+    /**
+     * Runs the check of a code from a mail, unless this address has a pause. A try that fails counts like a wrong
+     * password from this address.
+     *
+     * @param check empty if the code is wrong
+     */
+    public <T> T guardCode(String address, Supplier<Optional<T>> check) {
+        Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
+        List<Counter> paused = count(List.of(ofAddress));
+
+        T result;
+        try {
+            result = check.get().orElseThrow(() -> new ApplicationException(ErrorCode.CODE_INVALID));
+        } catch (RuntimeException failure) {
+            rememberPauses(paused, null);
+            throw failure;
+        }
+        takeBack(List.of(ofAddress));
+        return result;
     }
 
     /** May run twice at the same time. */
@@ -114,6 +145,15 @@ public class LoginLimits {
                 rule.failures(),
                 rule.window(),
                 (attempts, windowStart, now) -> now.plus(rule.pause()));
+    }
+
+    private static Counter allowance(Kind kind, String value, Allowance rule) {
+        return new Counter(
+                kind,
+                CryptoUtil.sha256(value),
+                rule.count(),
+                rule.window(),
+                (attempts, windowStart, now) -> windowStart.plus(rule.window()));
     }
 
     private static Duration growingPause(GrowingPause rule, int attempts) {
@@ -199,11 +239,14 @@ public class LoginLimits {
     }
 
     /** Only after the password was found wrong, because a right one ends the pause before it began. */
-    private void rememberPauses(List<Counter> paused, String email) {
+    private void rememberPauses(List<Counter> paused, @Nullable String email) {
         if (paused.isEmpty()) {
             return;
         }
-        UUID userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+        UUID userId = Optional.ofNullable(email)
+                .flatMap(userRepository::findByEmail)
+                .map(User::getId)
+                .orElse(null);
         transactionTemplate.executeWithoutResult(status -> paused.forEach(counter -> securityEvents.record(
                 SecurityEventKind.LOGIN_PAUSED,
                 null,
@@ -250,7 +293,9 @@ public class LoginLimits {
         ACCOUNT_AND_ADDRESS,
         ACCOUNT,
         ADDRESS,
-        REGISTRATION
+        CODE_ADDRESS,
+        CODE_EMAIL_AND_ADDRESS,
+        CODE_EMAIL
     }
 
     /**

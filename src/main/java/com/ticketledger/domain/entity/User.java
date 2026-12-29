@@ -37,6 +37,7 @@ public class User extends SoftDeletableEntity {
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role = UserRole.CUSTOMER;
 
+    /** When the user proved to read this mailbox. Null: may not log in yet. */
     @Column(name = "email_verified_at")
     private @Nullable Instant emailVerifiedAt;
 
@@ -52,5 +53,9 @@ public class User extends SoftDeletableEntity {
 
     public boolean isDisabled() {
         return disabledAt != null;
+    }
+
+    public boolean mayLogIn() {
+        return !isDisabled() && emailVerifiedAt != null;
     }
 }

@@ -9,8 +9,12 @@ public enum SessionEndReason {
     TOKEN_REUSED,
     /** The user changed the password on another device. */
     PASSWORD_CHANGED,
+    /** The user forgot the password and chose a new one with a code from a mail. */
+    PASSWORD_RESET,
     /** The user ended it from the list of sessions. */
     REMOVED,
     /** The user became an admin, or is none any more. */
-    RIGHTS_CHANGED
+    RIGHTS_CHANGED,
+    /** Only from the migration that made a confirmed email necessary. */
+    EMAIL_UNCONFIRMED
 }

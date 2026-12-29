@@ -27,6 +27,7 @@ import com.ticketledger.dto.InvitationResponse;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.CryptoUtil;
 import com.ticketledger.util.Pages;
 
@@ -46,20 +47,26 @@ public class InvitationService {
     private final AdminRightsService adminRightsService;
     private final SessionService sessionService;
     private final SecurityEvents securityEvents;
+    private final AccountMails accountMails;
     private final OwnerProperties properties;
 
+    /** With an email the code is made when the mail goes out, and the owner never sees it. */
     @Transactional
     public CreatedInvitationResponse create(CreateInvitationRequest request, UUID ownerId) {
         requireTheaters(request.theaterIds());
-        String code = CryptoUtil.generateOpaqueToken();
+        String email = request.email();
+        String code = email == null ? CryptoUtil.generateOpaqueToken() : null;
 
         var invitation = new AdminInvitation();
-        invitation.setCodeHash(CryptoUtil.sha256(code));
+        invitation.setCodeHash(code == null ? null : CryptoUtil.sha256(code));
         invitation.setTheaterIds(new HashSet<>(request.theaterIds()));
         invitation.setNote(request.note());
         invitation.setCreatedBy(ownerId);
         invitation.setExpiresAt(Instant.now().plus(properties.invitationLifetime()));
         invitationRepository.save(invitation);
+        if (email != null) {
+            accountMails.writeInvitation(email, invitation.getId());
+        }
 
         record(SecurityEventKind.INVITATION_CREATED, ownerId, null, invitation);
         return new CreatedInvitationResponse(invitation.getId(), code, invitation.getExpiresAt());

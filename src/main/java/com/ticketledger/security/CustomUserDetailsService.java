@@ -42,6 +42,6 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
     }
 
     private static Account toAccount(User user) {
-        return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), !user.isDisabled());
+        return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), user.mayLogIn());
     }
 }
