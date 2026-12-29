@@ -99,7 +99,8 @@ class RightsMigrationIntegrationTest {
     }
 
     private UUID theater() {
-        return old.queryForObject("INSERT INTO theaters (name, city) VALUES ('Some', 'Pune') RETURNING id", UUID.class);
+        return old.queryForObject(
+                "INSERT INTO theaters (name, city) VALUES (gen_random_uuid()::text, 'Pune') RETURNING id", UUID.class);
     }
 
     private void give(UUID admin, UUID theater) {

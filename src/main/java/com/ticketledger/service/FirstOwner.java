@@ -39,7 +39,7 @@ public class FirstOwner implements ApplicationRunner {
     /** An exception here stops the start. */
     @Override
     public void run(ApplicationArguments arguments) {
-        if (userRepository.existsActiveOwner()) {
+        if (userRepository.existsByRoleAndDisabledAtIsNull(UserRole.OWNER)) {
             return;
         }
         if (properties.email().isBlank() || properties.password().isBlank()) {
@@ -70,7 +70,7 @@ public class FirstOwner implements ApplicationRunner {
 
     private void create(String email, String passwordHash) {
         userRepository.lockCreationOfFirstOwner();
-        if (userRepository.existsActiveOwner()) {
+        if (userRepository.existsByRoleAndDisabledAtIsNull(UserRole.OWNER)) {
             return;
         }
         if (userRepository.existsByEmail(email)) {

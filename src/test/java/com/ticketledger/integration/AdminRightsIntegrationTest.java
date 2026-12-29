@@ -177,7 +177,9 @@ class AdminRightsIntegrationTest {
     void systemUserIsNeitherShownNorChanged() {
         jdbc.update(
                 "INSERT INTO users (id, email, password_hash, role, disabled_at)"
-                        + " VALUES (?::uuid, 'system@x.io', 'unused', 'ADMIN', now())",
+                        + " VALUES (?::uuid, 'system@x.io', 'unused', 'ADMIN', now())"
+                        // Migration V3 made it, but it is gone as soon as another test has emptied the tables.
+                        + " ON CONFLICT (id) DO NOTHING",
                 SYSTEM_USER);
 
         assertThat(give(THEATER_A, SYSTEM_USER).code()).isEqualTo("USER_NOT_FOUND");

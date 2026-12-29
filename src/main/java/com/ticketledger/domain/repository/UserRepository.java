@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.User;
+import com.ticketledger.domain.enums.UserRole;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
@@ -27,9 +28,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
 
-    @Query(
-            "SELECT COUNT(u) > 0 FROM User u WHERE u.role = com.ticketledger.domain.enums.UserRole.OWNER AND u.disabledAt IS NULL")
-    boolean existsActiveOwner();
+    boolean existsByRoleAndDisabledAtIsNull(UserRole role);
 
     /** Nobody else can add or change a user until the transaction ends. Reading goes on. */
     @Modifying
@@ -38,10 +37,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Query("""
             SELECT u FROM User u
-            WHERE u.role = com.ticketledger.domain.enums.UserRole.ADMIN AND u.id <> :systemUserId AND u.id < :before
+            WHERE u.role = :role AND u.id <> :systemUserId AND u.id < :before
             ORDER BY u.id DESC
             """)
-    List<User> findAdmins(@Param("systemUserId") UUID systemUserId, @Param("before") UUID before, Limit limit);
+    List<User> findPageWithout(
+            @Param("role") UserRole role,
+            @Param("systemUserId") UUID systemUserId,
+            @Param("before") UUID before,
+            Limit limit);
 
     /** @return 0 if the password is another one by now */
     @Modifying

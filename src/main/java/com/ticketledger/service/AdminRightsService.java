@@ -50,8 +50,8 @@ public class AdminRightsService {
     /** @param cursor the last ID of the page before, or null */
     @Transactional(readOnly = true)
     public ListResponse<AdminResponse> listAdmins(@Nullable UUID cursor) {
-        List<User> admins =
-                userRepository.findAdmins(adminProperties.systemUserId(), Pages.before(cursor), Pages.LIMIT);
+        List<User> admins = userRepository.findPageWithout(
+                UserRole.ADMIN, adminProperties.systemUserId(), Pages.before(cursor), Pages.LIMIT);
         Map<UUID, List<TheaterName>> theaters =
                 accessRepository
                         .findActiveWithTheater(admins.stream().map(User::getId).toList())

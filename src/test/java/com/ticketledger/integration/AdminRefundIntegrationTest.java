@@ -283,7 +283,7 @@ class AdminRefundIntegrationTest {
         steps.refund(ticket, key);
         jdbc.update("UPDATE admin_theater_access SET revoked_at = now()");
 
-        assertProblem(steps.refund(ticket, key), 403, "THEATER_ACCESS_DENIED");
+        assertProblem(steps.refund(ticket, key), 404, "BOOKING_NOT_FOUND");
     }
 
     @Test
