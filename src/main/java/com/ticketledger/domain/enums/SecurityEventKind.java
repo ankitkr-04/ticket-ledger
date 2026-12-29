@@ -18,5 +18,7 @@ public enum SecurityEventKind {
     PASSWORD_RESET,
     LOGGED_OUT_EVERYWHERE,
     /** Too many wrong passwords. Once for each pause, not for each try. */
-    LOGIN_PAUSED
+    LOGIN_PAUSED,
+    /** The user does not want mails about new logins any more. */
+    LOGIN_MAILS_OFF
 }

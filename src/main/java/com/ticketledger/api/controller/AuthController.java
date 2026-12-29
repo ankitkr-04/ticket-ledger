@@ -15,6 +15,7 @@ import com.ticketledger.dto.*;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AuthService;
 import com.ticketledger.service.ForgottenPasswordService;
+import com.ticketledger.service.LoginMails;
 import com.ticketledger.service.RegistrationService;
 import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
@@ -29,6 +30,7 @@ public class AuthController implements AuthApi {
     private final SessionService sessionService;
     private final RegistrationService registrationService;
     private final ForgottenPasswordService forgottenPasswordService;
+    private final LoginMails loginMails;
 
     @Override
     public ResponseEntity<AuthResponse> login(LoginRequest request, HttpServletRequest httpRequest) {
@@ -91,6 +93,19 @@ public class AuthController implements AuthApi {
             HttpServletRequest httpRequest) {
         authService.changePassword(request, currentUser, Client.of(httpRequest));
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<NotificationSettings> getNotifications(
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(new NotificationSettings(loginMails.areOn(currentUser.getId())));
+    }
+
+    @Override
+    public ResponseEntity<NotificationSettings> changeNotifications(
+            ChangeNotificationsRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        loginMails.change(currentUser.getId(), request.newLogin(), Boolean.TRUE.equals(request.understood()));
+        return getNotifications(currentUser);
     }
 
     @Override

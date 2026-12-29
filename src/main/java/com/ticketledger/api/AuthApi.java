@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,6 +22,7 @@ import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.AuthResponse;
+import com.ticketledger.dto.ChangeNotificationsRequest;
 import com.ticketledger.dto.ChangePasswordRequest;
 import com.ticketledger.dto.ConfirmRegistrationRequest;
 import com.ticketledger.dto.ForgotPasswordRequest;
@@ -28,6 +30,7 @@ import com.ticketledger.dto.ForgotPasswordResponse;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.LogoutRequest;
+import com.ticketledger.dto.NotificationSettings;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
 import com.ticketledger.dto.RegistrationResponse;
@@ -168,6 +171,26 @@ public interface AuthApi {
             @Valid @RequestBody ChangePasswordRequest request,
             @Parameter(hidden = true) AuthenticatedUser currentUser,
             HttpServletRequest httpRequest);
+
+    @Operation(summary = "Read which mails you get", description = "At first all of them are on.")
+    @SecurityRequirement(name = OpenApiConfig.BEARER)
+    @GetMapping("/notifications")
+    ResponseEntity<NotificationSettings> getNotifications(@Parameter(hidden = true) AuthenticatedUser currentUser);
+
+    @Operation(
+            summary = "Choose which mails you get",
+            description = "newLogin: customers get a mail about a login from a device that is new for the account, "
+                    + "admins and the owner about every login. An admin who switches it off gets a warning first and "
+                    + "has to send the request again with \"understood\": true. Switching off sends one last mail.")
+    @ApiError(
+            value = ErrorCode.WARNING_NOT_CONFIRMED,
+            when = "an admin switches it off without \"understood\": true; context.warning says what it costs")
+    @ApiError(value = ErrorCode.CANNOT_BE_SWITCHED_OFF, when = "you are the owner")
+    @SecurityRequirement(name = OpenApiConfig.BEARER)
+    @PutMapping("/notifications")
+    ResponseEntity<NotificationSettings> changeNotifications(
+            @Valid @RequestBody ChangeNotificationsRequest request,
+            @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(
             summary = "List your sessions",

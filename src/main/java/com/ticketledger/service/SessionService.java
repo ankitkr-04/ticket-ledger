@@ -61,6 +61,7 @@ public class SessionService {
     private final SessionProperties sessionProperties;
     private final SecurityEvents securityEvents;
     private final AccountMails accountMails;
+    private final LoginMails loginMails;
 
     /**
      * For a user whose password was checked a moment ago.
@@ -94,6 +95,7 @@ public class SessionService {
 
     private AuthResponse open(User user, @Nullable String device) {
         Instant now = Instant.now();
+        loginMails.tellAboutLogin(user, device, now);
         var session = new UserSession();
         session.setUser(user);
         session.setDevice(device);

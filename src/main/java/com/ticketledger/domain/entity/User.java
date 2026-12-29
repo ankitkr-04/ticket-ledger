@@ -51,6 +51,10 @@ public class User extends SoftDeletableEntity {
     @Column(name = "profile_image_url", columnDefinition = "TEXT")
     private @Nullable String profileImageUrl;
 
+    /** Whether the user wants a mail about a new login. An owner gets it anyway. */
+    @Column(name = "login_mails", nullable = false)
+    private boolean loginMails = true;
+
     public boolean isDisabled() {
         return disabledAt != null;
     }

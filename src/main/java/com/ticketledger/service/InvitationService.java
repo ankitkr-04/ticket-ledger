@@ -120,6 +120,7 @@ public class InvitationService {
         adminRightsService.giveMissing(user, invitation.getTheaterIds(), invitation.getCreatedBy());
         if (user.getRole() == UserRole.CUSTOMER) {
             user.setRole(UserRole.ADMIN);
+            user.setLoginMails(true); // An admin decides about this again, with the warning.
             sessionService.endAllOfLockedUser(userId, SessionEndReason.RIGHTS_CHANGED);
         }
     }

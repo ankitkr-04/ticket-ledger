@@ -1,9 +1,14 @@
 package com.ticketledger.service.notification;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import com.ticketledger.domain.entity.Theater;
@@ -16,6 +21,11 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class AccountMails {
+
+    private static final int LONGEST_DEVICE = 100;
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(
+                    "d MMMM uuuu, HH:mm 'UTC'", Locale.ENGLISH)
+            .withZone(ZoneOffset.UTC);
 
     private static final String IF_IT_WAS_NOT_YOU = """
 
@@ -69,6 +79,39 @@ public class AccountMails {
                 The login of one of your devices was used in two places, so somebody may have a copy of it. We ended it.
                 This can also happen by mistake, when an app loses its connection. Then just log in again.
                 """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    /** @param device what the client says about itself: anybody can write anything there */
+    public void writeNewLogin(String email, @Nullable String device, Instant time) {
+        String name = device == null ? "" : harmless(device);
+        outbox.add(
+                MailKind.NEW_LOGIN,
+                email,
+                "New login to your account",
+                """
+                Somebody logged in to your account.
+
+                Time: %s
+                The device calls itself: %s
+                """.formatted(TIME.format(time), name.isEmpty() ? "(nothing)" : '"' + name + '"') + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeLoginMailsOff(String email) {
+        outbox.add(MailKind.LOGIN_MAILS_OFF, email, "No more mails about new logins", """
+                Mails about new logins to your account were switched off. This is the last one. You can switch them on
+                again at any time.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    /** No mail program may make a link of it, so only version numbers keep their dots. */
+    private static String harmless(String device) {
+        String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")
+                .replaceAll("(?<!\\d)\\.|\\.(?!\\d)|//", " ")
+                .replaceAll(" +", " ")
+                .strip();
+        return text.codePointCount(0, text.length()) <= LONGEST_DEVICE
+                ? text
+                : text.substring(0, text.offsetByCodePoints(0, LONGEST_DEVICE)) + "…";
     }
 
     public void writeRightsGiven(String email, Collection<Theater> theaters) {

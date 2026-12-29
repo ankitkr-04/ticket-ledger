@@ -16,6 +16,7 @@ public enum ErrorCode {
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
+    CANNOT_BE_SWITCHED_OFF(HttpStatus.CONFLICT, "This cannot be switched off for your account"),
     CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
@@ -67,6 +68,9 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
     USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+    WARNING_NOT_CONFIRMED(
+            HttpStatus.CONFLICT,
+            "Read the warning. To go on anyway, send the request again with \"understood\": true."),
     WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong");
 
     private final HttpStatus status;

@@ -159,7 +159,7 @@ class AccountMailsIntegrationTest {
 
     private List<Written> written() {
         return jdbc.query(
-                "SELECT kind, recipient, body FROM mails",
+                "SELECT kind, recipient, body FROM mails WHERE kind <> 'NEW_LOGIN'",
                 (row, number) -> new Written(row.getString(1), row.getString(2), row.getString(3)));
     }
 }

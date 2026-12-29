@@ -127,7 +127,7 @@ class InvitationIntegrationTest {
         assertThat(created.body().propertyNames()).containsExactlyInAnyOrder("id", "expiresAt");
         String code = mailCodes.of(UUID.fromString(created.body().path("id").asString()));
         assertThat(code).hasSize(43);
-        assertThat(jdbc.queryForObject("SELECT recipient FROM mails", String.class))
+        assertThat(jdbc.queryForObject("SELECT recipient FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class))
                 .isEqualTo(email);
         assertThat(accept(logins.tokenOf(CUSTOMER_EMAIL), code).status()).isEqualTo(204);
         assertThat(theatersOf(CUSTOMER)).containsExactly(THEATER_A);
@@ -138,14 +138,16 @@ class InvitationIntegrationTest {
         mailbox.goAway();
         String email = "meera-" + UUID.randomUUID() + "@cinema.test";
         Answer created = inviteByMail(email);
-        await().until(() -> jdbc.queryForObject("SELECT last_error FROM mails", String.class) != null);
+        await().until(() ->
+                jdbc.queryForObject("SELECT last_error FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class)
+                        != null);
         api.delete(owner, INVITATIONS + "/" + created.body().path("id").asString());
         jdbc.update("UPDATE mails SET next_attempt_at = now()");
 
         mailbox.comeBack();
         mailScheduler.sendDueMails();
 
-        assertThat(jdbc.queryForObject("SELECT status FROM mails", String.class))
+        assertThat(jdbc.queryForObject("SELECT status FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class))
                 .isEqualTo("SKIPPED");
         assertThat(mailbox.mailsTo(email)).isEmpty();
     }

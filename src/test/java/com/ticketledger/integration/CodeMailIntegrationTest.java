@@ -241,6 +241,8 @@ class CodeMailIntegrationTest {
                         "/api/v1/owner/invitations",
                         Map.of("theaterIds", List.of(THEATER), "email", email));
         assertThat(answer.status()).isEqualTo(201);
+        // About the login of the owner, which is not the subject here.
+        jdbc.update("DELETE FROM mails WHERE kind = 'NEW_LOGIN'");
         return UUID.fromString(answer.body().path("id").asString());
     }
 
