@@ -27,16 +27,16 @@ import lombok.Setter;
 public class Mail extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, updatable = false, columnDefinition = "TEXT")
     private MailKind kind;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, updatable = false, columnDefinition = "TEXT")
     private String recipient;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, updatable = false, columnDefinition = "TEXT")
     private String subject;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(updatable = false, columnDefinition = "TEXT")
     private String body;
 
     @Enumerated(EnumType.STRING)
