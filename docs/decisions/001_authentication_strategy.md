@@ -1,5 +1,7 @@
 # TicketLedger: Authentication Strategy
 
+> **Partly replaced by [decision 012](012_sessions_are_checked_in_the_database.md):** access tokens are not stateless and can be ended at once, they name the user by ID and not by email, a used token no longer ends all sessions of a customer, logout can end one device, and a session has a fixed end. Two kinds of tokens and the rotation still hold.
+
 ## 📋 Purpose
 
 This document explains the **authentication and authorization decisions** for TicketLedger. It answers fundamental questions about why we chose stateless JWT authentication combined with database-backed refresh tokens.

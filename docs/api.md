@@ -13,7 +13,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `POST /auth/register` | Anyone | 201, tokens |
 | `POST /auth/login` | Anyone | 200, tokens |
 | `POST /auth/refresh` | Anyone with a refresh token | 200, new tokens |
-| `POST /auth/logout` | Signed in | 204 |
+| `POST /auth/logout` | Signed in | 204, this device or all of them are logged out |
 | `POST /bookings` | Signed in | 201, the booking |
 | `GET /bookings/{id}` | Its customer | 200, the booking |
 | `POST /bookings/{id}/payment` | Its customer | 200, what the frontend needs to pay |
@@ -60,12 +60,18 @@ Every error has the same body. It follows the standard [RFC 9457](https://www.rf
 | | Access token | Refresh token |
 |---|---|---|
 | Use | `Authorization: Bearer <token>` on each request | Only for `POST /auth/refresh` |
-| Lifetime | 15 minutes | 7 days |
-| Can be revoked | No, it runs out | Yes, by logout |
+| Lifetime | 15 minutes | 7 days for customers, 12 hours for the roles `ADMIN` and `OWNER` |
+| Ends at once by logout | Yes | Yes |
 
 `expiresIn` is in seconds.
 
-**Each refresh token works once.** `/auth/refresh` takes `{"refreshToken": "..."}` and returns a new pair; store both. If a used token comes back, we assume that it was stolen and revoke all refresh tokens of that user. So never refresh from two places at the same time: let one request refresh while the others wait.
+**A login is a session**, one for each device. Every request checks that it is still open. It ends for good 30 days after the login of a customer, and 12 hours after that of an admin or owner, however often you refresh. No token lives longer than its session. After that, or if an account is disabled or deleted, the answer is 401 and the user has to log in again.
+
+**Each refresh token works once.** `/auth/refresh` takes `{"refreshToken": "..."}` and returns a new pair; store both. If a used token comes back while its session is open, we assume that it was stolen and end the session. For an admin or owner, all sessions end. So never refresh from two places at the same time: let one request refresh while the others wait.
+
+**Logging out:** `POST /auth/logout` without a body ends the session of the access token. With `{"allDevices": true}` it ends all sessions of the user.
+
+An email is the same in upper and lower case, and spaces around it are ignored.
 
 Registration accepts `email`, `password` (8 to 128 characters), and optionally `fullName`, `profileImageUrl` and `role` (`CUSTOMER` or `ADMIN`). A new admin has no access to any theatre.
 
@@ -152,13 +158,13 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | Status | Code | When |
 |---|---|---|
 | 400 | `INVALID_REQUEST` | A field is missing or wrong; `errors` names it |
-| 400 | `MALFORMED_REQUEST` | The body is not valid JSON |
+| 400 | `MALFORMED_REQUEST` | The body is not valid JSON, or a value has the wrong type, such as `"true"` for a boolean |
 | 400 | `MISSING_REQUEST_PARAMETER`, `API_ERROR` | A parameter or header is missing or has the wrong form |
 | 400 | `SEATS_NOT_FOUND`, `INVALID_SHOWTIME_SEATS` | Seats are unknown or belong to another showtime |
 | 400 | `INVALID_STATUS_TRANSITION` | A showtime can only be set to `PAUSED` |
 | 400 | `INVALID_WEBHOOK_SIGNATURE` | The call does not come from Stripe |
-| 401 | `UNAUTHORIZED` | No token, an expired token, or a wrong password |
-| 401 | `INVALID_REFRESH_TOKEN` | Unknown, expired or already used; sign in again |
+| 401 | `UNAUTHORIZED` | No token, an expired token, a session that has ended, or a wrong password |
+| 401 | `INVALID_REFRESH_TOKEN` | Unknown, expired or already used, or its session has ended; sign in again |
 | 403 | `ACCESS_DENIED` | The role is not enough |
 | 403 | `THEATER_ACCESS_DENIED` | The admin does not manage this theatre |
 | 403 | `ROLE_REGISTRATION_NOT_ALLOWED` | `OWNER` cannot be chosen at registration |

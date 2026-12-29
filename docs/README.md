@@ -16,7 +16,7 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 011 are newer and right. Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 012 are newer and right. Known differences:
 
 | Document | What is different today |
 |---|---|
@@ -24,7 +24,7 @@ Pick the page that matches what you want to do. These pages describe the code as
 | [003 Sequence flows](architecture/003_sequence_flows.md) | Flows E and F are not built. The payment is opened with a call of its own, see [decision 011](decisions/011_payments_are_closed_before_seats_are_freed.md), and the same call replaces flow A.1. |
 | [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
 | [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. The format changed too, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
-| [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt |
+| [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt. A login is a session in the database, and each request checks it, see [decision 012](decisions/012_sessions_are_checked_in_the_database.md). |
 | [003 Concurrency](decisions/003_concurrency_model.md) | Since Java 24, `synchronized` no longer pins a virtual thread |
 | [005 Observability](decisions/005_observability_strategy.md) | There is one request ID per request, but no tracing and no JSON logs |
 

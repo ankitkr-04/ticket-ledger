@@ -99,6 +99,7 @@ Stripe refuses very small amounts, about 0.50 USD for an account in the USA. If 
 | `must have at least 32 characters. Set JWT_SECRET` | The secret in `.env` is missing or too short |
 | `Set DB_PASSWORD in .env` | `docker compose` found no password |
 | `password authentication failed` | The password changed after the first start. Docker only uses it when it creates the volume. |
+| `Some active accounts have emails that differ only in upper and lower case` | From migration V14, which has changed nothing yet. Keep one account of each group, change the email of the others or delete them, and start again. |
 | `Port 5432 is already allocated` | Another PostgreSQL is running. Set `DB_PORT` in `.env` to a free port. |
 
 ## Commands

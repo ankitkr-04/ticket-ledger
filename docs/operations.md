@@ -22,13 +22,15 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `DB_URL` | or the three below | Full JDBC URL |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | | Default `localhost`, `5432`, `ticketledger` |
 | `DB_USER`, `DB_PASSWORD` | yes | |
-| `JWT_SECRET` | yes | At least 32 characters. Changing it ends all access tokens; refresh tokens stay valid. |
+| `JWT_SECRET` | yes | At least 32 characters. Changing it ends all access tokens; sessions stay open, and clients get a new token with the next refresh. |
 | `STRIPE_SECRET_KEY` | yes | Starts with `sk_` or `rk_` |
 | `STRIPE_WEBHOOK_SECRET` | yes | Starts with `whsec_` |
 | `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin |
 | `CORS_ALLOWED_ORIGINS` | no | Websites that may call the API, separated by commas. Empty means none. |
 | `JWT_ACCESS_TOKEN_TTL` | no | Default `15m` |
-| `JWT_REFRESH_TOKEN_TTL` | no | Default `7d` |
+| `SESSION_CUSTOMER_LIFETIME` | no | Default `30d`. Then a customer has to log in again. |
+| `SESSION_CUSTOMER_IDLE_TIME` | no | Default `7d`. The same for a customer who was away for this long. |
+| `SESSION_ADMIN_LIFETIME` | no | Default `12h`. The same for the roles `ADMIN` and `OWNER`. |
 
 Settings of refunds are under `ticketledger.refund`: the pauses, and after how long a person is told. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
 
@@ -50,7 +52,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 
-Each runs on one server at a time and may safely run twice. Expired idempotency keys, refresh tokens and the rows in `webhook_events` are not deleted yet, so these three tables grow.
+Each runs on one server at a time and may safely run twice. Expired idempotency keys, sessions that are over, refresh tokens and the rows in `webhook_events` are not deleted yet, so these four tables grow.
 
 ## Watching it
 

@@ -31,5 +31,5 @@ Also missing: real email, email verification, tracing, a load test, continuous i
 
 **Housekeeping**
 
-- Expired idempotency keys and refresh tokens are never deleted.
+- Expired idempotency keys, sessions that are over and their refresh tokens are never deleted.
 - Old rows in `webhook_events` are never deleted.
