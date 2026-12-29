@@ -1,6 +1,6 @@
 # TicketLedger: Authentication Strategy
 
-> **Partly replaced by [decision 012](012_sessions_are_checked_in_the_database.md):** access tokens are not stateless and can be ended at once, they name the user by ID and not by email, a used token no longer ends all sessions of a customer, logout can end one device, and a session has a fixed end. Two kinds of tokens and the rotation still hold.
+> **Partly replaced by [decision 012](012_sessions_are_checked_in_the_database.md):** access tokens are not stateless and can be ended at once, they name the user by ID and not by email, a used token no longer ends all sessions of a customer, logout can end one device, and a session has a fixed end. Two kinds of tokens and the rotation still hold. An account now needs [a confirmed email](014_an_account_needs_a_confirmed_email.md), and admin work [an authenticator app](015_admin_work_needs_an_authenticator_app.md).
 
 ## 📋 Purpose
 

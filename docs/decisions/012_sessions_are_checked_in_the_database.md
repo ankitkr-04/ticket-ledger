@@ -10,10 +10,10 @@ Ben logs out everywhere and logs in again on his laptop. Then his old phone wake
 
 1. **A login is a row in `sessions`**, one for each device. The access token names the user ID and the session ID, never the email.
 2. **Each request loads the session and the user, in one query.** If the session has ended, or the user is disabled or deleted, the answer is 401.
-3. **A session has a fixed end** that no refresh moves: 30 days for customers, or 7 days without use. 12 hours for `ADMIN` and `OWNER`.
+3. **A session has a fixed end** that no refresh moves: 30 days for customers, or 7 days without use. 12 hours for `ADMIN` and `OWNER`. The role of today counts, so a customer who becomes an admin does not keep the long session.
 4. **Only a used token of an open session counts as stolen.** It ends this session. For an admin or owner it ends all their sessions.
 5. **Logout ends this device**, or all of them with `{"allDevices": true}`.
-6. Whoever changes a session locks its row first and looks at the token after that.
+6. **One order of locks for everything about accounts:** the code from a mail, the user, the invitation, rows of access, sessions sorted by ID. Only then somebody looks at the token. After each lock, everything that decides is checked again.
 
 ## Why
 

@@ -59,6 +59,6 @@ Defines the runtime metrics emitted by TicketLedger for booking reliability, asy
 
 ## 🔍 Actuator Exposure Notes
 
-TicketLedger exposes Health/Metrics/Prometheus via Spring Actuator, but endpoint access is controlled by security policy:
-- `/actuator/health` is public for liveness.
-- `/actuator/**` is restricted to `OWNER`.
+TicketLedger exposes Health/Metrics/Prometheus via Spring Actuator, on a port of its own (8081) that asks for no login:
+- `/livez` and `/readyz` on the port of the API are public for liveness.
+- `/actuator/**` is reachable only from the same computer, unless `MANAGEMENT_ADDRESS` is set.

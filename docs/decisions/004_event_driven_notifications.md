@@ -1,5 +1,7 @@
 # Decision 004: Event-Driven Notifications
 
+> **Partly replaced by [decision 013](013_mails_are_rows_in_the_database.md):** a mail is saved in the transaction and no longer lost if the application stops. Listeners after the commit are still used for refunds and for starting to send.
+
 ## 📋 Purpose
 
 This document explains the **event-driven architecture** for handling side effects (emails, notifications) in TicketLedger and why we use Spring Application Events with transactional listeners.
