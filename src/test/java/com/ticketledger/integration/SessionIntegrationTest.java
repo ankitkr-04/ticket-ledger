@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -39,6 +40,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.ticketledger.security.CustomUserDetailsService;
 import com.ticketledger.service.SessionService;
 import com.ticketledger.support.IntegrationTest;
 import com.zaxxer.hikari.HikariDataSource;
@@ -61,6 +63,9 @@ class SessionIntegrationTest {
 
     @Autowired
     private SessionService sessionService;
+
+    @Autowired
+    private CustomUserDetailsService accounts;
 
     @Autowired
     private JwtEncoder jwtEncoder;
@@ -234,6 +239,23 @@ class SessionIntegrationTest {
             assertThat(answer).isEqualTo(201);
             outside.rollback();
         }
+    }
+
+    @Test
+    void upgradeOfAHashChangesOnlyTheAccountAndThePasswordThatWereChecked() {
+        register(ANNA);
+        jdbc.update("UPDATE users SET password_hash = 'old'");
+        UserDetails checked = accounts.loadUserByUsername(ANNA);
+
+        jdbc.update("UPDATE users SET password_hash = 'changed meanwhile'");
+        accounts.updatePassword(checked, "upgraded");
+        assertThat(text("SELECT password_hash FROM users")).isEqualTo("changed meanwhile");
+
+        jdbc.update("UPDATE users SET deleted_at = now()");
+        register(ANNA);
+        accounts.updatePassword(checked, "upgraded");
+        assertThat(text("SELECT count(*) FROM users WHERE password_hash = 'upgraded'"))
+                .isEqualTo("0");
     }
 
     @Test

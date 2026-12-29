@@ -22,25 +22,26 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) {
-        return toAccount(find(email));
+        return userRepository
+                .findByEmail(email)
+                .map(CustomUserDetailsService::toAccount)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
     /** Spring calls this after a login whose hash was made with an older algorithm. */
     @Override
     @Transactional
     public UserDetails updatePassword(UserDetails details, @Nullable String newHash) {
-        User user = find(details.getUsername());
-        if (newHash != null) {
-            user.setPasswordHash(newHash);
+        Account checked = (Account) details;
+        if (newHash == null) {
+            return checked;
         }
-        return toAccount(user);
+        // Nothing changes if the password was changed since it was checked.
+        userRepository.replacePasswordHash(checked.getId(), checked.getPasswordHash(), newHash);
+        return new Account(checked.getId(), checked.getUsername(), newHash, checked.isEnabled());
     }
 
-    private User find(String email) {
-        return userRepository.findByEmail(email).orElseThrow(() -> new UsernameNotFoundException("User not found"));
-    }
-
-    private static UserDetails toAccount(User user) {
+    private static Account toAccount(User user) {
         return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), !user.isDisabled());
     }
 }

@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +24,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      */
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
+
+    /** @return 0 if the password is another one by now */
+    @Modifying
+    @Query(value = """
+            UPDATE users SET password_hash = :newHash, version = version + 1, updated_at = now()
+            WHERE id = :id AND password_hash = :oldHash AND deleted_at IS NULL
+            """, nativeQuery = true)
+    int replacePasswordHash(@Param("id") UUID id, @Param("oldHash") String oldHash, @Param("newHash") String newHash);
 
     /** For messages about money. All other queries do not find an account that is marked as deleted. */
     @Query(value = "SELECT email FROM users WHERE id = :id", nativeQuery = true)
