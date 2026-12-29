@@ -1,7 +1,11 @@
 package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -9,6 +13,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +36,7 @@ import com.ticketledger.support.AuthenticatorApp;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
+import com.zaxxer.hikari.HikariDataSource;
 
 import tools.jackson.databind.JsonNode;
 
@@ -46,6 +56,9 @@ class SecondFactorIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private Logins logins;
@@ -483,6 +496,36 @@ class SecondFactorIntegrationTest {
 
         assertThat(confirm(thief, foreign.code(0)).code()).isEqualTo("AUTHENTICATOR_SETUP_OVER");
         assertRefused(start(thief, "12345678"), "SECOND_FACTOR_REQUIRED");
+    }
+
+    /** The request was allowed because there was no app, and has to look again when it gets the lock. */
+    @Test
+    void appThatIsConnectedWhileASetUpWaitsForTheLockIsNotReplaced() throws Exception {
+        String token = register("OWNER");
+        String emailCode = askForCode(token);
+        Answer answer;
+        try (Connection outside = outsideThePool();
+                ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            outside.createStatement().execute("SELECT 1 FROM users WHERE id = '" + idOf(anna) + "' FOR UPDATE");
+            Future<Answer> start = executor.submit(() -> start(token, emailCode));
+            await().until(() -> jdbc.queryForObject(
+                    "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Boolean.class));
+            outside.createStatement()
+                    .execute("INSERT INTO authenticators (id, secret, last_step, ask_at_login) VALUES ('" + idOf(anna)
+                            + "', 'unused', 0, FALSE)");
+            outside.commit();
+            answer = start.get();
+        }
+
+        assertRefused(answer, "SECOND_FACTOR_REQUIRED");
+        assertThat(count("authenticator_setups")).isZero();
+    }
+
+    private Connection outsideThePool() throws SQLException {
+        var pool = dataSource.unwrap(HikariDataSource.class);
+        Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), pool.getUsername(), pool.getPassword());
+        connection.setAutoCommit(false);
+        return connection;
     }
 
     private String register(String role) {
