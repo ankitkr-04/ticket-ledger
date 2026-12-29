@@ -165,14 +165,14 @@ public class SecondFactors {
                             .orElseThrow(() -> new ApplicationException(ErrorCode.AUTHENTICATOR_SETUP_OVER));
                     byte[] secret = encryption.decrypt(setup.getSecret(), userId);
                     return Totp.findStep(secret, plain(code), now, 0).map(step -> {
-                        activate(user, setup, step);
+                        activate(user, setup, step, currentUser.getSessionId());
                         sessionService.showSecondFactor(currentUser.getSessionId());
                         return recoveryCodes.replaceAll(userId);
                     });
                 }));
     }
 
-    private void activate(User user, AuthenticatorSetup setup, long step) {
+    private void activate(User user, AuthenticatorSetup setup, long step, UUID sessionId) {
         Optional<Authenticator> old = authenticators.findByIdWithLock(user.getId());
         Authenticator app = old.orElseGet(() -> {
             var first = new Authenticator();
@@ -185,8 +185,8 @@ public class SecondFactors {
         app.setLastStep(step);
         authenticators.save(app);
         setups.delete(setup);
-        // Another device has only shown a code of the old app.
-        sessionService.forgetSecondFactor(user.getId());
+        // Whoever is in the account besides this person never had to show the new app.
+        sessionService.endOthersOfLockedUser(user.getId(), sessionId, SessionEndReason.APP_CONNECTED);
 
         if (old.isPresent()) {
             securityEvents.record(SecurityEventKind.AUTHENTICATOR_REPLACED, user.getId(), user.getId(), null, null);

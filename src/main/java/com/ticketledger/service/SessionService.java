@@ -253,10 +253,7 @@ public class SessionService {
                 .filter(found -> checkedHash.equals(found.getPasswordHash()))
                 .orElseThrow(() -> new ApplicationException(ErrorCode.CONCURRENCY_FAILURE));
         user.replacePassword(newHash);
-        Instant now = Instant.now();
-        sessionRepository.lockAllOpenOfUser(userId).stream()
-                .filter(session -> !session.getId().equals(currentUser.getSessionId()))
-                .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
+        endOthersOfLockedUser(userId, currentUser.getSessionId(), SessionEndReason.PASSWORD_CHANGED);
         securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
         accountMails.writePasswordChanged(user);
     }
@@ -308,6 +305,19 @@ public class SessionService {
         userRepository.lockAlsoIfDeleted(userId);
         endAll(userId, SessionEndReason.LOGOUT_ALL, Instant.now());
         securityEvents.record(SecurityEventKind.LOGGED_OUT_EVERYWHERE, userId, userId, null, null);
+    }
+
+    /**
+     * The caller holds the lock on the user.
+     *
+     * @param sessionId stays open
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void endOthersOfLockedUser(UUID userId, UUID sessionId, SessionEndReason reason) {
+        Instant now = Instant.now();
+        sessionRepository.lockAllOpenOfUser(userId).stream()
+                .filter(session -> !session.getId().equals(sessionId))
+                .forEach(session -> session.end(reason, now));
     }
 
     /** The caller holds the lock on the user. */

@@ -100,7 +100,7 @@ public interface SecondFactorApi {
     @Operation(
             summary = "Connect an app, step 3: show its first code",
             description = "Makes the app active and answers ten recovery codes, which are shown only here. An app and "
-                    + "recovery codes from before stop working.")
+                    + "recovery codes from before stop working, and all other sessions end.")
     @ApiError(value = ErrorCode.SECOND_FACTOR_INVALID, when = "the code is wrong or too old; which one is not told")
     @ApiError(value = ErrorCode.AUTHENTICATOR_SETUP_OVER, when = "step 2 is missing or too long ago")
     @ApiError(value = ErrorCode.TOO_MANY_ATTEMPTS, when = "too many wrong codes; wait as long as Retry-After says")

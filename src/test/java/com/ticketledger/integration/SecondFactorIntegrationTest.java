@@ -374,7 +374,7 @@ class SecondFactorIntegrationTest {
         assertThat(show(token, old.app().code(0)).status()).isEqualTo(400);
         assertThat(show(token, old.recoveryCodes().getFirst()).status()).isEqualTo(400);
         assertThat(show(token, next.code(0)).status()).isEqualTo(204);
-        assertRefused(api.get(laptop, ADMINS), "SECOND_FACTOR_REQUIRED");
+        assertThat(api.get(laptop, SESSIONS).status()).isEqualTo(401);
         assertThat(events()).contains("AUTHENTICATOR_REPLACED");
         assertThat(mails()).contains("AUTHENTICATOR_REPLACED");
         assertThat(count("recovery_codes")).isEqualTo(10);
@@ -494,8 +494,28 @@ class SecondFactorIntegrationTest {
 
         connect(token);
 
-        assertThat(confirm(thief, foreign.code(0)).code()).isEqualTo("AUTHENTICATOR_SETUP_OVER");
-        assertRefused(start(thief, "12345678"), "SECOND_FACTOR_REQUIRED");
+        assertThat(confirm(thief, foreign.code(0)).status()).isEqualTo(401);
+        assertThat(confirm(token, foreign.code(0)).code()).isEqualTo("AUTHENTICATOR_SETUP_OVER");
+        makeOld();
+        assertRefused(start(token, "12345678"), "SECOND_FACTOR_REQUIRED");
+    }
+
+    /** Somebody who stole the password or a token must not stay inside beside the new app. */
+    @Test
+    void connectingAnAppEndsAllOtherSessions() {
+        String token = register("CUSTOMER");
+        Answer thief = login();
+
+        connect(token);
+
+        assertThat(api.get(token, SESSIONS).body().path("items")).hasSize(1);
+        assertThat(api.get(thief.body().path("accessToken").asString(), SESSIONS)
+                        .status())
+                .isEqualTo(401);
+        assertThat(refresh(thief.body().path("refreshToken").asString()).status())
+                .isEqualTo(401);
+        assertThat(jdbc.queryForList("SELECT end_reason FROM sessions WHERE revoked_at IS NOT NULL", String.class))
+                .containsExactly("APP_CONNECTED");
     }
 
     /** The request was allowed because there was no app, and has to look again when it gets the lock. */

@@ -120,7 +120,8 @@ public class AccountMails {
                 "Your account has an authenticator app now",
                 """
                 An authenticator app was connected with your account. Keep the recovery codes in a safe place, but not
-                on the same phone: with one of them you can log in when the phone is lost.
+                on the same phone: with one of them you can log in when the phone is lost. All other devices were logged
+                out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
@@ -128,7 +129,7 @@ public class AccountMails {
         addWithinLimit(
                 MailKind.AUTHENTICATOR_REPLACED, user, "Your authenticator app was replaced", """
                 Another authenticator app was connected with your account. The app and the recovery codes from before do
-                not work any more.
+                not work any more. All other devices were logged out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 

@@ -74,6 +74,6 @@ ALTER TABLE sessions
     DROP CONSTRAINT chk_session_end_reason,
     ADD CONSTRAINT chk_session_end_reason CHECK (
         end_reason IN ('LOGOUT', 'LOGOUT_ALL', 'TOKEN_REUSED', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'REMOVED',
-            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_REMOVED', 'PASSWORD_REMOVED'));
+            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_CONNECTED', 'APP_REMOVED', 'PASSWORD_REMOVED'));
 COMMENT ON COLUMN sessions.end_reason IS
-    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_REMOVED: the owner removed the authenticator app of the user, PASSWORD_REMOVED: the person who reads the mailbox came with Google, and somebody else may have set the password';
+    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_CONNECTED: the user connected an authenticator app on another device, APP_REMOVED: the owner removed the authenticator app of the user, PASSWORD_REMOVED: the person who reads the mailbox came with Google, and somebody else may have set the password';
