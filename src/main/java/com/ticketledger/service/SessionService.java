@@ -106,9 +106,8 @@ public class SessionService {
     private void endAfterReuse(UserSession session, Optional<User> user, Instant now) {
         UUID userId = session.getUser().getId();
         log.warn("A refresh token of user {} was used twice", userId);
-        if (user.isPresent() && isCustomer(user.get())) {
-            session.end(SessionEndReason.TOKEN_REUSED, now);
-        } else {
+        session.end(SessionEndReason.TOKEN_REUSED, now);
+        if (user.filter(SessionService::isCustomer).isEmpty()) {
             endAll(userId, SessionEndReason.TOKEN_REUSED, now);
         }
     }

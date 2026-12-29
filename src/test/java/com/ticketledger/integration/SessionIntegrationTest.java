@@ -139,6 +139,18 @@ class SessionIntegrationTest {
         assertLoggedOut(laptop);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled_at", "deleted_at"})
+    void usedTokenEndsTheSessionAlsoIfTheUserMayNotLogInAnyMore(String column) {
+        Tokens stolen = register(ANNA);
+        refreshed(stolen);
+        jdbc.update("UPDATE users SET " + column + " = now()");
+
+        assertRefreshRefused(stolen);
+
+        assertThat(text("SELECT end_reason FROM sessions")).isEqualTo("TOKEN_REUSED");
+    }
+
     @Test
     void sessionEndsAtItsFixedEndHoweverOftenItIsRefreshed() {
         Tokens tokens = register(ANNA);
