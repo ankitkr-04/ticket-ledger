@@ -1,6 +1,6 @@
 # Failure recovery
 
-What TicketLedger does when a client, a server, the network or Stripe fails. For developers who change these paths, and for whoever has to explain what happened to a booking.
+What TicketLedger does when a client, a server, the network, Stripe or the mail service fails. For developers who change these paths, and for whoever has to explain what happened to a booking.
 
 Three promises hold in every case:
 
@@ -71,11 +71,56 @@ A message about a successful payment names another Stripe ID than the one we ope
 
 An attempt first asks Stripe which refunds the payment has, and sends the refund only if there is none. It uses **one Stripe idempotency key for the whole life of a refund**. Stripe may forget a key after 24 hours, so from 23 hours after the first call we only look and send nothing more. The pauses between attempts start at a minute and double up to an hour. Why it works like this: [decision 010](decisions/010_refunds_are_stored_and_repeated.md).
 
+### While a mail goes out
+
+Each mail is a row in the table `mails`, saved in the same transaction as the change that it tells about ([why](decisions/013_mails_are_rows_in_the_database.md)). So there is either both or neither. It is sent right after the commit, and a job repeats what failed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> WAITING: saved with the change
+    WAITING --> SENT: the mail server took it
+    WAITING --> WAITING: no clear yes, try again later
+    WAITING --> SKIPPED: nobody may or can get it
+    WAITING --> GAVE_UP: address refused, or time over
+```
+
+| What happens | What we do |
+|---|---|
+| The mail server is away, or refuses our login | The mail waits. The pauses grow from a minute to an hour, for 48 hours after the first try. A run of the job stops at the first mail that finds no server. |
+| The mail server refuses the address for good | `GAVE_UP` at once, with an error in the log |
+| The server dies after the commit, before the mail | The row is in the table, and the job sends it. |
+| The server dies after the mail went out, before we saved that | The mail goes out **a second time** five minutes later. Both copies have the same `Message-ID`, so many mail programs show one; only a mail with a code gets a new code and a new ID. A lost mail would be worse than a double one. |
+| The change is rolled back | There is no mail either. |
+| The mail service takes no more mails today | Codes are refused with 503 while 20 mails of the day are left. Those are for alerts and mails about accounts. |
+
+A mail is given up [visibly](operations.md#mails-do-not-arrive), and an alert is also in the log as an error, whatever happens to its mail.
+
+### While somebody waits for a code
+
+A code is made in the moment in which its mail goes out, and only a hash of it is stored. Therefore:
+
+| What happens | What we do |
+|---|---|
+| The mail has to be sent again | Each try contains a new code, and the one before stops working. The 15 minutes count from the last try. |
+| The mail server is away for longer than 15 minutes | The mail is given up. The user asks for a new code. |
+| Somebody asks twice before the first mail is out | If it is about the same registration, only the newer mail is sent. After "forgot password" both codes work, each with its own `resetId`, and using one ends the other. |
+| The same code arrives twice at the same moment | One of them works. |
+| The answer to a right code gets lost | Repeating it gives `CODE_INVALID`. The account exists, so the user can log in. |
+| Two people register the same email | Each code fits only its own registration. Whoever reads the mailbox decides which one becomes the account. |
+
+### While somebody logs in
+
+| What happens | What we do |
+|---|---|
+| The service with the leaked passwords does not answer within 2 seconds | A new password is accepted, with a warning in the log. The next login looks again. |
+| ... at a login | Nobody notices. The look runs in the background, and the login never waits for it. |
+| Google does not answer | We need only its public keys, and keep them for up to 13 hours. After that, new logins with Google get 401, and the log names the reason. Sessions that are open stay open, and passwords work. |
+| Two first logins with Google at the same moment | One account, and both get in. |
+
 ### Around it
 
 | What happens | What we do |
 |---|---|
-| Sending an email fails | The booking is not affected. The email is lost, also if it was an alert. The [metric](operations.md#watching-it) and the table still show the refund, and `webhook_events` the messages that need a person. |
 | Several servers run the same job | A lock in the table `shedlock` lets one of them work. |
 | A server dies while it runs a job | The lock ends after 10 minutes at most, and another server takes over. |
 
@@ -117,4 +162,7 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `RefundProcessingIntegrationTest` | Timeouts, lost servers, the 24 hours, alerts, one bad row among good ones |
 | `WebhookIntegrationTest` | Messages about payments: twice, at once, unreadable, over a wrong amount, for a deleted customer |
 | `RefundEventIntegrationTest` | Stripe's messages: twice, in any order, and a failure after a success |
+| `MailIntegrationTest`, `MailDeliveryTest` | A mail server that is away, refuses or answers late, two senders at once, giving up |
+| `CodeMailIntegrationTest`, `RegistrationIntegrationTest`, `ForgottenPasswordIntegrationTest` | Codes: each try has its own, late, twice, at once, and for an email without an account |
+| `LeakedPasswordsTest`, `LeakedPasswordsAtLoginIntegrationTest`, `GoogleTokensTest` | Silent or strange answers of these services |
 | `StripePaymentGatewayRefundTest`, `StripePaymentGatewayPaymentTest` | Which of Stripe's answers is a no, and which is unclear |
