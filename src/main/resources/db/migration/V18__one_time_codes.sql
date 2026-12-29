@@ -56,7 +56,8 @@ COMMENT ON COLUMN admin_invitations.code_hash IS
 ALTER TABLE login_attempts DROP CONSTRAINT chk_login_attempt_kind;
 UPDATE login_attempts SET kind = 'CODE_ADDRESS' WHERE kind = 'REGISTRATION';
 ALTER TABLE login_attempts ADD CONSTRAINT chk_login_attempt_kind CHECK (kind IN (
-    'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL'));
+    'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL',
+    'CODE_WIDE_NETWORK'));
 COMMENT ON COLUMN login_attempts.kind IS
     'ACCOUNT_AND_ADDRESS, ACCOUNT: failed logins. ADDRESS: failed logins and wrong codes. CODE_...: how often somebody asked for a code, by registering or because of a forgotten password.';
 

@@ -138,7 +138,7 @@ class LeakedPasswordsTest {
                 new GrowingPause(1, any, any),
                 pause,
                 pause,
-                new LoginProperties.CodeRequests(allowance, allowance, allowance),
+                new LoginProperties.CodeRequests(allowance, allowance, allowance, allowance),
                 new LoginProperties.AccountMails(allowance, allowance),
                 any,
                 new LoginProperties.Cleanup(any, any, any),

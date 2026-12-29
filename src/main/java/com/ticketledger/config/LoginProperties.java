@@ -57,11 +57,13 @@ public record LoginProperties(
      * @param address from one address
      * @param emailAndAddress for one email from one address
      * @param email for one email from all addresses
+     * @param wideNetwork from one address or, with IPv6, from one /48
      */
     public record CodeRequests(
             @NotNull @Valid Allowance address,
             @NotNull @Valid Allowance emailAndAddress,
-            @NotNull @Valid Allowance email) {}
+            @NotNull @Valid Allowance email,
+            @NotNull @Valid Allowance wideNetwork) {}
 
     /**
      * @param customer for the account of a customer
@@ -105,6 +107,7 @@ public record LoginProperties(
                         codeRequests.address().window(),
                         codeRequests.emailAndAddress().window(),
                         codeRequests.email().window(),
+                        codeRequests.wideNetwork().window(),
                         accountMails.customer().window(),
                         accountMails.privileged().window())
                 .allMatch(window -> window.compareTo(forgetAfter) <= 0);

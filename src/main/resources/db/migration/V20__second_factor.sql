@@ -62,7 +62,7 @@ ALTER TABLE login_attempts
     DROP CONSTRAINT chk_login_attempt_kind,
     ADD CONSTRAINT chk_login_attempt_kind CHECK (kind IN (
         'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL',
-        'SECOND_FACTOR'));
+        'CODE_WIDE_NETWORK', 'SECOND_FACTOR'));
 COMMENT ON COLUMN login_attempts.kind IS
     'ACCOUNT_AND_ADDRESS, ACCOUNT: failed logins. ADDRESS: failed logins and wrong codes from mails. CODE_...: how often somebody asked for a code by mail. SECOND_FACTOR: wrong codes of an app and wrong recovery codes of one user.';
 COMMENT ON COLUMN login_attempts.key_hash IS

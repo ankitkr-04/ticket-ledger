@@ -42,6 +42,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LoginLimits {
 
+    /** The parts of an IPv6 address that providers give to one customer: at least a /64, at most a /48. */
+    private static final int NETWORK_BYTES = 8;
+
+    private static final int WIDE_NETWORK_BYTES = 6;
+
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final LoginProperties properties;
@@ -90,6 +95,7 @@ public class LoginLimits {
         CodeRequests rules = properties.codeRequests();
         var counters = new ArrayList<Counter>();
         counters.add(allowance(Kind.CODE_ADDRESS, network(address), rules.address()));
+        counters.add(allowance(Kind.CODE_WIDE_NETWORK, network(address, WIDE_NETWORK_BYTES), rules.wideNetwork()));
         if (email != null) {
             counters.add(
                     allowance(Kind.CODE_EMAIL_AND_ADDRESS, email + "\n" + network(address), rules.emailAndAddress()));
@@ -299,14 +305,19 @@ public class LoginLimits {
 
     /**
      * A customer of a provider gets at least a /64 network of IPv6, and could otherwise use another address for each
-     * try. An address that is none counts as it is.
+     * try.
      */
     private static String network(String address) {
+        return network(address, NETWORK_BYTES);
+    }
+
+    /** An address that is none counts as it is. */
+    private static String network(String address, int bytes) {
         int zone = address.indexOf('%');
         try {
             InetAddress parsed = InetAddress.ofLiteral(zone < 0 ? address : address.substring(0, zone));
             return parsed instanceof Inet6Address
-                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, 8) + "/64"
+                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, bytes) + "/" + 8 * bytes
                     : parsed.getHostAddress();
         } catch (IllegalArgumentException e) {
             return address;
@@ -339,6 +350,7 @@ public class LoginLimits {
         CODE_EMAIL_AND_ADDRESS,
         CODE_EMAIL,
         SECOND_FACTOR,
+        CODE_WIDE_NETWORK,
         NONCE_ADDRESS
     }
 

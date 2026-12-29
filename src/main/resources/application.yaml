@@ -107,6 +107,9 @@ ticketledger:
       email:
         count: 6
         window: 1h
+      wide-network: # IPv6: a /48, of which one customer can have all addresses. IPv4: the same as address.
+        count: 40
+        window: 24h
     account-mails: # Of one kind, that people cause by using their own account. Not alerts, bookings or refunds.
       customer:
         count: 5
@@ -210,7 +213,8 @@ ticketledger:
     try-for: 48h
     try-codes-for: 15m # Somebody waits for these. Later they ask for a new one.
     daily-limit: 100 # Of the mail service. Its day ends at 00:00 UTC. Only counted with delivery real.
-    daily-reserve: 20 # For alerts and mails about accounts: nobody gets a code when only these are left.
+    daily-limit-for-codes: 80 # A forgotten password or a new app. The rest stays for bookings, alerts and warnings.
+    daily-limit-for-new-people: 60 # Registering, and a first login with Google. Strangers can cause these.
     lock-at-least-for: 30s
     lock-at-most-for: 10m
     cleanup:

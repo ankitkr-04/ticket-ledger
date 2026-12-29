@@ -41,7 +41,7 @@ public class ForgottenPasswordService {
         loginLimits.countCodeRequest(email, client.address());
 
         return transactionTemplate.execute(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.PASSWORD_RESET);
             Optional<User> user = userRepository.findByEmail(email).filter(found -> !found.isDisabled());
             UUID id = codes.open(
                     CodePurpose.PASSWORD_RESET, email, user.map(User::getId).orElse(null));
