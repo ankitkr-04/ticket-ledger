@@ -23,6 +23,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.ticketledger.config.LoginProperties;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
+import com.ticketledger.service.LeakedPasswords.Finding;
 
 /** The server here stands in for Have I Been Pwned. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -110,6 +111,20 @@ class LeakedPasswordsTest {
 
         assertThat(leakedPasswords(false).contains(PASSWORD)).isFalse();
         assertThat(requests).isEmpty();
+    }
+
+    /** For a login it matters whether nobody answered: then we ask again. */
+    @Test
+    void noAnswerIsNotTheSameAsNotListed() {
+        answer = REST + ":9";
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.LEAKED);
+        assertThat(leakedPasswords(false).look(PASSWORD)).isEqualTo(Finding.UNKNOWN);
+
+        answer = "";
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.NOT_LISTED);
+
+        status = 503;
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.UNKNOWN);
     }
 
     private LeakedPasswords leakedPasswords(boolean enabled) {
