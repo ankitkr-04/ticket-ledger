@@ -33,6 +33,10 @@ import com.ticketledger.support.MailCodes;
 class GoogleLoginIntegrationTest {
 
     private static final String PASSWORD = "Secure Pass 12345";
+    /** The first test of a run still finds the system user and the owner of V6. */
+    private static final String NOT_FROM_A_MIGRATION =
+            "id NOT IN ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111')";
+
     private static final String GOOGLE = "/api/v1/auth/google";
     private static final String SESSIONS = "/api/v1/auth/sessions";
 
@@ -77,12 +81,12 @@ class GoogleLoginIntegrationTest {
         assertThat(first.body().path("secondFactorRequired").asBoolean()).isFalse();
         assertThat(api.get(token(first), SESSIONS).status()).isEqualTo(200);
         assertThat(text("SELECT email || ' ' || role || ' ' || (email_verified_at IS NOT NULL) || ' ' ||"
-                        + " (password_hash IS NULL) FROM users"))
+                        + " (password_hash IS NULL) FROM users WHERE email = 'meera@gmail.com'"))
                 .isEqualTo("meera@gmail.com CUSTOMER true true");
         assertThat(mails()).isEmpty();
 
         assertThat(login("sub-1", "meera@gmail.com").status()).isEqualTo(200);
-        assertThat(count("users")).isEqualTo(1);
+        assertThat(accounts()).isEqualTo(1);
     }
 
     @Test
@@ -97,7 +101,8 @@ class GoogleLoginIntegrationTest {
                         "SELECT DISTINCT u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.device IS NOT NULL",
                         String.class))
                 .containsExactly("meera@gmail.com");
-        assertThat(jdbc.queryForList("SELECT email FROM users ORDER BY id", String.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT email FROM users WHERE " + NOT_FROM_A_MIGRATION + " ORDER BY id", String.class))
                 .containsExactly("meera@gmail.com", anna);
         assertThat(count("external_logins")).isEqualTo(1);
     }
@@ -109,7 +114,7 @@ class GoogleLoginIntegrationTest {
         Answer answer = login("sub-1", anna, "cinema.test");
 
         assertThat(answer.status()).isEqualTo(200);
-        assertThat(count("users")).isEqualTo(1);
+        assertThat(accounts()).isEqualTo(1);
         assertThat(api.get(old, SESSIONS).status()).isEqualTo(200);
         assertThat(auth.login(anna, PASSWORD).status()).isEqualTo(200);
         assertThat(mails()).contains("GOOGLE_LOGIN_ADDED");
@@ -137,7 +142,7 @@ class GoogleLoginIntegrationTest {
                 .containsExactly("PASSWORD_REMOVED");
         assertThat(text("SELECT body FROM mails WHERE kind = 'GOOGLE_LOGIN_ADDED'"))
                 .contains("removed the old password");
-        assertThat(count("users")).isEqualTo(1);
+        assertThat(accounts()).isEqualTo(1);
     }
 
     @Test
@@ -146,7 +151,7 @@ class GoogleLoginIntegrationTest {
 
         assertThat(answer.status()).isEqualTo(202);
         assertThat(answer.body().propertyNames()).containsExactly("loginId");
-        assertThat(count("users")).isZero();
+        assertThat(accounts()).isZero();
         UUID id = UUID.fromString(answer.body().path("loginId").asString());
         assertThat(confirm(id, "00000000").code()).isEqualTo("CODE_INVALID");
         String code = mailCodes.of(id);
@@ -201,7 +206,7 @@ class GoogleLoginIntegrationTest {
         assertRefused(login("sub-4", anna));
         assertRefused(confirm(waiting, code));
 
-        assertThat(count("users")).isEqualTo(1);
+        assertThat(accounts()).isEqualTo(1);
         jdbc.update("UPDATE users SET disabled_at = NULL, deleted_at = now()");
         assertRefused(login("sub-1", anna, "cinema.test"));
     }
@@ -256,7 +261,7 @@ class GoogleLoginIntegrationTest {
 
         assertRefused(send(Google.sign(claims("sub-1", "meera@gmail.com", null, nonce()), foreign)));
         assertRefused(send("nonsense"));
-        assertThat(count("users")).isZero();
+        assertThat(accounts()).isZero();
     }
 
     @Test
@@ -354,6 +359,10 @@ class GoogleLoginIntegrationTest {
 
     private String text(String sql) {
         return jdbc.queryForObject(sql, String.class);
+    }
+
+    private int accounts() {
+        return jdbc.queryForObject("SELECT count(*) FROM users WHERE " + NOT_FROM_A_MIGRATION, Integer.class);
     }
 
     private int count(String table) {
