@@ -66,6 +66,16 @@ ticketledger:
     customer-lifetime: ${SESSION_CUSTOMER_LIFETIME:30d}
     customer-idle-time: ${SESSION_CUSTOMER_IDLE_TIME:7d}
     admin-lifetime: ${SESSION_ADMIN_LIFETIME:12h} # Also for the role OWNER.
+    half-open-lifetime: 5m # After the password, until the code of the app comes.
+
+  second-factor: # The code of an authenticator app, or a recovery code.
+    key: ${SECOND_FACTOR_KEY:} # Empty is refused at the start, with a text that says what to do.
+    fresh-for: 5m # Refunds, rights and new passwords need one that is not older.
+    setup-for: 15m
+    wrong-codes: # For each user, from all addresses.
+      failures: 5
+      first-pause: 1m
+      longest-pause: 15m
 
   owner: # The first one. Only used at a start while there is no active owner.
     email: ${OWNER_EMAIL:}

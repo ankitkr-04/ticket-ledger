@@ -23,7 +23,25 @@ public class Logins {
     /** @return an access token of a new session */
     public String tokenOf(String email) {
         confirmEmail(email);
-        return open(email, null).accessToken();
+        String token = open(email, null).accessToken();
+        showSecondFactor(email);
+        return token;
+    }
+
+    /**
+     * Admins and owners get an app, and it was shown just now in all their sessions. The app has no readable secret:
+     * SecondFactorIntegrationTest is about that.
+     */
+    public void showSecondFactor(String email) {
+        jdbc.update("""
+                INSERT INTO authenticators (id, secret, last_step, ask_at_login)
+                SELECT id, 'unused', 0, FALSE FROM users WHERE lower(email) = lower(?) AND role <> 'CUSTOMER'
+                ON CONFLICT DO NOTHING
+                """, email);
+        jdbc.update("""
+                UPDATE sessions SET second_factor_at = now()
+                WHERE user_id IN (SELECT a.id FROM authenticators a JOIN users u USING (id) WHERE lower(email) = lower(?))
+                """, email);
     }
 
     /** A new customer. {@link MailCodes} is for tests that are about registering. */

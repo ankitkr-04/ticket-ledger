@@ -34,6 +34,9 @@ public interface InvitationApi {
     @ApiError(
             value = ErrorCode.OWNER_CANNOT_ACCEPT_INVITATION,
             when = "you are the owner; give yourself access instead")
+    @ApiError(
+            value = ErrorCode.SECOND_FACTOR_REQUIRED,
+            when = "you have an authenticator app, and your last code is too old")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/accept")
     ResponseEntity<Void> acceptInvitation(

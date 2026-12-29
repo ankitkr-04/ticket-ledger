@@ -36,7 +36,7 @@ import com.ticketledger.service.context.Client;
 class AuthServiceTest {
 
     private static final Client CLIENT = new Client("127.0.0.1", "Firefox");
-    private static final AuthResponse TOKENS = new AuthResponse("access", "refresh", Duration.ofMinutes(15));
+    private static final AuthResponse TOKENS = new AuthResponse("access", "refresh", Duration.ofMinutes(15), false);
 
     @Mock
     private UserRepository userRepository;

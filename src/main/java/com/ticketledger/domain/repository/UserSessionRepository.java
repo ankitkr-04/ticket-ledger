@@ -23,14 +23,14 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     Optional<UserSession> findWithUser(@Param("id") UUID id, @Param("userId") UUID userId);
 
     /**
-     * Newest first.
+     * Newest first. Without those that still wait for the code of the app.
      *
      * @param usedAfter sessions that were not used since then are over
      * @param openedAfter sessions that are older than that are over
      */
     @Query("""
             SELECT s FROM UserSession s
-            WHERE fk(s.user) = :userId AND s.revokedAt IS NULL AND s.expiresAt > :now
+            WHERE fk(s.user) = :userId AND s.revokedAt IS NULL AND s.halfOpen = FALSE AND s.expiresAt > :now
                 AND s.lastUsedAt > :usedAfter AND s.createdAt > :openedAfter AND s.id < :before
             ORDER BY s.id DESC
             """)

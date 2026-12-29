@@ -41,8 +41,11 @@ public class MailOutbox {
     private static final double SPREAD = 0.2;
 
     /** Somebody sits in front of the page and waits for these. */
-    private static final Set<MailKind> ANSWERS_TO_A_REQUEST =
-            EnumSet.of(MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE);
+    private static final Set<MailKind> ANSWERS_TO_A_REQUEST = EnumSet.of(
+            MailKind.REGISTRATION_CODE,
+            MailKind.ACCOUNT_EXISTS,
+            MailKind.PASSWORD_RESET_CODE,
+            MailKind.AUTHENTICATOR_CODE);
 
     private final MailRepository mailRepository;
     private final ApplicationEventPublisher eventPublisher;

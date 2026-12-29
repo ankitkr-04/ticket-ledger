@@ -24,6 +24,7 @@ import com.ticketledger.config.LoginProperties.Allowance;
 import com.ticketledger.config.LoginProperties.CodeRequests;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
+import com.ticketledger.config.SecondFactorProperties;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.repository.UserRepository;
@@ -44,6 +45,7 @@ public class LoginLimits {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final LoginProperties properties;
+    private final SecondFactorProperties secondFactorProperties;
     private final UserRepository userRepository;
     private final SecurityEvents securityEvents;
 
@@ -110,11 +112,37 @@ public class LoginLimits {
         try {
             result = check.get().orElseThrow(() -> new ApplicationException(ErrorCode.CODE_INVALID));
         } catch (RuntimeException failure) {
-            rememberPauses(paused, null);
+            rememberPauses(paused, (UUID) null);
             throw failure;
         }
         takeBack(List.of(ofAddress));
         return result;
+    }
+
+    /**
+     * Runs the check of a code from the app, or of a recovery code, unless this user has a pause. Counts for the user and
+     * not for the address: whoever gets here knows the password already.
+     *
+     * @param check empty if the code is wrong
+     */
+    public <T> T guardSecondFactor(UUID userId, Supplier<Optional<T>> check) {
+        Counter ofUser =
+                growing(Kind.SECOND_FACTOR, CryptoUtil.sha256(userId.toString()), secondFactorProperties.wrongCodes());
+        List<Counter> paused = count(List.of(ofUser));
+
+        Optional<T> result;
+        try {
+            result = check.get();
+        } catch (RuntimeException failure) {
+            takeBack(List.of(ofUser));
+            throw failure;
+        }
+        if (result.isEmpty()) {
+            rememberPauses(paused, userId);
+            throw new ApplicationException(ErrorCode.SECOND_FACTOR_INVALID);
+        }
+        transactionTemplate.executeWithoutResult(status -> forget(ofUser));
+        return result.get();
     }
 
     /** May run twice at the same time. */
@@ -129,10 +157,16 @@ public class LoginLimits {
     }
 
     private Counter accountAndAddress(String email, String address) {
-        GrowingPause rule = properties.accountAndAddress();
-        return new Counter(
+        return growing(
                 Kind.ACCOUNT_AND_ADDRESS,
                 CryptoUtil.sha256(email + "\n" + network(address)),
+                properties.accountAndAddress());
+    }
+
+    private static Counter growing(Kind kind, String keyHash, GrowingPause rule) {
+        return new Counter(
+                kind,
+                keyHash,
                 rule.failures(),
                 null,
                 (attempts, windowStart, now) -> now.plus(growingPause(rule, attempts)));
@@ -240,13 +274,17 @@ public class LoginLimits {
 
     /** Only after the password was found wrong, because a right one ends the pause before it began. */
     private void rememberPauses(List<Counter> paused, @Nullable String email) {
-        if (paused.isEmpty()) {
-            return;
+        if (!paused.isEmpty()) {
+            rememberPauses(
+                    paused,
+                    Optional.ofNullable(email)
+                            .flatMap(userRepository::findByEmail)
+                            .map(User::getId)
+                            .orElse(null));
         }
-        UUID userId = Optional.ofNullable(email)
-                .flatMap(userRepository::findByEmail)
-                .map(User::getId)
-                .orElse(null);
+    }
+
+    private void rememberPauses(List<Counter> paused, @Nullable UUID userId) {
         transactionTemplate.executeWithoutResult(status -> paused.forEach(counter -> securityEvents.record(
                 SecurityEventKind.LOGIN_PAUSED,
                 null,
@@ -295,7 +333,8 @@ public class LoginLimits {
         ADDRESS,
         CODE_ADDRESS,
         CODE_EMAIL_AND_ADDRESS,
-        CODE_EMAIL
+        CODE_EMAIL,
+        SECOND_FACTOR
     }
 
     /**

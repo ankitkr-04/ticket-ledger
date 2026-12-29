@@ -102,6 +102,7 @@ class AdminSecurityIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
+        logins.showSecondFactor(email);
         return response.accessToken();
     }
 }

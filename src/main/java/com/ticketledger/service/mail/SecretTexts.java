@@ -37,6 +37,7 @@ public class SecretTexts {
         return switch (kind) {
             case REGISTRATION_CODE -> codes.renew(secretId).map(this::registration);
             case PASSWORD_RESET_CODE -> codes.renew(secretId).map(this::passwordReset);
+            case AUTHENTICATOR_CODE -> codes.renew(secretId).map(this::authenticator);
             case ADMIN_INVITATION -> invitation(secretId);
             default -> throw new IllegalArgumentException("A mail of the kind " + kind + " has no secret");
         };
@@ -63,6 +64,18 @@ public class SecretTexts {
 
                 You did not ask for this? Then somebody typed your email. Without this code your password stays as it
                 is. Never tell it to anybody.
+                """.formatted(code, codeProperties.lifetime().toMinutes());
+    }
+
+    private String authenticator(String code) {
+        return """
+                Your code: %s
+
+                Enter it to connect an authenticator app with your account. It works once and for %d minutes.
+                If you got more than one code, take the one from the newest mail.
+
+                You did not ask for this? Then somebody is logged in to your account who should not be. Use "forgot
+                password" now: it logs everybody out. Never tell this code to anybody.
                 """.formatted(code, codeProperties.lifetime().toMinutes());
     }
 

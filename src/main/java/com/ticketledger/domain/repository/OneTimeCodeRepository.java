@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,12 +15,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.OneTimeCode;
+import com.ticketledger.domain.enums.CodePurpose;
 
 public interface OneTimeCodeRepository extends JpaRepository<OneTimeCode, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM OneTimeCode c WHERE c.id = :id")
     Optional<OneTimeCode> findByIdWithLock(@Param("id") UUID id);
+
+    /** Newest first. Only the IDs, because a row that is read before its lock can be out of date. */
+    @Query("SELECT c.id FROM OneTimeCode c WHERE c.userId = :userId AND c.purpose = :purpose ORDER BY c.id DESC")
+    List<UUID> findIds(@Param("userId") UUID userId, @Param("purpose") CodePurpose purpose, Limit limit);
 
     /**
      * The code and the other unused ones of the same user and purpose. All at once and sorted, because a right code

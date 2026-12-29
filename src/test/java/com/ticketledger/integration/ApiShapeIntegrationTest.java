@@ -69,7 +69,9 @@ class ApiShapeIntegrationTest {
                 post("register/confirm", Map.of("registrationId", id, "code", mailCodes.of(UUID.fromString(id))));
 
         assertThat(tokens.propertyNames())
-                .containsExactlyInAnyOrder("accessToken", "refreshToken", "tokenType", "expiresIn");
+                .containsExactlyInAnyOrder(
+                        "accessToken", "refreshToken", "tokenType", "expiresIn", "secondFactorRequired");
+        assertThat(tokens.get("secondFactorRequired").isBoolean()).isTrue();
         assertThat(tokens.get("expiresIn").asLong()).isEqualTo(900);
     }
 
@@ -275,6 +277,7 @@ class ApiShapeIntegrationTest {
                 .getResponseBody()
                 .path("accessToken")
                 .asString();
+        logins.showSecondFactor("adminb@example.com");
 
         var answer = refund(token);
 

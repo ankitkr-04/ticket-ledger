@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You don't have permission to access this resource"),
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
+    AUTHENTICATOR_SETUP_OVER(
+            HttpStatus.CONFLICT, "There is no set-up to finish. Please start again with a new code by mail."),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
     CANNOT_BE_SWITCHED_OFF(HttpStatus.CONFLICT, "This cannot be switched off for your account"),
@@ -54,6 +56,11 @@ public enum ErrorCode {
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
     SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
     SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
+    SECOND_FACTOR_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "This code is wrong or was used before. Please wait for the next one in your app, or use a recovery code."),
+    SECOND_FACTOR_REQUIRED(HttpStatus.FORBIDDEN, "Please enter a code from your authenticator app first"),
+    SECOND_FACTOR_SETUP_REQUIRED(HttpStatus.FORBIDDEN, "Please set up an authenticator app for your account first"),
     SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too many requests at the same time. Please try again in a moment."),
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
     SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),

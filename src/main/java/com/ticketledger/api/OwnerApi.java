@@ -113,6 +113,17 @@ public interface OwnerApi {
             @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(
+            summary = "Remove the authenticator app of a user",
+            description = "For somebody who has lost the phone and the recovery codes. Logs the person out everywhere. "
+                    + "Ask first, not by mail, whether it is really this person. Repeating it does no harm.")
+    @ApiError(value = ErrorCode.USER_NOT_FOUND, when = "the user is unknown")
+    @ApiError(value = ErrorCode.CANNOT_BE_SWITCHED_OFF, when = "it is your own; connect another app instead")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/users/{userId}/authenticator")
+    ResponseEntity<Void> removeAuthenticator(
+            @PathVariable UUID userId, @Parameter(hidden = true) AuthenticatedUser currentUser);
+
+    @Operation(
             summary = "List security events",
             description = "Who changed rights, and what looks like an attack. Newest first, at most 100 at a time.")
     @GetMapping("/security-events")

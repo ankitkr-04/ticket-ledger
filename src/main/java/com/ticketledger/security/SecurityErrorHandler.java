@@ -9,7 +9,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -49,7 +52,18 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException cause)
             throws IOException, ServletException {
         forbidden.handle(request, response, cause);
-        writeBody(response, ErrorCode.ACCESS_DENIED);
+        writeBody(response, reasonOf(cause));
+    }
+
+    private static ErrorCode reasonOf(AccessDeniedException cause) {
+        Authentication login = SecurityContextHolder.getContext().getAuthentication();
+        if (login != null && login.getPrincipal() instanceof AuthenticatedUser user && user.isHalfOpen()) {
+            return ErrorCode.SECOND_FACTOR_REQUIRED;
+        }
+        return cause instanceof AuthorizationDeniedException denied
+                        && denied.getAuthorizationResult() instanceof MissingSecondFactor missing
+                ? missing.code()
+                : ErrorCode.ACCESS_DENIED;
     }
 
     private void writeBody(HttpServletResponse response, ErrorCode code) throws IOException {

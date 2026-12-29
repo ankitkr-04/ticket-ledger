@@ -16,6 +16,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,6 +70,12 @@ public class OneTimeCodes {
     @Transactional(readOnly = true)
     public Optional<OneTimeCode> find(UUID id, CodePurpose purpose) {
         return repository.findById(id).filter(row -> row.getPurpose() == purpose);
+    }
+
+    /** For somebody who is logged in, and so does not have to bring the ID. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> findNewest(UUID userId, CodePurpose purpose) {
+        return repository.findIds(userId, purpose, Limit.of(1)).stream().findFirst();
     }
 
     /**

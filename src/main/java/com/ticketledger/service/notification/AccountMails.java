@@ -103,6 +103,62 @@ public class AccountMails {
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
+    public void writeAuthenticatorCode(String email, UUID codeId) {
+        outbox.addWithSecret(MailKind.AUTHENTICATOR_CODE, email, "Connect an authenticator app", codeId);
+    }
+
+    public void writeAuthenticatorSetUp(String email) {
+        outbox.add(
+                MailKind.AUTHENTICATOR_SET_UP,
+                email,
+                "Your account has an authenticator app now",
+                """
+                An authenticator app was connected with your account. Keep the recovery codes in a safe place, but not
+                on the same phone: with one of them you can log in when the phone is lost.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeAuthenticatorReplaced(String email) {
+        outbox.add(
+                MailKind.AUTHENTICATOR_REPLACED, email, "Your authenticator app was replaced", """
+                Another authenticator app was connected with your account. The app and the recovery codes from before do
+                not work any more.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeAuthenticatorRemoved(String email) {
+        outbox.add(
+                MailKind.AUTHENTICATOR_REMOVED,
+                email,
+                "Your account has no authenticator app any more",
+                """
+                The authenticator app and its recovery codes were removed from your account. From now on the password is
+                enough to log in.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeAuthenticatorRemovedByOwner(String email) {
+        outbox.add(
+                MailKind.AUTHENTICATOR_REMOVED,
+                email,
+                "Your account has no authenticator app any more",
+                """
+                We removed the authenticator app and its recovery codes from your account, and logged you out on all
+                devices. You can log in with your password and set up an app again.
+                """ + ASK_THE_OWNER);
+    }
+
+    public void writeRecoveryCodeUsed(String email, int left) {
+        outbox.add(
+                MailKind.RECOVERY_CODE_USED,
+                email,
+                "A recovery code was used",
+                """
+                Somebody used one of your recovery codes instead of the authenticator app. Codes that are left: %d
+                If only a few are left, make new ones in your account.
+                """.formatted(left) + IF_IT_WAS_NOT_YOU);
+    }
+
     /** No mail program may make a link of it, so only version numbers keep their dots. */
     private static String harmless(String device) {
         String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")

@@ -16,5 +16,7 @@ public enum SessionEndReason {
     /** The user became an admin, or is none any more. */
     RIGHTS_CHANGED,
     /** Only from the migration that made a confirmed email necessary. */
-    EMAIL_UNCONFIRMED
+    EMAIL_UNCONFIRMED,
+    /** The owner removed the authenticator app of the user. */
+    APP_REMOVED
 }

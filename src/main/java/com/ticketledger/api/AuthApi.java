@@ -49,7 +49,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping(RouteConstant.AUTH_PATH)
 public interface AuthApi {
 
-    @Operation(summary = "Log in", description = "Returns a short-lived access token and a refresh token.")
+    @Operation(
+            summary = "Log in",
+            description =
+                    "Returns a short-lived access token and a refresh token. If secondFactorRequired is true, both "
+                            + "open nothing yet: send a code of the authenticator app to /auth/second-factor within five "
+                            + "minutes, then refresh.")
     @ApiError(
             value = ErrorCode.LOGIN_FAILED,
             when =
@@ -140,6 +145,9 @@ public interface AuthApi {
     @ApiError(
             value = ErrorCode.INVALID_REFRESH_TOKEN,
             when = "the token is unknown, expired or already used, or its session has ended")
+    @ApiError(
+            value = ErrorCode.SECOND_FACTOR_REQUIRED,
+            when = "the login still needs a code of the authenticator app; after it, this token works")
     @PostMapping("/refresh")
     ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request);
 
@@ -148,6 +156,9 @@ public interface AuthApi {
             description = "Ends the session of this device, or all sessions of the user. Their access tokens and "
                     + "refresh tokens stop working at once.")
     @ApiError(value = ErrorCode.MALFORMED_REQUEST, when = "allDevices is not a boolean")
+    @ApiError(
+            value = ErrorCode.SECOND_FACTOR_REQUIRED,
+            when = "allDevices is true, and the login still needs a code of the authenticator app")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/logout")
@@ -159,6 +170,9 @@ public interface AuthApi {
             summary = "Change the password",
             description = "Ends all other sessions of the user. The one that sends this request stays. The new "
                     + "password needs 15 to 128 characters of any kind.")
+    @ApiError(
+            value = ErrorCode.SECOND_FACTOR_REQUIRED,
+            when = "you have an authenticator app, and your last code is too old")
     @ApiError(value = ErrorCode.WRONG_PASSWORD, when = "the current password is wrong; counts like a failed login")
     @ApiError(value = ErrorCode.PASSWORD_LEAKED, when = "the new password is on a public list of leaked ones")
     @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = "the password was changed at the same moment")
@@ -186,6 +200,9 @@ public interface AuthApi {
             value = ErrorCode.WARNING_NOT_CONFIRMED,
             when = "an admin switches it off without \"understood\": true; context.warning says what it costs")
     @ApiError(value = ErrorCode.CANNOT_BE_SWITCHED_OFF, when = "you are the owner")
+    @ApiError(
+            value = ErrorCode.SECOND_FACTOR_REQUIRED,
+            when = "you switch it off, have an authenticator app, and your last code is too old")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
     @PutMapping("/notifications")
     ResponseEntity<NotificationSettings> changeNotifications(

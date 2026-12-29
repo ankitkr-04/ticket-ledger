@@ -16,7 +16,9 @@ import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.domain.repository.UserSessionRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.notification.AccountMails;
+import com.ticketledger.service.secondfactor.SecondFactorCheck;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,6 +34,7 @@ public class LoginMails {
     private final UserSessionRepository sessionRepository;
     private final AccountMails accountMails;
     private final SecurityEvents securityEvents;
+    private final SecondFactorCheck secondFactorCheck;
 
     /** Call it while the user is locked and before the new session is saved, which would make its device a known one. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -48,7 +51,8 @@ public class LoginMails {
 
     /** @param understood whether the user has seen what it costs; only an admin has to */
     @Transactional
-    public void change(UUID userId, boolean on, boolean understood) {
+    public void change(AuthenticatedUser currentUser, boolean on, boolean understood) {
+        UUID userId = currentUser.getId();
         userRepository.lockAlsoIfDeleted(userId);
         User user = find(userId);
         if (user.getRole() == UserRole.OWNER && !on) {
@@ -58,6 +62,7 @@ public class LoginMails {
             return;
         }
         if (!on) {
+            secondFactorCheck.requireFreshIfAppExists(currentUser);
             if (user.getRole() == UserRole.ADMIN && !understood) {
                 throw new ApplicationException(ErrorCode.WARNING_NOT_CONFIRMED, COST);
             }

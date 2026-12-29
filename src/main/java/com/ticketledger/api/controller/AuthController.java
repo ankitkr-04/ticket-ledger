@@ -79,7 +79,7 @@ public class AuthController implements AuthApi {
     public ResponseEntity<Void> logout(
             @Nullable LogoutRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         if (request != null && Boolean.TRUE.equals(request.allDevices())) {
-            sessionService.endAll(currentUser.getId());
+            sessionService.endAll(currentUser);
         } else {
             sessionService.end(currentUser.getSessionId());
         }
@@ -104,7 +104,7 @@ public class AuthController implements AuthApi {
     @Override
     public ResponseEntity<NotificationSettings> changeNotifications(
             ChangeNotificationsRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        loginMails.change(currentUser.getId(), request.newLogin(), Boolean.TRUE.equals(request.understood()));
+        loginMails.change(currentUser, request.newLogin(), Boolean.TRUE.equals(request.understood()));
         return getNotifications(currentUser);
     }
 

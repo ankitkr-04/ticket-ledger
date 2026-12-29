@@ -35,9 +35,13 @@ public class JwtUserConverter implements Converter<Jwt, AbstractAuthenticationTo
                 .orElseThrow(JwtUserConverter::sessionIsOver);
         User user = session.getUser();
         return UsernamePasswordAuthenticationToken.authenticated(
-                new AuthenticatedUser(user.getId(), session.getId()),
+                new AuthenticatedUser(user.getId(), session.getId(), session.getSecondFactorAt(), session.isHalfOpen()),
                 jwt,
-                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                // Without a role nothing opens, also no endpoint that is added later.
+                session.isHalfOpen()
+                        ? List.of()
+                        : List.of(new SimpleGrantedAuthority(
+                                "ROLE_" + user.getRole().name())));
     }
 
     /** Any other exception than one of Spring Security would become a 500. */

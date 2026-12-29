@@ -48,7 +48,8 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
             SELECT COUNT(m) FROM Mail m
             WHERE m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay
                 OR (m.createdAt >= :startOfDay
-                    AND m.kind IN (MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE))
+                    AND m.kind IN (MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE,
+                        MailKind.AUTHENTICATOR_CODE))
             """)
     long countForToday(@Param("startOfDay") Instant startOfDay);
 
