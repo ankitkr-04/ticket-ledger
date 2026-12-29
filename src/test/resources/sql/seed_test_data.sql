@@ -32,18 +32,18 @@ INSERT INTO seats (id, showtime_id, tier_id, seat_row, seat_number, status, vers
 ('01937b5c-a555-7000-8000-555555555553', '01937b5c-a444-7000-8000-444444444444', '01937b5c-a333-7000-8000-333333333333', 'A', '3', 'AVAILABLE', 0);
 
 -- 6. Create a User (for the test to login/act as)
-INSERT INTO users (id, email, password_hash, role, is_verified)
-VALUES ('01937b5c-a666-7000-8000-666666666666', 'test@example.com', '$2a$10$NotRealHashJustForTest', 'CUSTOMER', true);
+INSERT INTO users (id, email, password_hash, role)
+VALUES ('01937b5c-a666-7000-8000-666666666666', 'test@example.com', '$2a$10$NotRealHashJustForTest', 'CUSTOMER');
 
 -- 7. Ensure System Actor exists for audit/system operations
-INSERT INTO users (id, email, password_hash, role, full_name, is_verified)
+INSERT INTO users (id, email, password_hash, role, full_name, disabled_at)
 VALUES (
     '00000000-0000-0000-0000-000000000000',
     'system@ticketledger.internal',
     'SYSTEM_INTERNAL_ONLY',
     'ADMIN',
     'System Reaper',
-    true
+    now()
 )
 ON CONFLICT (id) DO NOTHING;
 

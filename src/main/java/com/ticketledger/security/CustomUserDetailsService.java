@@ -1,9 +1,6 @@
 package com.ticketledger.security;
 
-import java.util.List;
-
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsPasswordService;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -25,7 +22,7 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) {
-        return toUserDetails(find(email));
+        return toAccount(find(email));
     }
 
     /** Spring calls this after a login whose hash was made with an older algorithm. */
@@ -36,19 +33,14 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
         if (newHash != null) {
             user.setPasswordHash(newHash);
         }
-        return toUserDetails(user);
+        return toAccount(user);
     }
 
     private User find(String email) {
         return userRepository.findByEmail(email).orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
-    private static UserDetails toUserDetails(User user) {
-        return new AuthenticatedUser(
-                user.getId(),
-                user.getEmail(),
-                user.getPasswordHash(),
-                user.isVerified(),
-                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+    private static UserDetails toAccount(User user) {
+        return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), !user.isDisabled());
     }
 }

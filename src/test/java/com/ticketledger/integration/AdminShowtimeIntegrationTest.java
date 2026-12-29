@@ -27,8 +27,8 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 /** An admin may pause a showtime whose seats are only held, but not one with sold tickets. */
 @IntegrationTest
@@ -38,7 +38,7 @@ class AdminShowtimeIntegrationTest {
     private RestTestClient restClient;
 
     @Autowired
-    private JwtService jwtService;
+    private Logins logins;
 
     @Autowired
     private ShowtimeRepository showtimeRepository;
@@ -70,7 +70,7 @@ class AdminShowtimeIntegrationTest {
 
     @BeforeEach
     void setup() {
-        adminToken = jwtService.generateToken("admin@test.com");
+        adminToken = logins.tokenOf("admin@test.com");
     }
 
     @Test

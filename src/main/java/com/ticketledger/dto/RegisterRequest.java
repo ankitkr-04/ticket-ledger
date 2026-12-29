@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.enums.UserRole;
+import com.ticketledger.util.EmailUtil;
 
 public record RegisterRequest(
         @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
@@ -18,6 +19,10 @@ public record RegisterRequest(
         @Nullable String fullName,
 
         @Nullable String profileImageUrl) {
+
+    public RegisterRequest {
+        email = EmailUtil.normalize(email);
+    }
 
     /** A missing role means CUSTOMER. */
     public UserRole getRole() {

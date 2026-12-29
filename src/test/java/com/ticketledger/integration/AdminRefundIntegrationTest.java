@@ -35,9 +35,9 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.RefundSteps;
@@ -65,7 +65,7 @@ class AdminRefundIntegrationTest {
     private RestTestClient client;
 
     @Autowired
-    private JwtService jwtService;
+    private Logins logins;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -428,7 +428,7 @@ class AdminRefundIntegrationTest {
     private EntityExchangeResult<JsonNode> pause(String key) {
         return client.patch()
                 .uri("/api/v1/admin/showtimes/{id}/status", PaidBookings.SHOWTIME)
-                .header("Authorization", "Bearer " + jwtService.generateToken(PaidBookings.ADMIN_EMAIL))
+                .header("Authorization", "Bearer " + logins.tokenOf(PaidBookings.ADMIN_EMAIL))
                 .header("Idempotency-Key", key)
                 .body(Map.of("status", "PAUSED", "reason", RefundSteps.REASON))
                 .exchange()

@@ -2,6 +2,7 @@ package com.ticketledger.api;
 
 import jakarta.validation.Valid;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +15,7 @@ import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
+import com.ticketledger.dto.LogoutRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
 import com.ticketledger.exception.ErrorCode;
@@ -42,17 +44,23 @@ public interface AuthApi {
 
     @Operation(
             summary = "Exchange a refresh token",
-            description = "Each refresh token works once. Using it again logs the user out everywhere, because "
-                    + "somebody else may hold a copy.")
-    @ApiError(value = ErrorCode.INVALID_REFRESH_TOKEN, when = "the token is unknown, expired or already used")
+            description = "Each refresh token works once. Using it again ends the session, because somebody else may "
+                    + "hold a copy. For the roles ADMIN and OWNER it ends all sessions of the user.")
+    @ApiError(
+            value = ErrorCode.INVALID_REFRESH_TOKEN,
+            when = "the token is unknown, expired or already used, or its session has ended")
     @PostMapping("/refresh")
     ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request);
 
     @Operation(
-            summary = "Log out everywhere",
-            description = "Revokes all refresh tokens. An access token stays valid until it expires.")
+            summary = "Log out",
+            description = "Ends the session of this device, or all sessions of the user. Their access tokens and "
+                    + "refresh tokens stop working at once.")
+    @ApiError(value = ErrorCode.MALFORMED_REQUEST, when = "allDevices is not a boolean")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/logout")
-    ResponseEntity<Void> logout(@Parameter(hidden = true) AuthenticatedUser currentUser);
+    ResponseEntity<Void> logout(
+            @RequestBody(required = false) @Nullable LogoutRequest request,
+            @Parameter(hidden = true) AuthenticatedUser currentUser);
 }

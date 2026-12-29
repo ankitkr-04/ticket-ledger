@@ -1,5 +1,6 @@
 package com.ticketledger.api.controller;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -9,6 +10,7 @@ import com.ticketledger.api.AuthApi;
 import com.ticketledger.dto.*;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AuthService;
+import com.ticketledger.service.SessionService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -17,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthController implements AuthApi {
 
     private final AuthService authService;
+    private final SessionService sessionService;
 
     @Override
     public ResponseEntity<AuthResponse> login(LoginRequest request) {
@@ -30,12 +33,17 @@ public class AuthController implements AuthApi {
 
     @Override
     public ResponseEntity<AuthResponse> refresh(RefreshTokenRequest request) {
-        return ResponseEntity.ok(authService.refresh(request));
+        return ResponseEntity.ok(sessionService.refresh(request.refreshToken()));
     }
 
     @Override
-    public ResponseEntity<Void> logout(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        authService.logout(currentUser.getUsername());
+    public ResponseEntity<Void> logout(
+            @Nullable LogoutRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        if (request != null && Boolean.TRUE.equals(request.allDevices())) {
+            sessionService.endAll(currentUser.getId());
+        } else {
+            sessionService.end(currentUser.getSessionId());
+        }
         return ResponseEntity.noContent().build();
     }
 }

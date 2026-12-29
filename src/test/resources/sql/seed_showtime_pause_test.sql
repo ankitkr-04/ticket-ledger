@@ -50,9 +50,9 @@ INSERT INTO seats (id, showtime_id, tier_id, seat_row, seat_number, status, vers
 ('01937b5c-9555-7000-8000-000000000004', '01937b5c-9444-7000-8000-000000000002', '01937b5c-9333-7000-8000-333333333333', 'B', '2', 'SOLD', 0);
 
 -- 8. Create Users (Admin and Customer)
-INSERT INTO users (id, email, password_hash, role, is_verified) VALUES
-('01937b5c-9666-7000-8000-000000000001', 'admin@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'ADMIN', true),
-('01937b5c-9666-7000-8000-000000000002', 'customer@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'CUSTOMER', true);
+INSERT INTO users (id, email, password_hash, role) VALUES
+('01937b5c-9666-7000-8000-000000000001', 'admin@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'ADMIN'),
+('01937b5c-9666-7000-8000-000000000002', 'customer@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'CUSTOMER');
 
 -- 9. Grant Admin access to the theater
 INSERT INTO admin_theater_access (id, user_id, theater_id)
