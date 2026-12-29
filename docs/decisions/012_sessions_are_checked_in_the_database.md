@@ -13,7 +13,7 @@ Ben logs out everywhere and logs in again on his laptop. Then his old phone wake
 3. **A session has a fixed end** that no refresh moves: 30 days for customers, or 7 days without use. 12 hours for `ADMIN` and `OWNER`.
 4. **Only a used token of an open session counts as stolen.** It ends this session. For an admin or owner it ends all their sessions.
 5. **Logout ends this device**, or all of them with `{"allDevices": true}`.
-6. **One order of locks:** the user row, then session rows sorted by ID, and only then somebody looks at the token.
+6. Whoever changes a session locks its row first and looks at the token after that.
 
 ## Why
 
