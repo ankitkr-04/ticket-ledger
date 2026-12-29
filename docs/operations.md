@@ -47,7 +47,7 @@ Settings of refunds are under `ticketledger.refund`: the pauses, and after how l
 
 Settings of payments are under `ticketledger.payment`. `provider` is who gets each new payment; payments from before stay with theirs. The extra time after a hold is `ticketledger.booking.cleanup.extra-time`, 5 minutes at most.
 
-Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; the last `daily-reserve` (20) of them are not used for codes, so that alerts still go out. Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
+Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80), so that strangers cannot use up the mails for forgotten passwords, bookings and alerts. A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
 Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
@@ -65,7 +65,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 | `MailScheduler` | minute | Sends mails that are due, 50 at most and for about a minute |
-| | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up |
+| | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up. Mails about codes go after a day |
 | `OneTimeCodeScheduler` | hour | Deletes codes and registrations after 24 hours, and unfinished set-ups of apps and logins with Google |
 | `LoginAttemptScheduler` | hour | Deletes counters of login attempts after 24 hours |
 
@@ -192,7 +192,7 @@ ORDER BY created_at DESC;
 
 `WAITING` goes on by itself, with pauses that grow from a minute to an hour. If the mail service is away, there is nothing to do but to wait: a mail is given up only 48 hours after its first try, and a code after 15 minutes, because its reader asks for a new one. If `last_error` says that the login was refused, `MAIL_USERNAME` or `MAIL_PASSWORD` is wrong.
 
-`GAVE_UP` is an error in the log too. The address does not exist, or the time was over. For an alert (`ADMIN_ALERT`), read the text in `body`. To send a mail once more after the cause is gone:
+`GAVE_UP` is an error in the log too. The mail server said that the address does not exist, or the time was over. For an alert (`ADMIN_ALERT`), read the text in `body`. To send a mail once more after the cause is gone:
 
 ```sql
 UPDATE mails SET status = 'WAITING', first_attempt_at = NULL, next_attempt_at = now() WHERE id = '<mail>';
@@ -200,7 +200,7 @@ UPDATE mails SET status = 'WAITING', first_attempt_at = NULL, next_attempt_at = 
 
 `SENT` means that the mail service has taken it. Whether it arrived is only known there. `SKIPPED` was never sent on purpose: nobody can have this address, or nobody may get this code.
 
-If the log says `Nobody gets a code by mail before 00:00 UTC`, the mails of the day are used up. Until then nobody can register or reset a password. Look for somebody who asks for many codes, or raise `daily-limit` if your mail service allows more.
+If the log says `Nobody gets a code by mail for ... before 00:00 UTC`, the part of the day for this kind of code is used up. Look for somebody who asks for many codes, or raise `daily-limit` and the two limits below it if your mail service allows more.
 
 ### The owner has lost the phone and the recovery codes
 

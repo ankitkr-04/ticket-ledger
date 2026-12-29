@@ -11,7 +11,7 @@ A customer has paid, and the booking is saved. If the application stops in the n
 1. **A mail is a row in `mails`, saved in the transaction of the change.** There is either both or neither.
 2. **It is sent after the commit**, by the same application, outside of every transaction. A job sends what is left, each minute.
 3. **An attempt reserves the row for five minutes.** So two servers do not send it at the same time, and a server that dies blocks nothing.
-4. **Trying ends 48 hours after the first attempt**, with pauses from a minute to an hour. Then the mail is `GAVE_UP`, visible in the table, the log and a metric. An address that the server refuses for good ends at once.
+4. **Trying ends 48 hours after the first attempt**, with pauses from a minute to an hour. Then the mail is `GAVE_UP`, visible in the table, the log and a metric. Only an address that does not exist ends at once.
 5. **A text with a code is not stored.** The row only says which code is meant, and the text is written [when the mail goes out](014_an_account_needs_a_confirmed_email.md).
 6. **We speak plain SMTP.** In development, all mails go into a mailbox on the same computer. Real sending has to be chosen with `MAIL_DELIVERY=real`, which is the default only in production.
 
@@ -26,7 +26,7 @@ A customer has paid, and the booking is saved. If the application stops in the n
 ## What it costs
 
 - Each mail is a few more writes, and one more job.
-- The texts, with addresses in them, stay in the database for 30 days, or 90 if they were given up.
+- The texts, with addresses in them, stay in the database for 30 days, or 90 if they were given up. Mails about codes go after a day.
 - `SENT` means that the mail service took it. Whether it arrived is not known here.
 
 ## Considered and not chosen

@@ -58,7 +58,7 @@ erDiagram
 | `recovery_codes` | Hashes of the ten codes that replace the app |
 | `login_attempts` | Counters of wrong passwords and codes, and of mails that somebody asked for. The key is a hash of the email, the address or the user ID. |
 | `security_events` | Who changed rights, and what looks like an attack. Rows are only added, together with the change. Never an email, code, password or address. |
-| `mails` | One row for each mail, saved with the change that it tells about. `body` is empty if the text holds a code; `secret_id` then says which one. Deleted 30 days after it was sent. |
+| `mails` | One row for each mail, saved with the change that it tells about. `body` is empty if the text holds a code; `secret_id` then says which one. Deleted 30 days after it was sent, or after one day if it was about a code. |
 | `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`, so the history stays. |
 | `admin_invitations`, `admin_invitation_theaters` | How a customer becomes an admin, and where. Only a hash of the code. |
 | `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. |

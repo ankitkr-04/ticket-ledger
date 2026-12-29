@@ -30,10 +30,12 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 - Somebody who knows a password can make its user wait up to 15 minutes with wrong codes of the app.
 - `SECOND_FACTOR_KEY` cannot be replaced without everybody setting up the app again.
 - Nobody is alerted about entries in the security log, and only the owner can read it.
-- An email address that somebody typed at registration stays in `mails` for 30 days, also if there is no account.
+- An email address that somebody typed at registration stays in `mails` for a day, also if there is no account.
+- Nobody can see which Google account is connected to theirs. Only "forgot password" removes it.
 
 **Mails**
 
+- All people share the mails of a day. Somebody with many networks can still use up the part for codes, and then nobody can register until 00:00 UTC.
 - We do not learn whether a mail arrived. A mail that comes back is only seen at the mail service.
 
 **Housekeeping**

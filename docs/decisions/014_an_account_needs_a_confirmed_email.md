@@ -12,8 +12,8 @@ Eve registers with Anna's email. If the account works at once, Anna cannot use h
 2. **The API never says whether an email has an account.** Registering, "forgot password" and a refused login give the same answer and do the same work. Only the mailbox learns more.
 3. **We send codes, not links:** 8 digits, 15 minutes, five tries, once. The code comes back together with an ID that only the page has that asked for it.
 4. **A code is made when its mail goes out.** Only a hash with a secret key is stored. A second try to send makes a new code.
-5. **"Forgot password" confirms the email too**, because it proves the same thing.
-6. **Google counts as proof where it vouches for the address:** `@gmail.com`, or a Google Workspace domain. For any other address we send one code, once.
+5. **"Forgot password" confirms the email too**, because it proves the same thing. It also throws everybody out: all sessions end, and connected logins with Google are removed.
+6. **Google counts as proof where it vouches for the address:** `@gmail.com`, or a Google Workspace domain. For any other address we send a code when the login is connected, and later no more.
 7. **The ID at Google (`sub`) is the key of such a login**, never the email. If an unconfirmed account has the same email, its password is removed and its sessions end.
 8. The first owner from the configuration counts as confirmed.
 
@@ -28,8 +28,9 @@ Eve registers with Anna's email. If the account works at once, Anna cannot use h
 ## What it costs
 
 - One step more before the first booking.
-- Nobody can register while no mail can be sent. Limits for each email and address, and [a reserve for alerts](../api.md#too-many-attempts), keep one person from using up the mails of the day.
+- Nobody can register while no mail can be sent. Limits for each email and address, and [a part of the day](../operations.md#configuration) for each kind of mail, keep one person from using them all up.
 - "Email or password is wrong, or the email is not confirmed" is less helpful than the exact reason.
+- After "forgot password", a login with Google has to be connected again. Otherwise somebody who read the mailbox once and connected their own Google account would stay inside.
 - It makes many accounts harder, not impossible: one person can have many addresses.
 
 ## Considered and not chosen

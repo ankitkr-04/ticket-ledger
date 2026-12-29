@@ -87,11 +87,11 @@ stateDiagram-v2
 | What happens | What we do |
 |---|---|
 | The mail server is away, or refuses our login | The mail waits. The pauses grow from a minute to an hour, for 48 hours after the first try. A run of the job stops at the first mail that finds no server. |
-| The mail server refuses the address for good | `GAVE_UP` at once, with an error in the log |
+| The mail server says that the address does not exist (a code beginning with 5.1) | `GAVE_UP` at once, with an error in the log. Any other refusal can be about us or a limit, so the mail is tried again. |
 | The server dies after the commit, before the mail | The row is in the table, and the job sends it. |
 | The server dies after the mail went out, before we saved that | The mail goes out **a second time** five minutes later. Both copies have the same `Message-ID`, so many mail programs show one; only a mail with a code gets a new code and a new ID. A lost mail would be worse than a double one. |
 | The change is rolled back | There is no mail either. |
-| The mail service takes no more mails today | Codes are refused with 503 while 20 mails of the day are left. Those are for alerts and mails about accounts. |
+| The mail service takes no more mails today | New people get no code after 60 mails of the day, and nobody gets one after 80 (503). The rest is for bookings, alerts and warnings. |
 
 A mail is given up [visibly](operations.md#mails-do-not-arrive), and an alert is also in the log as an error, whatever happens to its mail.
 

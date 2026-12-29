@@ -99,7 +99,7 @@ A code has 8 digits and works once, for 15 minutes and five tries. `/auth/regist
 
 A new password needs 15 to 128 characters of any kind. One that is on the [public list of leaked passwords](https://haveibeenpwned.com/Passwords) is refused with `PASSWORD_LEAKED`. Everybody who registers is a customer. An email is the same in upper and lower case, and spaces around it are ignored.
 
-**Forgot password:** `/auth/password/forgot` takes `{"email": "..."}` and returns a `resetId`, also for an email without an account. `/auth/password/reset` takes `resetId`, `code` and `newPassword`. It ends all sessions and confirms the email, but does not log in. A password that is refused does not use up the code.
+**Forgot password:** `/auth/password/forgot` takes `{"email": "..."}` and returns a `resetId`, also for an email without an account. `/auth/password/reset` takes `resetId`, `code` and `newPassword`. It ends all sessions, removes connected logins with Google, and confirms the email, but does not log in. A password that is refused does not use up the code.
 
 ## Signing in
 
@@ -161,7 +161,7 @@ Admins and the owner need an app that shows a new code every 30 seconds, such as
 2. `POST /auth/authenticator` with `{"emailCode": "..."}` returns `secret` and `uri`. Show the `uri` as a QR code.
 3. `POST /auth/authenticator/confirm` with `{"code": "..."}` from the app, within 15 minutes. The answer has ten recovery codes. Each replaces the app once, and **they are shown only here**.
 
-The same steps replace an app. The old one works until step 3.
+The same steps replace an app. The old one works until step 3. Then all other devices are logged out.
 
 **Show a code:** `POST /auth/second-factor` with `{"code": "..."}`, from the app or a recovery code. It counts for this session.
 
@@ -184,11 +184,11 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`. Ask for
 |---|---|
 | Wrong passwords for one account from one address | 5, then pauses that grow from 1 to 15 minutes |
 | Wrong passwords for one account from everywhere | 50 in an hour, then 15 minutes |
-| Wrong passwords and codes from mails from one address | 100 in 15 minutes, then 15 minutes |
+| Wrong passwords, wrong codes from mails and refused tokens of Google, from one address | 100 in 15 minutes, then 15 minutes |
 | Wrong codes of an app, and wrong recovery codes, of one user | 5, then pauses that grow from 1 to 15 minutes |
-| Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address |
+| Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6) |
 
-`503 NO_MORE_MAILS_TODAY` means that the mail service takes no more codes today. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
+`503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
 
 ## Holding seats
 

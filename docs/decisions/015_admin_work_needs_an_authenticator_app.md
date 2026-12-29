@@ -13,7 +13,7 @@ An admin can pay money back, and the owner can make admins. A stolen password mu
 3. **Customers are free to use one.** Then each login asks for it.
 4. **The session remembers when a code was shown** (`second_factor_at`). There is no second kind of token.
 5. **A login that waits for its code is a session without a role.** It opens nothing but "show the code" and "log out", and ends after 5 minutes.
-6. **Connecting an app needs a code by mail**, and replacing one needs a code of the old app as well.
+6. **Connecting an app needs a code by mail**, and replacing one needs a code of the old app as well. Both end all other sessions.
 7. **Ten recovery codes** replace a lost phone. If they are lost too, the owner removes the app.
 8. **Google replaces the password, never the app.**
 
