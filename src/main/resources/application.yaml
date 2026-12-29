@@ -57,6 +57,10 @@ ticketledger:
     customer-idle-time: ${SESSION_CUSTOMER_IDLE_TIME:7d}
     admin-lifetime: ${SESSION_ADMIN_LIFETIME:12h} # Also for the role OWNER.
 
+  request:
+    max-size: 64KB
+    max-webhook-size: 512KB
+
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:} # Empty: no browser on another origin may call the API.
     allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS

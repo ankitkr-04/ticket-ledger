@@ -36,6 +36,7 @@ public enum ErrorCode {
     PAYMENT_PROVIDER_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "The payment provider does not answer. Your seats stay held, so please try again."),
+    REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
     ROLE_REGISTRATION_NOT_ALLOWED(HttpStatus.FORBIDDEN, "This role cannot be chosen at registration"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),

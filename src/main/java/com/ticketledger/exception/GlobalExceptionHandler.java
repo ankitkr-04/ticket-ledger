@@ -1,5 +1,6 @@
 package com.ticketledger.exception;
 
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<Object> handleApplicationException(ApplicationException ex) {
         log.warn("Request {} refused with {}: {}", requestContext.getRequestId(), ex.getErrorCode(), ex.getMessage());
-        return answer(ex.getErrorCode(), ex.getContext());
+        ResponseEntity<Object> answer = answer(ex.getErrorCode(), ex.getContext());
+        Duration retryAfter = ex.getRetryAfter();
+        if (retryAfter == null) {
+            return answer;
+        }
+        return ResponseEntity.status(answer.getStatusCode())
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        String.valueOf(retryAfter.plusMillis(999).toSeconds()))
+                .body(answer.getBody());
     }
 
     @ExceptionHandler(AuthenticationException.class)
@@ -96,6 +106,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // Jackson wraps our own refusal of a body that is too large.
+        if (ex.getMostSpecificCause() instanceof ApplicationException refusal) {
+            return handleApplicationException(refusal);
+        }
         return answer(ErrorCode.MALFORMED_REQUEST);
     }
 
