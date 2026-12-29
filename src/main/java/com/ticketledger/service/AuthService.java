@@ -38,6 +38,7 @@ public class AuthService {
     private final SessionService sessionService;
     private final LoginLimits loginLimits;
     private final NewPasswords newPasswords;
+    private final LeakedPasswordsAtLogin leakedPasswordsAtLogin;
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
 
@@ -65,7 +66,12 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
         Account account = (Account) Objects.requireNonNull(login.getPrincipal());
 
-        return sessionService.openAfterCheck(account.getId(), account.getPasswordHash(), client.device());
+        Optional<AuthResponse> opened =
+                sessionService.openAfterCheck(account.getId(), account.getPasswordHash(), client.device());
+        if (opened.isPresent()) {
+            leakedPasswordsAtLogin.look(account.getId(), account.getPasswordHash(), request.password());
+        }
+        return opened;
     }
 
     public void changePassword(ChangePasswordRequest request, AuthenticatedUser currentUser, Client client) {

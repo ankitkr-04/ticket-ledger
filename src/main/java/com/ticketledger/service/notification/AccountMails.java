@@ -178,6 +178,19 @@ public class AccountMails {
                 """ + password + IF_IT_WAS_NOT_YOU);
     }
 
+    public void writePasswordLeaked(String email) {
+        outbox.add(MailKind.PASSWORD_LEAKED, email, "Please change your password", """
+                The password of your account is on a public list of leaked passwords. It leaked at some other website or
+                program, not here, but people who try such lists can now log in as you.
+
+                Please choose a new one: with "change password" in your account, or with "forgot password". Take one that
+                you use nowhere else, and change it also where you use the old one.
+
+                We looked for it when you logged in. Only a small part of its fingerprint left our server, never the
+                password.
+                """);
+    }
+
     /** No mail program may make a link of it, so only version numbers keep their dots. */
     private static String harmless(String device) {
         String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")

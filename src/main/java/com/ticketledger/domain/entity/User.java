@@ -46,6 +46,14 @@ public class User extends SoftDeletableEntity {
     @Column(name = "disabled_at")
     private @Nullable Instant disabledAt;
 
+    /** When a login last looked for the password in the list of leaked ones. */
+    @Column(name = "password_checked_at")
+    private @Nullable Instant passwordCheckedAt;
+
+    /** Set: the password is on that list, and the user got a mail about it. */
+    @Column(name = "password_leaked_at")
+    private @Nullable Instant passwordLeakedAt;
+
     @Column(name = "full_name", length = 255)
     private @Nullable String fullName;
 
@@ -55,6 +63,13 @@ public class User extends SoftDeletableEntity {
     /** Whether the user wants a mail about a new login. An owner gets it anyway. */
     @Column(name = "login_mails", nullable = false)
     private boolean loginMails = true;
+
+    /** What we know about the old password says nothing about the new one. Null takes the password away. */
+    public void replacePassword(@Nullable String newHash) {
+        passwordHash = newHash;
+        passwordCheckedAt = null;
+        passwordLeakedAt = null;
+    }
 
     public boolean isDisabled() {
         return disabledAt != null;

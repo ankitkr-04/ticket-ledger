@@ -70,7 +70,12 @@ class ApiShapeIntegrationTest {
 
         assertThat(tokens.propertyNames())
                 .containsExactlyInAnyOrder(
-                        "accessToken", "refreshToken", "tokenType", "expiresIn", "secondFactorRequired");
+                        "accessToken",
+                        "refreshToken",
+                        "tokenType",
+                        "expiresIn",
+                        "secondFactorRequired",
+                        "passwordLeaked");
         assertThat(tokens.get("secondFactorRequired").isBoolean()).isTrue();
         assertThat(tokens.get("expiresIn").asLong()).isEqualTo(900);
     }

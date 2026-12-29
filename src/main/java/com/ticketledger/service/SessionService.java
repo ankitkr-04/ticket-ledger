@@ -245,15 +245,17 @@ public class SessionService {
     public void changePassword(AuthenticatedUser currentUser, String checkedHash, String newHash) {
         UUID userId = currentUser.getId();
         userRepository.lockAlsoIfDeleted(userId);
-        if (userRepository.replacePasswordHash(userId, checkedHash, newHash) == 0) {
-            throw new ApplicationException(ErrorCode.CONCURRENCY_FAILURE);
-        }
+        User user = userRepository
+                .findById(userId)
+                .filter(found -> checkedHash.equals(found.getPasswordHash()))
+                .orElseThrow(() -> new ApplicationException(ErrorCode.CONCURRENCY_FAILURE));
+        user.replacePassword(newHash);
         Instant now = Instant.now();
         sessionRepository.lockAllOpenOfUser(userId).stream()
                 .filter(session -> !session.getId().equals(currentUser.getSessionId()))
                 .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
         securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
-        userRepository.findById(userId).map(User::getEmail).ifPresent(accountMails::writePasswordChanged);
+        accountMails.writePasswordChanged(user.getEmail());
     }
 
     /**
@@ -273,7 +275,7 @@ public class SessionService {
             return false;
         }
         Instant now = Instant.now();
-        user.setPasswordHash(newHash);
+        user.replacePassword(newHash);
         user.setEmailVerifiedAt(Objects.requireNonNullElse(user.getEmailVerifiedAt(), now));
         endAll(userId, SessionEndReason.PASSWORD_RESET, now);
         securityEvents.record(SecurityEventKind.PASSWORD_RESET, null, userId, null, null);
@@ -354,7 +356,12 @@ public class SessionService {
 
         Instant accessEnd = earlier(now.plus(jwtProperties.accessTokenTtl()), sessionEnd);
         String accessToken = jwtService.generateToken(user.getId(), session.getId(), now, accessEnd);
-        return new AuthResponse(accessToken, refreshToken, Duration.between(now, accessEnd), session.isHalfOpen());
+        return new AuthResponse(
+                accessToken,
+                refreshToken,
+                Duration.between(now, accessEnd),
+                session.isHalfOpen(),
+                user.getPasswordLeakedAt() != null);
     }
 
     private Optional<User> findActiveUser(UUID userId) {

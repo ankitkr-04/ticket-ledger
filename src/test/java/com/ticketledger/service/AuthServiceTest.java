@@ -36,7 +36,8 @@ import com.ticketledger.service.context.Client;
 class AuthServiceTest {
 
     private static final Client CLIENT = new Client("127.0.0.1", "Firefox");
-    private static final AuthResponse TOKENS = new AuthResponse("access", "refresh", Duration.ofMinutes(15), false);
+    private static final AuthResponse TOKENS =
+            new AuthResponse("access", "refresh", Duration.ofMinutes(15), false, false);
 
     @Mock
     private UserRepository userRepository;
@@ -51,6 +52,9 @@ class AuthServiceTest {
     private NewPasswords newPasswords;
 
     @Mock
+    private LeakedPasswordsAtLogin leakedPasswordsAtLogin;
+
+    @Mock
     private AuthenticationManager authenticationManager;
 
     @Mock
@@ -61,7 +65,13 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(
-                userRepository, sessionService, loginLimits, newPasswords, authenticationManager, passwordEncoder);
+                userRepository,
+                sessionService,
+                loginLimits,
+                newPasswords,
+                leakedPasswordsAtLogin,
+                authenticationManager,
+                passwordEncoder);
     }
 
     @SuppressWarnings("unchecked")
@@ -81,6 +91,7 @@ class AuthServiceTest {
         AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"), CLIENT);
 
         assertThat(response).isEqualTo(TOKENS);
+        verify(leakedPasswordsAtLogin).look(account.getId(), "hash", "password123");
         verify(authenticationManager)
                 .authenticate(argThat(auth ->
                         "test@example.com".equals(auth.getPrincipal()) && "password123".equals(auth.getCredentials())));
@@ -96,6 +107,6 @@ class AuthServiceTest {
                         ApplicationException.class,
                         refusal -> assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.LOGIN_FAILED));
 
-        verifyNoInteractions(sessionService);
+        verifyNoInteractions(sessionService, leakedPasswordsAtLogin);
     }
 }

@@ -116,6 +116,9 @@ ticketledger:
       enabled: ${LEAKED_PASSWORDS_ENABLED:true}
       url: https://api.pwnedpasswords.com/range/
       timeout: 2s
+      at-login: # Again after a right password, because it can leak later. In the background.
+        enabled: true
+        every: 30d # For each account.
 
   one-time-code: # Sent by mail to prove who reads the mailbox.
     lifetime: 15m # From the moment when the mail goes out.

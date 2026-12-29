@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,6 +58,26 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             WHERE id = :id AND password_hash = :oldHash AND deleted_at IS NULL
             """, nativeQuery = true)
     int replacePasswordHash(@Param("id") UUID id, @Param("oldHash") String oldHash, @Param("newHash") String newHash);
+
+    /** @return 0 if there is nothing to look up: too early, already known as leaked, or the password is another one */
+    @Modifying
+    @Query(value = """
+            UPDATE users SET password_checked_at = :now
+            WHERE id = :id AND password_hash = :hash AND password_leaked_at IS NULL AND deleted_at IS NULL
+                AND (password_checked_at IS NULL OR password_checked_at < :lookedBefore)
+            """, nativeQuery = true)
+    int beginPasswordCheck(
+            @Param("id") UUID id,
+            @Param("hash") String hash,
+            @Param("now") Instant now,
+            @Param("lookedBefore") Instant lookedBefore);
+
+    /** The next login looks again. Changes nothing if another check began since then. */
+    @Modifying
+    @Query(value = """
+            UPDATE users SET password_checked_at = NULL WHERE id = :id AND password_checked_at = :began
+            """, nativeQuery = true)
+    void forgetPasswordCheck(@Param("id") UUID id, @Param("began") Instant began);
 
     /** For messages about money. All other queries do not find an account that is marked as deleted. */
     @Query(value = "SELECT email FROM users WHERE id = :id", nativeQuery = true)

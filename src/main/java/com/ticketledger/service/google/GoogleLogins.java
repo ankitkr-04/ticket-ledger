@@ -137,7 +137,7 @@ public class GoogleLogins {
                 .orElseThrow(GoogleLogins::refused);
         boolean confirmed = user.getEmailVerifiedAt() != null;
         if (!confirmed) {
-            user.setPasswordHash(null);
+            user.replacePassword(null);
             user.setEmailVerifiedAt(Instant.now());
             sessionService.endAllOfLockedUser(userId, SessionEndReason.PASSWORD_REMOVED);
         }
