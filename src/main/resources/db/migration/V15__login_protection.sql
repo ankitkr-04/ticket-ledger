@@ -26,6 +26,10 @@ ALTER TABLE sessions
     ADD CONSTRAINT chk_session_end_reason CHECK (
         end_reason IN ('LOGOUT', 'LOGOUT_ALL', 'TOKEN_REUSED', 'PASSWORD_CHANGED', 'REMOVED'));
 
+-- A deleted session takes its tokens with it, and would otherwise search the whole table for them.
+-- The UPDATE below needs it too.
+CREATE INDEX idx_refresh_tokens_session ON refresh_tokens (session_id);
+
 UPDATE sessions SET last_used_at = COALESCE(
     (SELECT MAX(created_at) FROM refresh_tokens WHERE session_id = sessions.id), created_at);
 
@@ -33,6 +37,3 @@ COMMENT ON COLUMN sessions.device IS 'What the client calls itself (User-Agent),
 COMMENT ON COLUMN sessions.last_used_at IS 'The login or the last refresh';
 COMMENT ON COLUMN sessions.end_reason IS
     'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, REMOVED: the user ended it from the list of sessions';
-
--- A deleted session takes its tokens with it, and would otherwise search the whole table for them.
-CREATE INDEX idx_refresh_tokens_session ON refresh_tokens (session_id);
