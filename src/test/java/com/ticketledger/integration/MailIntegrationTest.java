@@ -19,7 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.registry.HealthContributorRegistry;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -222,26 +222,19 @@ class MailIntegrationTest {
         assertThat(mailbox.mailsTo(recipient)).hasSize(12);
     }
 
+    /** Also a 550, which says only with a detailed code that it is about the address. */
     @ParameterizedTest
-    @CsvSource({"550, GAVE_UP", "451, WAITING", "452, WAITING"})
-    void onlyAnAddressThatIsRefusedForGoodIsGivenUpAtOnce(int answer, String expected, CapturedOutput output) {
+    @ValueSource(ints = {550, 451, 452})
+    void refusalWithoutADetailedCodeIsTriedAgain(int answer, CapturedOutput output) {
         UUID mail = waitingMail(recipient);
         mailbox.refuseRecipientsWith(answer);
 
         processor.process(mail);
 
-        assertThat(status(mail)).isEqualTo(expected);
+        assertThat(status(mail)).isEqualTo("WAITING");
         assertThat(column(mail, "attempts")).isEqualTo("1");
         assertThat(column(mail, "last_error")).contains(String.valueOf(answer)).doesNotContain(recipient);
-        assertThat(output).doesNotContain(recipient);
-        if (expected.equals("GAVE_UP")) {
-            assertThat(output)
-                    .containsOnlyOnce("was given up")
-                    .contains("ERROR")
-                    .contains(mail.toString());
-        } else {
-            assertThat(output).doesNotContain("was given up");
-        }
+        assertThat(output).doesNotContain(recipient).doesNotContain("was given up");
     }
 
     @Test
@@ -309,13 +302,14 @@ class MailIntegrationTest {
     }
 
     @Test
-    void addressWithALineBreakIsSavedAndGivenUp() {
+    void addressWithALineBreakIsSavedAndGivenUpAtOnce(CapturedOutput output) {
         String address = recipient + "\r\nBcc: spy@cinema.test";
 
         transaction.executeWithoutResult(status -> outbox.add(MailKind.ADMIN_ALERT, address, "Subject", "Text"));
 
         await().untilAsserted(() -> assertThat(statusesOf(address)).containsExactly("GAVE_UP"));
         assertThat(errorsOf(address)).containsExactly("The recipient is not an email address");
+        assertThat(output).containsOnlyOnce("was given up").contains("ERROR").doesNotContain(recipient);
         assertThat(mailbox.mailsTo(recipient)).isEmpty();
     }
 

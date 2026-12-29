@@ -69,7 +69,6 @@ class MailDeliveryTest {
     @ValueSource(
             strings = {
                 "550 5.1.1 <anna@cinema-hall.com> does not exist",
-                "550 No such user anna@cinema-hall.com",
                 "553 5.1.3 anna@cinema-hall.com is not an address",
             })
     void addressIsRefusedForGood(String answer) {
@@ -86,6 +85,7 @@ class MailDeliveryTest {
     @ValueSource(
             strings = {
                 "550 5.7.1 You have reached your daily limit, anna@cinema-hall.com was not told",
+                "550 No such user anna@cinema-hall.com",
                 "554 5.7.1 Your domain is not verified",
                 "552 5.2.2 Mailbox of anna@cinema-hall.com is full",
                 "450 4.2.1 anna@cinema-hall.com gets too many mails",
@@ -94,8 +94,9 @@ class MailDeliveryTest {
     void otherRefusalsOfARecipientAreTriedAgain(String answer) {
         answerToRecipient = answer;
 
+        String codes = answer.replaceFirst("^([\\d. ]*\\d) .*", "$1");
         assertThat(send(Delivery.LOCAL, RECIPIENT))
-                .isEqualTo(new Failed("The mail server did not take the recipient: " + answer.substring(0, 9)));
+                .isEqualTo(new Failed("The mail server did not take the recipient: " + codes));
     }
 
     @Test
