@@ -18,6 +18,7 @@ import com.ticketledger.config.SessionProperties;
 import com.ticketledger.domain.entity.RefreshToken;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.entity.UserSession;
+import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.RefreshTokenRepository;
@@ -56,6 +57,7 @@ public class SessionService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final SessionProperties sessionProperties;
+    private final SecurityEvents securityEvents;
 
     /**
      * For a user whose password was checked a moment ago.
@@ -67,7 +69,13 @@ public class SessionService {
     @Transactional
     public Optional<AuthResponse> openAfterCheck(UUID userId, String checkedHash, @Nullable String device) {
         User user = lockActiveUser(userId);
-        return user.getPasswordHash().equals(checkedHash) ? Optional.of(open(user, device)) : Optional.empty();
+        if (!user.getPasswordHash().equals(checkedHash)) {
+            return Optional.empty();
+        }
+        if (!isCustomer(user)) {
+            securityEvents.record(SecurityEventKind.PRIVILEGED_LOGIN, userId, userId, null, null);
+        }
+        return Optional.of(open(user, device));
     }
 
     /** The caller knows who the user is. */
@@ -196,12 +204,14 @@ public class SessionService {
         sessionRepository.lockAllOpenOfUser(userId).stream()
                 .filter(session -> !session.getId().equals(currentUser.getSessionId()))
                 .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
+        securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
     }
 
     @Transactional
     public void endAll(UUID userId) {
         userRepository.lockAlsoIfDeleted(userId);
         endAll(userId, SessionEndReason.LOGOUT_ALL, Instant.now());
+        securityEvents.record(SecurityEventKind.LOGGED_OUT_EVERYWHERE, userId, userId, null, null);
     }
 
     /** The caller holds the lock on the user. */
@@ -216,6 +226,8 @@ public class SessionService {
      */
     private void endAfterReuse(UserSession session, UUID userId, Optional<User> user, Instant now) {
         log.warn("A refresh token of user {} was used twice", userId);
+        // Without an actor: it was the user or the thief, and we cannot know which.
+        securityEvents.record(SecurityEventKind.TOKEN_REUSED, null, userId, null, null);
         session.end(SessionEndReason.TOKEN_REUSED, now);
         if (user.filter(SessionService::isCustomer).isEmpty()) {
             endAll(userId, SessionEndReason.TOKEN_REUSED, now);
