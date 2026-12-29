@@ -88,14 +88,40 @@ class RightsMigrationIntegrationTest {
         assertThatThrownBy(() -> give(admin, given)).hasMessageContaining("uq_admin_theater_active");
     }
 
+    /** Such a row would count again as soon as the person accepts an invitation for another theatre. */
+    @Test
+    void rowsOfPeopleWithoutRightsEnd() {
+        UUID theater = theater();
+        UUID admin = admin();
+        UUID owner = user("owner@x.io", "OWNER");
+        UUID customer = user("customer@x.io", "CUSTOMER");
+        UUID deleted = user("deleted@x.io", "ADMIN");
+        old.update("UPDATE users SET deleted_at = now() WHERE id = ?", deleted);
+        for (UUID user : new UUID[] {admin, owner, customer, deleted, PUBLIC_OWNER}) {
+            give(user, theater);
+        }
+
+        migrateTo("16");
+
+        assertThat(old.queryForList("SELECT user_id FROM admin_theater_access WHERE revoked_at IS NULL", UUID.class))
+                .containsExactlyInAnyOrder(admin, owner);
+        assertThat(count("SELECT count(*) FROM admin_theater_access")).isEqualTo(5);
+    }
+
     private void migrateTo(String version) {
         Flyway.configure().dataSource(dataSource).target(version).load().migrate();
     }
 
     private UUID admin() {
+        return user("admin@x.io", "ADMIN");
+    }
+
+    private UUID user(String email, String role) {
         return old.queryForObject(
-                "INSERT INTO users (email, password_hash, role) VALUES ('admin@x.io', 'unused', 'ADMIN') RETURNING id",
-                UUID.class);
+                "INSERT INTO users (email, password_hash, role) VALUES (?, 'unused', ?::user_role) RETURNING id",
+                UUID.class,
+                email,
+                role);
     }
 
     private UUID theater() {

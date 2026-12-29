@@ -17,6 +17,14 @@ ALTER TABLE admin_theater_access
     ADD COLUMN granted_by UUID REFERENCES users(id),
     ADD COLUMN revoked_by UUID REFERENCES users(id);
 DROP INDEX idx_admin_access_user;
+
+-- Without a role these rows mean nothing today, but they would count again as soon as the person becomes an admin.
+UPDATE admin_theater_access a SET revoked_at = NOW()
+FROM users u
+WHERE u.id = a.user_id AND a.revoked_at IS NULL
+    AND (u.role NOT IN ('ADMIN', 'OWNER') OR u.deleted_at IS NOT NULL
+        OR u.id = '11111111-1111-1111-1111-111111111111');
+
 CREATE UNIQUE INDEX uq_admin_theater_active ON admin_theater_access (user_id, theater_id) WHERE revoked_at IS NULL;
 
 COMMENT ON TABLE admin_theater_access IS 'An active row means that the user may do everything in this theatre';
