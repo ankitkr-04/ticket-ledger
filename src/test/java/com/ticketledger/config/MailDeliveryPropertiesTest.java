@@ -38,6 +38,30 @@ class MailDeliveryPropertiesTest {
         });
     }
 
+    /** On a server a forgotten MAIL_DELIVERY must not keep all mails without a word. */
+    @Test
+    void productionSendsRealMailsUnlessToldOtherwise() {
+        start.withPropertyValues("spring.profiles.active=prod")
+                .run(context -> assertThat(context)
+                        .getFailure()
+                        .rootCause()
+                        .hasMessageContaining("MAIL_DELIVERY=real needs all of MAIL_HOST"));
+        start.withPropertyValues(MAIL_SERVICE)
+                .withPropertyValues("spring.profiles.active=prod")
+                .run(context -> assertThat(
+                                context.getBean(MailDeliveryProperties.class).delivery())
+                        .isEqualTo(Delivery.REAL));
+        start.withPropertyValues("spring.profiles.active=prod", "MAIL_DELIVERY=local")
+                .run(context -> assertThat(
+                                context.getBean(MailDeliveryProperties.class).delivery())
+                        .isEqualTo(Delivery.LOCAL));
+    }
+
+    @Test
+    void reserveMustLeaveRoomForCodes() {
+        assertProblem("daily-reserve must be smaller", "ticketledger.mail.daily-reserve=100");
+    }
+
     @Test
     void localNeedsNothingAndDoesNotEvenLookAtAWrongPort() {
         start.withPropertyValues("MAIL_PORT=not a number", "MAIL_FROM=", "MAIL_SUPPORT=")
