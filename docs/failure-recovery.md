@@ -114,7 +114,7 @@ A code is made in the moment in which its mail goes out, and only a hash of it i
 |---|---|
 | The service with the leaked passwords does not answer within 2 seconds | A new password is accepted, with a warning in the log. The next login looks again. |
 | ... at a login | Nobody notices. The look runs in the background, and the login never waits for it. |
-| Google does not answer | We need only its public keys, and keep them for up to 13 hours. After that, new logins with Google get 401, and the log names the reason. Sessions that are open stay open, and passwords work. |
+| Google does not answer | We need only its public keys, and keep them in memory for up to 13 hours. After that, or after a restart, new logins with Google get 401, and the log names the reason. Sessions that are open stay open, and passwords work. |
 | Two first logins with Google at the same moment | One account, and both get in. |
 
 ### Around it
