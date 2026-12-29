@@ -93,8 +93,10 @@ public class InvitationService {
     @Transactional
     public void accept(String code, UUID userId) {
         userRepository.lockAlsoIfDeleted(userId);
-        User user =
-                userRepository.findById(userId).orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND));
+        User user = userRepository
+                .findById(userId)
+                .filter(found -> !found.isDisabled())
+                .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND));
         if (user.getRole() == UserRole.OWNER) {
             throw new ApplicationException(ErrorCode.OWNER_CANNOT_ACCEPT_INVITATION);
         }

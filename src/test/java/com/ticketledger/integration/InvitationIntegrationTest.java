@@ -1,6 +1,7 @@
 package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +24,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.InvitationService;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.IntegrationTest;
@@ -52,6 +56,9 @@ class InvitationIntegrationTest {
 
     @Autowired
     private Logins logins;
+
+    @Autowired
+    private InvitationService invitations;
 
     private ApiCalls api;
     private String owner;
@@ -130,6 +137,21 @@ class InvitationIntegrationTest {
         assertThat(answer.status()).isEqualTo(409);
         assertThat(answer.code()).isEqualTo("OWNER_CANNOT_ACCEPT_INVITATION");
         assertThat(accept(logins.tokenOf(CUSTOMER_EMAIL), code).status()).isEqualTo(204);
+    }
+
+    /** The token was still good when the request came in, so only the service can see it. */
+    @Test
+    void accountThatIsDisabledMeanwhileGetsNoRights() {
+        String code = code(THEATER_A);
+        jdbc.update("UPDATE users SET disabled_at = now() WHERE id = ?::uuid", CUSTOMER);
+
+        assertThatThrownBy(() -> invitations.accept(code, UUID.fromString(CUSTOMER)))
+                .isInstanceOfSatisfying(
+                        ApplicationException.class,
+                        refusal -> assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
+
+        assertThat(roleOf(CUSTOMER)).isEqualTo("CUSTOMER");
+        assertThat(theatersOf(CUSTOMER)).isEmpty();
     }
 
     @Test
