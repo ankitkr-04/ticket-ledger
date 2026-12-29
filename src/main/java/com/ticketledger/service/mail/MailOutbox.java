@@ -48,6 +48,13 @@ public class MailOutbox {
             MailKind.AUTHENTICATOR_CODE,
             MailKind.GOOGLE_LOGIN_CODE);
 
+    /** They go to people who may have no account. */
+    private static final Set<MailKind> ABOUT_A_CODE = EnumSet.copyOf(ANSWERS_TO_A_REQUEST);
+
+    static {
+        ABOUT_A_CODE.add(MailKind.ADMIN_INVITATION);
+    }
+
     private final MailRepository mailRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final MailDeliveryProperties properties;
@@ -165,7 +172,9 @@ public class MailOutbox {
     @Transactional
     public int deleteOld() {
         Instant now = Instant.now();
-        return mailRepository.deleteFinished(
+        return mailRepository.deleteFinishedOfKinds(
+                        ABOUT_A_CODE, now.minus(properties.cleanup().keepCodes()))
+                + mailRepository.deleteFinished(
                         List.of(MailStatus.SENT, MailStatus.SKIPPED),
                         now.minus(properties.cleanup().keepSent()))
                 + mailRepository.deleteFinished(

@@ -58,4 +58,8 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
     @Modifying
     @Query("DELETE FROM Mail m WHERE m.status IN :statuses AND m.updatedAt < :before")
     int deleteFinished(@Param("statuses") List<MailStatus> statuses, @Param("before") Instant before);
+
+    @Modifying
+    @Query("DELETE FROM Mail m WHERE m.kind IN :kinds AND m.status <> MailStatus.WAITING AND m.updatedAt < :before")
+    int deleteFinishedOfKinds(@Param("kinds") Set<MailKind> kinds, @Param("before") Instant before);
 }

@@ -222,6 +222,7 @@ ticketledger:
       interval: 1h
       keep-sent: 30d # Also mails that were skipped.
       keep-given-up: 90d
+      keep-codes: 1d # Mails with a code and "you already have an account". They name people who may have no account.
       lock-at-least-for: 30s
       lock-at-most-for: 10m
 

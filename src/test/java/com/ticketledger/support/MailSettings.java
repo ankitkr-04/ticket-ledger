@@ -39,6 +39,6 @@ public final class MailSettings {
                 60,
                 ANY,
                 ANY,
-                new Cleanup(ANY, ANY, ANY, ANY, ANY));
+                new Cleanup(ANY, ANY, ANY, ANY, ANY, ANY));
     }
 }

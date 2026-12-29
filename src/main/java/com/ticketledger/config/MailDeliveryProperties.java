@@ -99,6 +99,8 @@ public record MailDeliveryProperties(
      * @param interval pause between two runs of the job that deletes finished mails
      * @param keepSent how long a mail is kept after it was sent or skipped
      * @param keepGivenUp how long a mail is kept after it was given up
+     * @param keepCodes the same, however it ended, for a mail that holds or announces a code: it names people who may
+     *     have no account
      * @param lockAtLeastFor shortest time one server keeps the job lock
      * @param lockAtMostFor time after which the job lock of a crashed server is released
      */
@@ -106,6 +108,7 @@ public record MailDeliveryProperties(
             @NotNull @DurationMin(seconds = 1) Duration interval,
             @NotNull @DurationMin(days = 1) Duration keepSent,
             @NotNull @DurationMin(days = 1) Duration keepGivenUp,
+            @NotNull @DurationMin(days = 1) Duration keepCodes,
             @NotNull @DurationMin Duration lockAtLeastFor,
             @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
 
@@ -125,6 +128,11 @@ public record MailDeliveryProperties(
                             + " than daily-limit-for-codes")
     boolean isDayDividedInOrder() {
         return dailyLimitForNewPeople <= dailyLimitForCodes && dailyLimitForCodes < dailyLimit;
+    }
+
+    @AssertTrue(message = "keep-codes must not be longer than keep-sent and keep-given-up") boolean isCodeDeletedFirst() {
+        return cleanup.keepCodes().compareTo(cleanup.keepSent()) <= 0
+                && cleanup.keepCodes().compareTo(cleanup.keepGivenUp()) <= 0;
     }
 
     @AssertTrue(message = "MAIL_PORT must be a number from 1 to 65535, mostly 587") boolean isRealPortUsable() {

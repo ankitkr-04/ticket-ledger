@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.registry.HealthContributorRegistry;
@@ -369,6 +370,38 @@ class MailIntegrationTest {
                         "WAITING 31",
                         "WAITING 89",
                         "WAITING 91");
+    }
+
+    /** They name people who may have no account, and nobody needs them when the code is over. */
+    @ParameterizedTest
+    @EnumSource(
+            value = MailKind.class,
+            names = {
+                "REGISTRATION_CODE",
+                "ACCOUNT_EXISTS",
+                "PASSWORD_RESET_CODE",
+                "ADMIN_INVITATION",
+                "AUTHENTICATOR_CODE",
+                "GOOGLE_LOGIN_CODE"
+            })
+    void mailAboutACodeIsDeletedAfterOneDayHoweverItEnded(MailKind kind) {
+        for (String status : List.of("SENT", "SKIPPED", "GAVE_UP", "WAITING")) {
+            for (int hours : List.of(23, 25)) {
+                jdbc.update(
+                        "INSERT INTO mails (kind, recipient, subject, status, updated_at, next_attempt_at)"
+                                + " VALUES (?, ?, ?, ?, now() - make_interval(hours => ?), 'infinity')",
+                        kind.name(),
+                        recipient,
+                        status + " " + hours,
+                        status,
+                        hours);
+            }
+        }
+
+        scheduler.deleteOldMails();
+
+        assertThat(jdbc.queryForList("SELECT subject FROM mails WHERE recipient = ?", String.class, recipient))
+                .containsExactlyInAnyOrder("SENT 23", "SKIPPED 23", "GAVE_UP 23", "WAITING 23", "WAITING 25");
     }
 
     @Test

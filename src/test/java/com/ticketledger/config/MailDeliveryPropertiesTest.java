@@ -64,6 +64,11 @@ class MailDeliveryPropertiesTest {
     }
 
     @Test
+    void codesMustNotBeKeptLongerThanOtherMails() {
+        assertProblem("keep-codes must not be longer", "ticketledger.mail.cleanup.keep-codes=31d");
+    }
+
+    @Test
     void localNeedsNothingAndDoesNotEvenLookAtAWrongPort() {
         start.withPropertyValues("MAIL_PORT=not a number", "MAIL_FROM=", "MAIL_SUPPORT=")
                 .run(context -> assertThat(context)
