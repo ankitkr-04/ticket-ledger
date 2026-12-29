@@ -201,9 +201,12 @@ public class SecondFactors {
     /** @return new codes; the old ones stop working */
     @Transactional
     public List<String> replaceRecoveryCodes(UUID userId) {
-        lock(userId);
+        User user = lock(userId);
         lockApp(userId);
-        return recoveryCodes.replaceAll(userId);
+        List<String> codes = recoveryCodes.replaceAll(userId);
+        securityEvents.record(SecurityEventKind.RECOVERY_CODES_REPLACED, userId, userId, null, null);
+        accountMails.writeRecoveryCodesReplaced(user);
+        return codes;
     }
 
     /** Doing it again changes nothing. */

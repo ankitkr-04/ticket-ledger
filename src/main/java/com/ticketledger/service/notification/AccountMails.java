@@ -163,6 +163,12 @@ public class AccountMails {
                 """.formatted(left) + IF_IT_WAS_NOT_YOU);
     }
 
+    public void writeRecoveryCodesReplaced(User user) {
+        addWithinLimit(MailKind.RECOVERY_CODES_REPLACED, user, "You have new recovery codes", """
+                Somebody made new recovery codes for your account. The ones from before do not work any more.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
     public void writeGoogleLoginCode(String email, UUID loginId) {
         outbox.addWithSecret(MailKind.GOOGLE_LOGIN_CODE, email, "Confirm your email", loginId);
     }

@@ -336,6 +336,8 @@ class SecondFactorIntegrationTest {
 
         assertThat(answer.status()).isEqualTo(200);
         assertThat(answer.body().path("recoveryCodes")).hasSize(10);
+        assertThat(events()).containsExactly("AUTHENTICATOR_SET_UP", "RECOVERY_CODES_REPLACED");
+        assertThat(mails()).containsExactly("AUTHENTICATOR_CODE", "AUTHENTICATOR_SET_UP", "RECOVERY_CODES_REPLACED");
         assertThat(show(token, phone.recoveryCodes().getFirst()).status()).isEqualTo(400);
         assertThat(show(token, answer.body().at("/recoveryCodes/0").asString()).status())
                 .isEqualTo(204);
