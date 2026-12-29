@@ -39,6 +39,9 @@ springdoc: # Documentation is switched on in the dev profile only.
     enabled: false
 
 management:
+  server: # Without a login, so only the monitoring program may reach it.
+    port: ${MANAGEMENT_PORT:8081}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
@@ -46,6 +49,8 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        add-additional-paths: true # /livez and /readyz on the port of the API.
 
 ticketledger:
   jwt:

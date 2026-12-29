@@ -4,6 +4,9 @@ logging:
   level:
     "[com.ticketledger]": warn
 
+management:
+  prometheus.metrics.export.enabled: true # Spring Boot switches it off in tests.
+
 ticketledger:
   jwt:
     secret: test-only-secret-that-is-longer-than-32-characters

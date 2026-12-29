@@ -347,7 +347,7 @@ class BookingFlowIntegrationTest {
 
         restClient
                 .get()
-                .uri("/actuator/metrics")
+                .uri("/api/v1/owner/admins")
                 .header("Authorization", "Bearer " + tokens.accessToken())
                 .exchange()
                 .expectStatus()

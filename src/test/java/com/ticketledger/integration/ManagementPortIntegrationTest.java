@@ -89,6 +89,7 @@ class ManagementPortIntegrationTest {
     @Test
     void managementPortServesNothingElse() {
         assertThat(management.get(owner, "/api/v1/owner/admins").status()).isEqualTo(404);
+        assertThat(management.get(null, "/api/v1/owner/admins").status()).isEqualTo(404);
         assertThat(management.get(owner, "/api/v1/auth/sessions").status()).isEqualTo(404);
         assertThat(management
                         .post(null, "/api/v1/auth/login", Map.of("email", "owner@x.io", "password", "x"))
