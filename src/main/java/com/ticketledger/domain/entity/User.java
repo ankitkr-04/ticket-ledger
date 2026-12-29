@@ -29,8 +29,9 @@ public class User extends SoftDeletableEntity {
     @Column(nullable = false, length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
-    private String passwordHash;
+    /** Null: only a login with Google works. */
+    @Column(name = "password_hash", length = 255)
+    private @Nullable String passwordHash;
 
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "user_role")

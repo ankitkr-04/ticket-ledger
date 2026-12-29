@@ -25,5 +25,7 @@ public enum SecurityEventKind {
     AUTHENTICATOR_REPLACED,
     /** By the user, or by the owner because the phone is lost. */
     AUTHENTICATOR_REMOVED,
-    RECOVERY_CODE_USED
+    RECOVERY_CODE_USED,
+    /** An account that existed can now be opened with Google too. */
+    EXTERNAL_LOGIN_ADDED
 }

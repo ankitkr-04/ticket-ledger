@@ -12,6 +12,9 @@ ticketledger:
     secret: test-only-secret-that-is-longer-than-32-characters
   second-factor:
     key: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+  google:
+    client-id: test-client.apps.googleusercontent.com
+    keys-url: http://localhost:1/ # Nobody answers there. GoogleStandIn sets a better one.
   owner:
     email: ""
     password: ""

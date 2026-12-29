@@ -98,6 +98,10 @@ public class LoginLimits {
         count(counters);
     }
 
+    public void countNonceRequest(String address, Allowance rule) {
+        count(List.of(allowance(Kind.NONCE_ADDRESS, network(address), rule)));
+    }
+
     /**
      * Runs the check of a code from a mail, unless this address has a pause. A try that fails counts like a wrong
      * password from this address.
@@ -334,7 +338,8 @@ public class LoginLimits {
         CODE_ADDRESS,
         CODE_EMAIL_AND_ADDRESS,
         CODE_EMAIL,
-        SECOND_FACTOR
+        SECOND_FACTOR,
+        NONCE_ADDRESS
     }
 
     /**

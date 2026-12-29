@@ -19,6 +19,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE lower(u.email) = lower(:email)")
     Optional<User> findByEmail(@Param("email") String email);
 
+    /** Only the ID, for whoever locks the row next and must not have an old copy of it. */
+    @Query("SELECT u.id FROM User u WHERE lower(u.email) = lower(:email)")
+    Optional<UUID> findIdByEmail(@Param("email") String email);
+
     @Query("SELECT COUNT(u) > 0 FROM User u WHERE lower(u.email) = lower(:email)")
     boolean existsByEmail(@Param("email") String email);
 

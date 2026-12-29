@@ -75,13 +75,31 @@ public class SessionService {
     @Transactional
     public Optional<AuthResponse> openAfterCheck(UUID userId, String checkedHash, @Nullable String device) {
         User user = lockActiveUser(userId);
-        if (!user.getPasswordHash().equals(checkedHash)) {
+        if (!checkedHash.equals(user.getPasswordHash())) {
             return Optional.empty();
         }
-        if (!isCustomer(user)) {
-            securityEvents.record(SecurityEventKind.PRIVILEGED_LOGIN, userId, userId, null, null);
-        }
+        recordIfPrivileged(user);
         return Optional.of(open(user, device));
+    }
+
+    /**
+     * For somebody for whom another provider vouches.
+     *
+     * @return empty if the account may not be used any more
+     */
+    @Transactional
+    public Optional<AuthResponse> openWithoutPassword(UUID userId, @Nullable String device) {
+        userRepository.lockAlsoIfDeleted(userId);
+        return findActiveUser(userId).map(user -> {
+            recordIfPrivileged(user);
+            return open(user, device);
+        });
+    }
+
+    private void recordIfPrivileged(User user) {
+        if (!isCustomer(user)) {
+            securityEvents.record(SecurityEventKind.PRIVILEGED_LOGIN, user.getId(), user.getId(), null, null);
+        }
     }
 
     /** The caller knows who the user is. */

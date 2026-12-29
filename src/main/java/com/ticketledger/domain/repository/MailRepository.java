@@ -49,7 +49,7 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
             WHERE m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay
                 OR (m.createdAt >= :startOfDay
                     AND m.kind IN (MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE,
-                        MailKind.AUTHENTICATOR_CODE))
+                        MailKind.AUTHENTICATOR_CODE, MailKind.GOOGLE_LOGIN_CODE))
             """)
     long countForToday(@Param("startOfDay") Instant startOfDay);
 

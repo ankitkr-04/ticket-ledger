@@ -159,6 +159,25 @@ public class AccountMails {
                 """.formatted(left) + IF_IT_WAS_NOT_YOU);
     }
 
+    public void writeGoogleLoginCode(String email, UUID loginId) {
+        outbox.addWithSecret(MailKind.GOOGLE_LOGIN_CODE, email, "Confirm your email", loginId);
+    }
+
+    /** @param passwordRemoved because nobody had confirmed the email before */
+    public void writeGoogleLoginAdded(String email, boolean passwordRemoved) {
+        String password = passwordRemoved
+                ? "\nNobody had confirmed this email before, so we removed the old password and logged everybody out. You "
+                        + "can\nchoose a new one with \"forgot password\".\n"
+                : "";
+        outbox.add(
+                MailKind.GOOGLE_LOGIN_ADDED,
+                email,
+                "You can log in with Google now",
+                """
+                Somebody signed in with Google, and we connected that with your account. From now on both work.
+                """ + password + IF_IT_WAS_NOT_YOU);
+    }
+
     /** No mail program may make a link of it, so only version numbers keep their dots. */
     private static String harmless(String device) {
         String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")

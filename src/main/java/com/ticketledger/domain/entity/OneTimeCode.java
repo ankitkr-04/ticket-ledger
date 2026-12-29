@@ -49,9 +49,13 @@ public class OneTimeCode extends BaseEntity {
     @Column(name = "used_at")
     private @Nullable Instant usedAt;
 
-    /** A registration needs an email without an account, and a new password needs one with an account. */
+    /**
+     * A registration needs an email without an account, and a new password needs one with an account. A login with
+     * Google works with both.
+     */
     public boolean mayGetACode() {
-        return usedAt == null && (purpose == CodePurpose.REGISTRATION) == (userId == null);
+        return usedAt == null
+                && (purpose == CodePurpose.GOOGLE_LOGIN || (purpose == CodePurpose.REGISTRATION) == (userId == null));
     }
 
     /** The code before this one stops working. */

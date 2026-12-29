@@ -1,0 +1,33 @@
+package com.ticketledger.config;
+
+import java.net.URL;
+import java.time.Duration;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+
+import org.hibernate.validator.constraints.time.DurationMin;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+import com.ticketledger.config.LoginProperties.Allowance;
+
+/**
+ * @param clientId the name of this application at Google, not a secret. Empty: nobody can log in with Google.
+ * @param keysUrl Google's public keys, which check the signature of a token
+ * @param keepKeysFor how long keys are used before we ask for them again
+ * @param useOldKeysFor how much longer they are used if Google does not answer
+ * @param nonceLifetime how long somebody may take between opening our page and choosing the account at Google
+ * @param nonceRequests how often one address may begin a login
+ */
+@Validated
+@ConfigurationProperties("ticketledger.google")
+public record GoogleProperties(
+        @NotNull String clientId,
+        @NotNull URL keysUrl,
+        @NotNull @DurationMin(minutes = 1) Duration keepKeysFor,
+        @NotNull @DurationMin Duration useOldKeysFor,
+        @NotNull @DurationMin(millis = 1) Duration connectTimeout,
+        @NotNull @DurationMin(millis = 1) Duration readTimeout,
+        @NotNull @DurationMin(minutes = 1) Duration nonceLifetime,
+        @NotNull @Valid Allowance nonceRequests) {}

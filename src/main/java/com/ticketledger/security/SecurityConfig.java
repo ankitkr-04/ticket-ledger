@@ -49,6 +49,9 @@ public class SecurityConfig {
         RouteConstant.AUTH_PATH + "/password/forgot",
         RouteConstant.AUTH_PATH + "/password/reset",
         RouteConstant.AUTH_PATH + "/refresh",
+        RouteConstant.GOOGLE_PATH,
+        RouteConstant.GOOGLE_PATH + "/nonce",
+        RouteConstant.GOOGLE_PATH + "/confirm",
         RouteConstant.WEBHOOK_PATH + "/**", // Stripe signs its calls instead
         "/livez", // For load balancers
         "/readyz",

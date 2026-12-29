@@ -45,7 +45,8 @@ public class MailOutbox {
             MailKind.REGISTRATION_CODE,
             MailKind.ACCOUNT_EXISTS,
             MailKind.PASSWORD_RESET_CODE,
-            MailKind.AUTHENTICATOR_CODE);
+            MailKind.AUTHENTICATOR_CODE,
+            MailKind.GOOGLE_LOGIN_CODE);
 
     private final MailRepository mailRepository;
     private final ApplicationEventPublisher eventPublisher;

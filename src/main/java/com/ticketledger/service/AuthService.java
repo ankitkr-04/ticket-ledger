@@ -77,7 +77,7 @@ public class AuthService {
         boolean right;
         try {
             right = loginLimits.guard(user.getEmail(), client.address(), () -> {
-                if (!passwordEncoder.matches(request.currentPassword(), currentHash)) {
+                if (currentHash == null || !passwordEncoder.matches(request.currentPassword(), currentHash)) {
                     throw new BadCredentialsException("The current password is wrong");
                 }
                 return true;
@@ -85,7 +85,7 @@ public class AuthService {
         } catch (BadCredentialsException e) {
             right = false;
         }
-        if (!right) {
+        if (!right || currentHash == null) {
             throw new ApplicationException(ErrorCode.WRONG_PASSWORD);
         }
 

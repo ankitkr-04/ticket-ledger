@@ -23,6 +23,8 @@ public enum ErrorCode {
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
+    GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
+    GOOGLE_LOGIN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "Nobody can log in with Google here"),
     IDEMPOTENCY_CONFLICT(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was already used for a different request"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
     INVITATION_ALREADY_ACCEPTED(HttpStatus.CONFLICT, "Somebody has already accepted this invitation"),

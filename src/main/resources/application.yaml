@@ -126,6 +126,18 @@ ticketledger:
       lock-at-least-for: 30s
       lock-at-most-for: 10m
 
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:} # Empty: nobody can log in with Google.
+    keys-url: https://www.googleapis.com/oauth2/v3/certs
+    keep-keys-for: 1h
+    use-old-keys-for: 12h # If Google does not answer.
+    connect-timeout: 3s
+    read-timeout: 3s
+    nonce-lifetime: 10m
+    nonce-requests: # From one address, which many people can share.
+      count: 100
+      window: 15m
+
   request:
     max-size: 64KB
     max-webhook-size: 512KB

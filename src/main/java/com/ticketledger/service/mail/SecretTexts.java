@@ -38,6 +38,7 @@ public class SecretTexts {
             case REGISTRATION_CODE -> codes.renew(secretId).map(this::registration);
             case PASSWORD_RESET_CODE -> codes.renew(secretId).map(this::passwordReset);
             case AUTHENTICATOR_CODE -> codes.renew(secretId).map(this::authenticator);
+            case GOOGLE_LOGIN_CODE -> codes.renew(secretId).map(this::googleLogin);
             case ADMIN_INVITATION -> invitation(secretId);
             default -> throw new IllegalArgumentException("A mail of the kind " + kind + " has no secret");
         };
@@ -76,6 +77,18 @@ public class SecretTexts {
 
                 You did not ask for this? Then somebody is logged in to your account who should not be. Use "forgot
                 password" now: it logs everybody out. Never tell this code to anybody.
+                """.formatted(code, codeProperties.lifetime().toMinutes());
+    }
+
+    private String googleLogin(String code) {
+        return """
+                Your code: %s
+
+                Enter it where you signed in with Google. We ask only this one time, to be sure that the email is yours.
+                It works once and for %d minutes.
+
+                You did not sign in? Then somebody uses your email at Google. Without this code nothing happens. Never
+                tell it to anybody.
                 """.formatted(code, codeProperties.lifetime().toMinutes());
     }
 
