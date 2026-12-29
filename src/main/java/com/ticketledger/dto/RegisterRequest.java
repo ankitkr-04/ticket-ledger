@@ -16,7 +16,10 @@ public record RegisterRequest(
 
         @Size(max = 255, message = "Full name must have at most 255 characters") @Nullable String fullName,
 
-        @Size(max = 2048, message = "Profile image URL must have at most 2048 characters") @Pattern(regexp = "(?i)https?://\\S+", message = "Profile image URL must begin with http:// or https://")
+        @Size(max = 2048, message = "Profile image URL must have at most 2048 characters") @Pattern(
+                flags = Pattern.Flag.CASE_INSENSITIVE,
+                regexp = "https?://\\S+",
+                message = "Profile image URL must begin with http:// or https://")
         @Nullable String profileImageUrl) {
 
     public RegisterRequest {
