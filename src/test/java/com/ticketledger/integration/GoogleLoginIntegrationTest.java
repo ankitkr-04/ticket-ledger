@@ -392,6 +392,30 @@ class GoogleLoginIntegrationTest {
     }
 
     @Test
+    void refusedTokenCountsForTheAddressLikeAWrongPassword() {
+        assertRefused(send("nonsense"));
+        assertRefused(send(google.sign(claims("sub-1", "meera@gmail.com", null, "a nonce from somewhere else"))));
+        assertThat(triesOfAddress()).isEqualTo(2);
+        assertThat(login("sub-1", "meera@gmail.com").status()).isEqualTo(200);
+        assertThat(triesOfAddress()).as("a good one does not count").isEqualTo(2);
+        String good = google.sign(claims("sub-1", "meera@gmail.com", null, nonce()));
+        jdbc.update("UPDATE login_attempts SET attempts = 99 WHERE kind = 'ADDRESS'");
+        assertRefused(send("nonsense"));
+
+        Answer paused = send(good);
+
+        assertThat(paused.status()).isEqualTo(429);
+        assertThat(paused.code()).isEqualTo("TOO_MANY_ATTEMPTS");
+        assertThat(count("google_nonces")).as("the token was not looked at").isEqualTo(1);
+        jdbc.update("DELETE FROM login_attempts");
+        assertThat(send(good).status()).isEqualTo(200);
+    }
+
+    private int triesOfAddress() {
+        return jdbc.queryForObject("SELECT attempts FROM login_attempts WHERE kind = 'ADDRESS'", Integer.class);
+    }
+
+    @Test
     void addressMayBeginOnlySoManyLogins() {
         var network = AuthCalls.from("127.0.0.77", port);
         for (int i = 0; i < 100; i++) {

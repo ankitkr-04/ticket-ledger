@@ -115,12 +115,25 @@ public class LoginLimits {
      * @param check empty if the code is wrong
      */
     public <T> T guardCode(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.CODE_INVALID, check);
+    }
+
+    /**
+     * The same for a token of another provider.
+     *
+     * @param check empty if the token is refused
+     */
+    public <T> T guardGoogleToken(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.GOOGLE_LOGIN_FAILED, check);
+    }
+
+    private <T> T guardAddress(String address, ErrorCode refusal, Supplier<Optional<T>> check) {
         Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
         List<Counter> paused = count(List.of(ofAddress));
 
         T result;
         try {
-            result = check.get().orElseThrow(() -> new ApplicationException(ErrorCode.CODE_INVALID));
+            result = check.get().orElseThrow(() -> new ApplicationException(refusal));
         } catch (RuntimeException failure) {
             rememberPauses(paused, (UUID) null);
             throw failure;

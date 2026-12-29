@@ -13,9 +13,14 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -30,6 +35,7 @@ import com.ticketledger.support.GoogleStandIn;
 import com.ticketledger.support.GoogleStandIn.Google;
 
 /** Each fault alone, in a token that is right otherwise. */
+@ExtendWith(OutputCaptureExtension.class)
 class GoogleTokensTest {
 
     private static Google google;
@@ -177,8 +183,32 @@ class GoogleTokensTest {
     }
 
     @Test
-    void withoutAnAnswerFromGoogleNobodyGetsInAndNothingBreaks() {
+    void withoutAnAnswerFromGoogleNobodyGetsInAndNothingBreaks(CapturedOutput output) {
         assertThat(tokens("http://localhost:1/").read(google.sign(claims))).isEmpty();
+
+        assertThat(output).contains("Google's keys cannot be read: ConnectException");
+        assertThat(output.getAll()).doesNotContain("\tat ");
+    }
+
+    /** Whoever can write to our log as often as they like can fill the disk. */
+    @Test
+    void manyTokensWithUnknownKeysDoNotFillTheLog(CapturedOutput output) throws Exception {
+        // Another class in the same run may have set another level.
+        LoggingSystem logging = LoggingSystem.get(GoogleTokens.class.getClassLoader());
+        logging.setLogLevel(GoogleTokens.class.getName(), LogLevel.INFO);
+        try {
+            RSAKey foreign = new RSAKeyGenerator(2048).generate();
+            for (int i = 0; i < 20; i++) {
+                var renamed = new RSAKey.Builder(foreign).keyID("unknown-" + i).build();
+                tokens.read(Google.sign(claims, renamed));
+            }
+        } finally {
+            logging.setLogLevel(GoogleTokens.class.getName(), null);
+        }
+
+        assertThat(output).containsOnlyOnce("refused without asking Google");
+        assertThat(output.getAll().lines().filter(line -> line.contains(GoogleTokens.class.getSimpleName())))
+                .hasSizeLessThanOrEqualTo(3);
     }
 
     private static GoogleTokens tokens() {
@@ -192,6 +222,7 @@ class GoogleTokensTest {
                     URI.create(keysUrl).toURL(),
                     Duration.ofHours(1),
                     Duration.ofHours(1),
+                    Duration.ofSeconds(30),
                     Duration.ofSeconds(2),
                     Duration.ofSeconds(2),
                     Duration.ofMinutes(10),

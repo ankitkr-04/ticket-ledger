@@ -66,8 +66,8 @@ public class GoogleLogins {
 
     public GoogleLoginResult login(String idToken, Client client) {
         requireAvailable();
-        GoogleIdentity person =
-                tokens.read(idToken).filter(found -> nonces.use(found.nonce())).orElseThrow(GoogleLogins::refused);
+        GoogleIdentity person = loginLimits.guardGoogleToken(
+                client.address(), () -> tokens.read(idToken).filter(found -> nonces.use(found.nonce())));
         String subject = person.subject();
         if (!person.vouched() && find(subject) == null) {
             return new CodeSent(sendCode(person, client));

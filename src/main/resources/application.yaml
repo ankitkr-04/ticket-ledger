@@ -144,6 +144,7 @@ ticketledger:
     keys-url: https://www.googleapis.com/oauth2/v3/certs
     keep-keys-for: 1h
     use-old-keys-for: 12h # If Google does not answer.
+    ask-for-keys-twice-in: 30s # At most, also if many tokens name unknown keys.
     connect-timeout: 3s
     read-timeout: 3s
     nonce-lifetime: 10m

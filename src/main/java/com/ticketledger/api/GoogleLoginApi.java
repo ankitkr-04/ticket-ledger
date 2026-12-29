@@ -57,7 +57,9 @@ public interface GoogleLoginApi {
                     + "is not told")
     @ApiError(
             value = ErrorCode.TOO_MANY_ATTEMPTS,
-            when = "this address or this email has asked for too many codes; wait as long as Retry-After says")
+            when =
+                    "this address or this email has asked for too many codes, or too many wrong tokens or passwords came "
+                            + "from this address; wait as long as Retry-After says")
     @ApiError(value = ErrorCode.NO_MORE_MAILS_TODAY, when = "the mails of today are used up; Retry-After says how long")
     @PostMapping
     ResponseEntity<?> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request, HttpServletRequest httpRequest);
