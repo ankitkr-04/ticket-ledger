@@ -21,9 +21,12 @@ import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -42,6 +45,7 @@ import tools.jackson.databind.JsonNode;
 
 /** The authenticator app from its set-up to its loss. Which paths need it is in EndpointAccessIntegrationTest. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class SecondFactorIntegrationTest {
 
     private static final String PASSWORD = "Secure Pass 12345";
@@ -300,6 +304,23 @@ class SecondFactorIntegrationTest {
                 .contains("Codes that are left: 1");
         assertThat(events()).containsExactly("AUTHENTICATOR_SET_UP", "RECOVERY_CODE_USED");
         assertThat(api.get(token, APP).body().path("recoveryCodesLeft").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void secretThatDoesNotFitToOurKeyIsLikeAWrongCodeAndRecoveryCodesGoOn(CapturedOutput output) {
+        String token = register("CUSTOMER");
+        Connected phone = connect(token);
+        // The same for the program as another SECOND_FACTOR_KEY: the check value is wrong.
+        jdbc.update("UPDATE authenticators SET secret = set_byte(secret, 15, get_byte(secret, 15) # 1)");
+
+        Answer refused = show(token, phone.app().code(1));
+
+        assertThat(refused.status()).isEqualTo(400);
+        assertThat(refused.code()).isEqualTo("SECOND_FACTOR_INVALID");
+        assertThat(output)
+                .containsOnlyOnce("user " + idOf(anna) + " cannot be read. Was SECOND_FACTOR_KEY changed?")
+                .doesNotContain(anna);
+        assertThat(show(token, phone.recoveryCodes().getFirst()).status()).isEqualTo(204);
     }
 
     @Test

@@ -42,6 +42,7 @@ import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.Base32;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The authenticator app of a user, its recovery codes, and showing one of them. Order of locks: code from a mail, user,
@@ -49,6 +50,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SecondFactors {
 
     private static final int SECRET_BYTES = 20;
@@ -163,8 +165,7 @@ public class SecondFactors {
                     AuthenticatorSetup setup = setups.findById(userId)
                             .filter(found -> found.getExpiresAt().isAfter(now))
                             .orElseThrow(() -> new ApplicationException(ErrorCode.AUTHENTICATOR_SETUP_OVER));
-                    byte[] secret = encryption.decrypt(setup.getSecret(), userId);
-                    return Totp.findStep(secret, plain(code), now, 0).map(step -> {
+                    return findStep(setup.getSecret(), userId, plain(code), 0).map(step -> {
                         activate(user, setup, step, currentUser.getSessionId());
                         sessionService.showSecondFactor(currentUser.getSessionId());
                         return recoveryCodes.replaceAll(userId);
@@ -257,8 +258,7 @@ public class SecondFactors {
     private boolean isRight(String code, User user, Authenticator app) {
         UUID userId = user.getId();
         if (code.matches("[0-9]{6}")) {
-            Optional<Long> step =
-                    Totp.findStep(encryption.decrypt(app.getSecret(), userId), code, Instant.now(), app.getLastStep());
+            Optional<Long> step = findStep(app.getSecret(), userId, code, app.getLastStep());
             step.ifPresent(app::setLastStep);
             return step.isPresent();
         }
@@ -268,6 +268,18 @@ public class SecondFactors {
             accountMails.writeRecoveryCodeUsed(user, number);
         });
         return left.isPresent();
+    }
+
+    /** A secret that nobody can read is our fault, but nobody can log in with it either. A recovery code still works. */
+    private Optional<Long> findStep(byte[] encryptedSecret, UUID userId, String code, long lastStep) {
+        byte[] secret;
+        try {
+            secret = encryption.decrypt(encryptedSecret, userId);
+        } catch (IllegalStateException e) {
+            log.error(e.getMessage());
+            return Optional.empty();
+        }
+        return Totp.findStep(secret, code, Instant.now(), lastStep);
     }
 
     /** Apps show a space in the middle, and people type recovery codes from paper. */
