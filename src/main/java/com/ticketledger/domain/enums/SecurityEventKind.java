@@ -26,8 +26,12 @@ public enum SecurityEventKind {
     /** By the user, or by the owner because the phone is lost. */
     AUTHENTICATOR_REMOVED,
     RECOVERY_CODE_USED,
+    /** The user made new ones. Those that come with an app are a part of its event. */
+    RECOVERY_CODES_REPLACED,
     /** An account that existed can now be opened with Google too. */
     EXTERNAL_LOGIN_ADDED,
+    /** By a reset of the password. */
+    EXTERNAL_LOGIN_REMOVED,
     /** The password is on a public list. Found at a login. */
     PASSWORD_LEAKED
 }

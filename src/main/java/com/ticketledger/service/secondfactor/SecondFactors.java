@@ -42,6 +42,7 @@ import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.Base32;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The authenticator app of a user, its recovery codes, and showing one of them. Order of locks: code from a mail, user,
@@ -49,6 +50,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SecondFactors {
 
     private static final int SECRET_BYTES = 20;
@@ -114,7 +116,7 @@ public class SecondFactors {
         loginLimits.countCodeRequest(email, client.address());
 
         transactionTemplate.executeWithoutResult(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.AUTHENTICATOR_SETUP);
             accountMails.writeAuthenticatorCode(email, emailCodes.open(CodePurpose.AUTHENTICATOR_SETUP, email, userId));
         });
     }
@@ -163,16 +165,15 @@ public class SecondFactors {
                     AuthenticatorSetup setup = setups.findById(userId)
                             .filter(found -> found.getExpiresAt().isAfter(now))
                             .orElseThrow(() -> new ApplicationException(ErrorCode.AUTHENTICATOR_SETUP_OVER));
-                    byte[] secret = encryption.decrypt(setup.getSecret(), userId);
-                    return Totp.findStep(secret, plain(code), now, 0).map(step -> {
-                        activate(user, setup, step);
+                    return findStep(setup.getSecret(), userId, plain(code), 0).map(step -> {
+                        activate(user, setup, step, currentUser.getSessionId());
                         sessionService.showSecondFactor(currentUser.getSessionId());
                         return recoveryCodes.replaceAll(userId);
                     });
                 }));
     }
 
-    private void activate(User user, AuthenticatorSetup setup, long step) {
+    private void activate(User user, AuthenticatorSetup setup, long step, UUID sessionId) {
         Optional<Authenticator> old = authenticators.findByIdWithLock(user.getId());
         Authenticator app = old.orElseGet(() -> {
             var first = new Authenticator();
@@ -185,24 +186,27 @@ public class SecondFactors {
         app.setLastStep(step);
         authenticators.save(app);
         setups.delete(setup);
-        // Another device has only shown a code of the old app.
-        sessionService.forgetSecondFactor(user.getId());
+        // Whoever is in the account besides this person never had to show the new app.
+        sessionService.endOthersOfLockedUser(user.getId(), sessionId, SessionEndReason.APP_CONNECTED);
 
         if (old.isPresent()) {
             securityEvents.record(SecurityEventKind.AUTHENTICATOR_REPLACED, user.getId(), user.getId(), null, null);
-            accountMails.writeAuthenticatorReplaced(user.getEmail());
+            accountMails.writeAuthenticatorReplaced(user);
         } else {
             securityEvents.record(SecurityEventKind.AUTHENTICATOR_SET_UP, user.getId(), user.getId(), null, null);
-            accountMails.writeAuthenticatorSetUp(user.getEmail());
+            accountMails.writeAuthenticatorSetUp(user);
         }
     }
 
     /** @return new codes; the old ones stop working */
     @Transactional
     public List<String> replaceRecoveryCodes(UUID userId) {
-        lock(userId);
+        User user = lock(userId);
         lockApp(userId);
-        return recoveryCodes.replaceAll(userId);
+        List<String> codes = recoveryCodes.replaceAll(userId);
+        securityEvents.record(SecurityEventKind.RECOVERY_CODES_REPLACED, userId, userId, null, null);
+        accountMails.writeRecoveryCodesReplaced(user);
+        return codes;
     }
 
     /** Doing it again changes nothing. */
@@ -214,7 +218,7 @@ public class SecondFactors {
         }
         if (remove(user, userId)) {
             sessionService.forgetSecondFactor(userId);
-            accountMails.writeAuthenticatorRemoved(user.getEmail());
+            accountMails.writeAuthenticatorRemoved(user);
         }
     }
 
@@ -257,17 +261,28 @@ public class SecondFactors {
     private boolean isRight(String code, User user, Authenticator app) {
         UUID userId = user.getId();
         if (code.matches("[0-9]{6}")) {
-            Optional<Long> step =
-                    Totp.findStep(encryption.decrypt(app.getSecret(), userId), code, Instant.now(), app.getLastStep());
+            Optional<Long> step = findStep(app.getSecret(), userId, code, app.getLastStep());
             step.ifPresent(app::setLastStep);
             return step.isPresent();
         }
         OptionalInt left = recoveryCodes.use(userId, code);
         left.ifPresent(number -> {
             securityEvents.record(SecurityEventKind.RECOVERY_CODE_USED, userId, userId, null, null);
-            accountMails.writeRecoveryCodeUsed(user.getEmail(), number);
+            accountMails.writeRecoveryCodeUsed(user, number);
         });
         return left.isPresent();
+    }
+
+    /** A secret that nobody can read is our fault, but nobody can log in with it either. A recovery code still works. */
+    private Optional<Long> findStep(byte[] encryptedSecret, UUID userId, String code, long lastStep) {
+        byte[] secret;
+        try {
+            secret = encryption.decrypt(encryptedSecret, userId);
+        } catch (IllegalStateException e) {
+            log.error(e.getMessage());
+            return Optional.empty();
+        }
+        return Totp.findStep(secret, code, Instant.now(), lastStep);
     }
 
     /** Apps show a space in the middle, and people type recovery codes from paper. */

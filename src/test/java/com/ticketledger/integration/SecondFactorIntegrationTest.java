@@ -21,9 +21,12 @@ import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -42,6 +45,7 @@ import tools.jackson.databind.JsonNode;
 
 /** The authenticator app from its set-up to its loss. Which paths need it is in EndpointAccessIntegrationTest. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class SecondFactorIntegrationTest {
 
     private static final String PASSWORD = "Secure Pass 12345";
@@ -303,6 +307,23 @@ class SecondFactorIntegrationTest {
     }
 
     @Test
+    void secretThatDoesNotFitToOurKeyIsLikeAWrongCodeAndRecoveryCodesGoOn(CapturedOutput output) {
+        String token = register("CUSTOMER");
+        Connected phone = connect(token);
+        // The same for the program as another SECOND_FACTOR_KEY: the check value is wrong.
+        jdbc.update("UPDATE authenticators SET secret = set_byte(secret, 15, get_byte(secret, 15) # 1)");
+
+        Answer refused = show(token, phone.app().code(1));
+
+        assertThat(refused.status()).isEqualTo(400);
+        assertThat(refused.code()).isEqualTo("SECOND_FACTOR_INVALID");
+        assertThat(output)
+                .containsOnlyOnce("user " + idOf(anna) + " cannot be read. Was SECOND_FACTOR_KEY changed?")
+                .doesNotContain(anna);
+        assertThat(show(token, phone.recoveryCodes().getFirst()).status()).isEqualTo(204);
+    }
+
+    @Test
     void newRecoveryCodesEndTheOldOnes() {
         String token = register("CUSTOMER");
         assertRefused(api.post(token, AUTH + "recovery-codes", null), "SECOND_FACTOR_SETUP_REQUIRED");
@@ -315,6 +336,8 @@ class SecondFactorIntegrationTest {
 
         assertThat(answer.status()).isEqualTo(200);
         assertThat(answer.body().path("recoveryCodes")).hasSize(10);
+        assertThat(events()).containsExactly("AUTHENTICATOR_SET_UP", "RECOVERY_CODES_REPLACED");
+        assertThat(mails()).containsExactly("AUTHENTICATOR_CODE", "AUTHENTICATOR_SET_UP", "RECOVERY_CODES_REPLACED");
         assertThat(show(token, phone.recoveryCodes().getFirst()).status()).isEqualTo(400);
         assertThat(show(token, answer.body().at("/recoveryCodes/0").asString()).status())
                 .isEqualTo(204);
@@ -374,7 +397,7 @@ class SecondFactorIntegrationTest {
         assertThat(show(token, old.app().code(0)).status()).isEqualTo(400);
         assertThat(show(token, old.recoveryCodes().getFirst()).status()).isEqualTo(400);
         assertThat(show(token, next.code(0)).status()).isEqualTo(204);
-        assertRefused(api.get(laptop, ADMINS), "SECOND_FACTOR_REQUIRED");
+        assertThat(api.get(laptop, SESSIONS).status()).isEqualTo(401);
         assertThat(events()).contains("AUTHENTICATOR_REPLACED");
         assertThat(mails()).contains("AUTHENTICATOR_REPLACED");
         assertThat(count("recovery_codes")).isEqualTo(10);
@@ -494,8 +517,28 @@ class SecondFactorIntegrationTest {
 
         connect(token);
 
-        assertThat(confirm(thief, foreign.code(0)).code()).isEqualTo("AUTHENTICATOR_SETUP_OVER");
-        assertRefused(start(thief, "12345678"), "SECOND_FACTOR_REQUIRED");
+        assertThat(confirm(thief, foreign.code(0)).status()).isEqualTo(401);
+        assertThat(confirm(token, foreign.code(0)).code()).isEqualTo("AUTHENTICATOR_SETUP_OVER");
+        makeOld();
+        assertRefused(start(token, "12345678"), "SECOND_FACTOR_REQUIRED");
+    }
+
+    /** Somebody who stole the password or a token must not stay inside beside the new app. */
+    @Test
+    void connectingAnAppEndsAllOtherSessions() {
+        String token = register("CUSTOMER");
+        Answer thief = login();
+
+        connect(token);
+
+        assertThat(api.get(token, SESSIONS).body().path("items")).hasSize(1);
+        assertThat(api.get(thief.body().path("accessToken").asString(), SESSIONS)
+                        .status())
+                .isEqualTo(401);
+        assertThat(refresh(thief.body().path("refreshToken").asString()).status())
+                .isEqualTo(401);
+        assertThat(jdbc.queryForList("SELECT end_reason FROM sessions WHERE revoked_at IS NOT NULL", String.class))
+                .containsExactly("APP_CONNECTED");
     }
 
     /** The request was allowed because there was no app, and has to look again when it gets the lock. */

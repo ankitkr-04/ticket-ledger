@@ -41,12 +41,19 @@ public class MailOutbox {
     private static final double SPREAD = 0.2;
 
     /** Somebody sits in front of the page and waits for these. */
-    private static final Set<MailKind> ANSWERS_TO_A_REQUEST = EnumSet.of(
+    static final Set<MailKind> ANSWERS_TO_A_REQUEST = EnumSet.of(
             MailKind.REGISTRATION_CODE,
             MailKind.ACCOUNT_EXISTS,
             MailKind.PASSWORD_RESET_CODE,
             MailKind.AUTHENTICATOR_CODE,
             MailKind.GOOGLE_LOGIN_CODE);
+
+    /** They go to people who may have no account. */
+    private static final Set<MailKind> ABOUT_A_CODE = EnumSet.copyOf(ANSWERS_TO_A_REQUEST);
+
+    static {
+        ABOUT_A_CODE.add(MailKind.ADMIN_INVITATION);
+    }
 
     private final MailRepository mailRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -165,7 +172,9 @@ public class MailOutbox {
     @Transactional
     public int deleteOld() {
         Instant now = Instant.now();
-        return mailRepository.deleteFinished(
+        return mailRepository.deleteFinishedOfKinds(
+                        ABOUT_A_CODE, now.minus(properties.cleanup().keepCodes()))
+                + mailRepository.deleteFinished(
                         List.of(MailStatus.SENT, MailStatus.SKIPPED),
                         now.minus(properties.cleanup().keepSent()))
                 + mailRepository.deleteFinished(

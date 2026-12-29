@@ -57,9 +57,15 @@ class MailDeliveryPropertiesTest {
                         .isEqualTo(Delivery.LOCAL));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"daily-limit=80", "daily-limit-for-codes=100", "daily-limit-for-new-people=81"})
+    void partsOfTheDayMustFitTogether(String wrong) {
+        assertProblem("daily-limit-for-codes must be smaller than daily-limit", "ticketledger.mail." + wrong);
+    }
+
     @Test
-    void reserveMustLeaveRoomForCodes() {
-        assertProblem("daily-reserve must be smaller", "ticketledger.mail.daily-reserve=100");
+    void codesMustNotBeKeptLongerThanOtherMails() {
+        assertProblem("keep-codes must not be longer", "ticketledger.mail.cleanup.keep-codes=31d");
     }
 
     @Test

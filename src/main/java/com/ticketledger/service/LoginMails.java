@@ -40,7 +40,7 @@ public class LoginMails {
     @Transactional(propagation = Propagation.MANDATORY)
     public void tellAboutLogin(User user, @Nullable String device, Instant now) {
         if (areOn(user) && (user.getRole() != UserRole.CUSTOMER || isNewDevice(user.getId(), device))) {
-            accountMails.writeNewLogin(user.getEmail(), device, now);
+            accountMails.writeNewLogin(user, device, now);
         }
     }
 
@@ -67,7 +67,7 @@ public class LoginMails {
                 throw new ApplicationException(ErrorCode.WARNING_NOT_CONFIRMED, COST);
             }
             // A thief would do this first.
-            accountMails.writeLoginMailsOff(user.getEmail());
+            accountMails.writeLoginMailsOff(user);
             securityEvents.record(SecurityEventKind.LOGIN_MAILS_OFF, userId, userId, null, null);
         }
         user.setLoginMails(on);

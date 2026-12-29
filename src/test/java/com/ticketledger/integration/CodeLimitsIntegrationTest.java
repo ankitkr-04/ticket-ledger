@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.MailDeliveryProperties.Delivery;
+import com.ticketledger.domain.enums.CodePurpose;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.exception.ApplicationException;
@@ -210,10 +212,65 @@ class CodeLimitsIntegrationTest {
                 .as("nothing is left behind")
                 .isEqualTo(1);
         assertThat(output).containsOnlyOnce("Nobody gets a code by mail");
-        transaction.executeWithoutResult(status -> accountMails.writePasswordChanged(anna));
+        transaction.executeWithoutResult(status -> accountMails.writePasswordChanged(
+                userRepository.findByEmail(anna).orElseThrow()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM mails WHERE kind = 'PASSWORD_CHANGED'", Integer.class))
                 .as("warnings go on")
                 .isEqualTo(1);
+    }
+
+    /** Strangers who register or come with Google must not take the codes of people who have an account. */
+    @Test
+    void newPeopleGetNoCodesEarlier() {
+        mails(59, "SENT", "ADMIN_ALERT", "now()");
+        assertThat(purposesWithRoom()).containsExactly(CodePurpose.values());
+
+        mails(1, "SENT", "ADMIN_ALERT", "now()");
+        assertThat(purposesWithRoom()).containsExactly(CodePurpose.PASSWORD_RESET, CodePurpose.AUTHENTICATOR_SETUP);
+
+        mails(20, "SENT", "ADMIN_ALERT", "now()");
+        assertThat(purposesWithRoom()).isEmpty();
+    }
+
+    /** An unknown email gets the status SKIPPED, a known one SENT or, without a mail server, WAITING or GAVE_UP. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SENT", "SKIPPED", "WAITING", "GAVE_UP"})
+    void codeCountsOnTheDayWhenSomebodyAskedWhateverBecameOfIt(String status) {
+        mails(60, status, "PASSWORD_RESET_CODE", "SENT".equals(status) ? "now()" : "NULL");
+        assertThat(purposesWithRoom()).doesNotContain(CodePurpose.REGISTRATION);
+
+        jdbc.update("UPDATE mails SET created_at = created_at - interval '1 day'");
+        assertThat(purposesWithRoom()).contains(CodePurpose.REGISTRATION);
+    }
+
+    @Test
+    void fortyCodesADayForAWideNetwork() {
+        for (int i = 0; i < 39; i++) {
+            loginLimits.countCodeRequest(i + anna, "2001:db8:1:" + i + "::1");
+        }
+        loginLimits.countCodeRequest(null, "2001:db8:1:ffff::1");
+
+        assertThatThrownBy(() -> loginLimits.countCodeRequest("new-" + anna, "2001:db8:1:fffe::1"))
+                .isInstanceOfSatisfying(ApplicationException.class, refusal -> {
+                    assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_ATTEMPTS);
+                    assertThat(refusal.getRetryAfter()).isBetween(Duration.ofHours(23), Duration.ofHours(24));
+                });
+        loginLimits.countCodeRequest("new-" + anna, "2001:db8:2::1");
+    }
+
+    private List<CodePurpose> purposesWithRoom() {
+        MailBudget budget = budget(Delivery.REAL);
+        return Stream.of(CodePurpose.values())
+                .filter(purpose -> {
+                    try {
+                        transaction.executeWithoutResult(status -> budget.requireRoomFor(purpose));
+                        return true;
+                    } catch (ApplicationException e) {
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NO_MORE_MAILS_TODAY);
+                        return false;
+                    }
+                })
+                .toList();
     }
 
     @Test
@@ -223,7 +280,7 @@ class CodeLimitsIntegrationTest {
         List<Callable<Boolean>> requests = Collections.nCopies(15, () -> {
             try {
                 transaction.executeWithoutResult(status -> {
-                    budget.requireRoomForACode();
+                    budget.requireRoomFor(CodePurpose.PASSWORD_RESET);
                     mails(1, "WAITING", "PASSWORD_RESET_CODE", "NULL");
                 });
                 return true;
@@ -239,7 +296,7 @@ class CodeLimitsIntegrationTest {
     void localMailboxHasNoDailyLimit() {
         mails(200, "SENT", "ADMIN_ALERT", "now()");
 
-        transaction.executeWithoutResult(status -> budget(Delivery.LOCAL).requireRoomForACode());
+        transaction.executeWithoutResult(status -> budget(Delivery.LOCAL).requireRoomFor(CodePurpose.PASSWORD_RESET));
 
         assertThat(eve.forgot(anna).status()).isEqualTo(202);
     }

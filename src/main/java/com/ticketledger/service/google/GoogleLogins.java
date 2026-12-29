@@ -66,8 +66,8 @@ public class GoogleLogins {
 
     public GoogleLoginResult login(String idToken, Client client) {
         requireAvailable();
-        GoogleIdentity person =
-                tokens.read(idToken).filter(found -> nonces.use(found.nonce())).orElseThrow(GoogleLogins::refused);
+        GoogleIdentity person = loginLimits.guardGoogleToken(
+                client.address(), () -> tokens.read(idToken).filter(found -> nonces.use(found.nonce())));
         String subject = person.subject();
         if (!person.vouched() && find(subject) == null) {
             return new CodeSent(sendCode(person, client));
@@ -80,7 +80,7 @@ public class GoogleLogins {
         loginLimits.countCodeRequest(person.email(), client.address());
 
         return transactionTemplate.execute(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.GOOGLE_LOGIN);
             if (userRepository
                     .findByEmail(person.email())
                     .filter(User::isDisabled)
@@ -111,7 +111,13 @@ public class GoogleLogins {
     /** @param provenEmail null if nobody vouches for it. Then only an account that is joined already opens. */
     private AuthResponse enter(String subject, @Nullable String provenEmail, Client client) {
         UUID userId = find(subject);
-        if (userId == null) {
+        if (userId != null) {
+            userRepository.lockAlsoIfDeleted(userId);
+            // Again after the lock: a reset of the password may have removed this login since then.
+            if (!userId.equals(find(subject))) {
+                throw refused();
+            }
+        } else {
             if (provenEmail == null) {
                 throw refused();
             }
@@ -142,7 +148,7 @@ public class GoogleLogins {
             sessionService.endAllOfLockedUser(userId, SessionEndReason.PASSWORD_REMOVED);
         }
         securityEvents.record(SecurityEventKind.EXTERNAL_LOGIN_ADDED, null, userId, null, LoginProvider.GOOGLE.name());
-        accountMails.writeGoogleLoginAdded(user.getEmail(), !confirmed);
+        accountMails.writeGoogleLoginAdded(user, !confirmed);
         return userId;
     }
 

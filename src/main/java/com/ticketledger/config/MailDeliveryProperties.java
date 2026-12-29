@@ -10,7 +10,6 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -36,7 +35,8 @@ import org.springframework.validation.annotation.Validated;
  * @param tryFor a mail that fails this long after its first attempt is given up
  * @param tryCodesFor the same for mails that somebody waits for, such as a code
  * @param dailyLimit most mails that the mail service takes in one day (UTC)
- * @param dailyReserve part of the daily limit that is not used for codes
+ * @param dailyLimitForCodes nobody gets a code for the own account any more when so many mails count for the day
+ * @param dailyLimitForNewPeople the same for registering and for a first login with Google
  * @param lockAtLeastFor shortest time one server keeps the job lock
  * @param lockAtMostFor time after which the job lock of a crashed server is released
  */
@@ -68,7 +68,8 @@ public record MailDeliveryProperties(
         @NotNull @DurationMin(seconds = 1) Duration tryFor,
         @NotNull @DurationMin(seconds = 1) Duration tryCodesFor,
         @Positive int dailyLimit,
-        @PositiveOrZero int dailyReserve,
+        @Positive int dailyLimitForCodes,
+        @Positive int dailyLimitForNewPeople,
         @NotNull @DurationMin Duration lockAtLeastFor,
         @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor,
         @NotNull @Valid Cleanup cleanup) {
@@ -98,6 +99,8 @@ public record MailDeliveryProperties(
      * @param interval pause between two runs of the job that deletes finished mails
      * @param keepSent how long a mail is kept after it was sent or skipped
      * @param keepGivenUp how long a mail is kept after it was given up
+     * @param keepCodes the same, however it ended, for a mail that holds or announces a code: it names people who may
+     *     have no account
      * @param lockAtLeastFor shortest time one server keeps the job lock
      * @param lockAtMostFor time after which the job lock of a crashed server is released
      */
@@ -105,6 +108,7 @@ public record MailDeliveryProperties(
             @NotNull @DurationMin(seconds = 1) Duration interval,
             @NotNull @DurationMin(days = 1) Duration keepSent,
             @NotNull @DurationMin(days = 1) Duration keepGivenUp,
+            @NotNull @DurationMin(days = 1) Duration keepCodes,
             @NotNull @DurationMin Duration lockAtLeastFor,
             @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
 
@@ -118,8 +122,17 @@ public record MailDeliveryProperties(
                                 .noneMatch(value -> value == null || value.isBlank()));
     }
 
-    @AssertTrue(message = "daily-reserve must be smaller than daily-limit") boolean isReserveSmallerThanLimit() {
-        return dailyReserve < dailyLimit;
+    @AssertTrue(
+            message =
+                    "daily-limit-for-codes must be smaller than daily-limit, and daily-limit-for-new-people not greater"
+                            + " than daily-limit-for-codes")
+    boolean isDayDividedInOrder() {
+        return dailyLimitForNewPeople <= dailyLimitForCodes && dailyLimitForCodes < dailyLimit;
+    }
+
+    @AssertTrue(message = "keep-codes must not be longer than keep-sent and keep-given-up") boolean isCodeDeletedFirst() {
+        return cleanup.keepCodes().compareTo(cleanup.keepSent()) <= 0
+                && cleanup.keepCodes().compareTo(cleanup.keepGivenUp()) <= 0;
     }
 
     @AssertTrue(message = "MAIL_PORT must be a number from 1 to 65535, mostly 587") boolean isRealPortUsable() {

@@ -121,6 +121,13 @@ public class OneTimeCodes {
         return Optional.of(row);
     }
 
+    /** The codes that this email could still use stop working. Call it before the user is locked. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void endUnused(CodePurpose purpose, String email) {
+        Instant now = Instant.now();
+        repository.lockUnusedOfEmail(email, purpose.name()).forEach(row -> row.setUsedAt(now));
+    }
+
     /** May run twice at the same time. */
     @Transactional
     public int deleteOld() {

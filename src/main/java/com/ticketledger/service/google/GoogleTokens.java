@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.ticketledger.config.GoogleProperties;
@@ -37,21 +39,24 @@ class GoogleTokens {
     /** Google writes both. */
     private static final Set<String> ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
 
-    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(1);
     private static final int LARGEST_KEYS = 64 * 1024;
     private static final int LONGEST_SUBJECT = 255;
     private static final int LONGEST_EMAIL = 254;
 
+    private static final Duration SAY_IT_AGAIN_AFTER = Duration.ofHours(1);
+
     private final JwtDecoder decoder;
+    private final AtomicReference<@Nullable Instant> saidThatWeDoNotAsk = new AtomicReference<>();
 
     GoogleTokens(GoogleProperties properties) {
+        Duration clockDifference = properties.clockDifference();
         // Only RS256, which is also the only algorithm that Google uses: a token cannot choose "none" or HS256.
         NimbusJwtDecoder nimbus =
                 NimbusJwtDecoder.withJwkSource(keys(properties)).build();
         nimbus.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(CLOCK_DIFFERENCE),
+                new JwtTimestampValidator(clockDifference),
                 claim("exp", Instant.class, exp -> true),
-                claim("iat", Instant.class, iat -> !iat.isAfter(Instant.now().plus(CLOCK_DIFFERENCE))),
+                claim("iat", Instant.class, iat -> !iat.isAfter(Instant.now().plus(clockDifference))),
                 claim("iss", String.class, ISSUERS::contains),
                 claim("aud", List.class, List.of(properties.clientId())::equals),
                 claim("sub", String.class, sub -> !sub.isBlank() && sub.length() <= LONGEST_SUBJECT),
@@ -63,7 +68,7 @@ class GoogleTokens {
 
     /**
      * Spring's own source of keys would ask Google for each token that names an unknown key, so anybody could make us
-     * send requests. This one asks at most twice in half a minute.
+     * send requests. This one asks at most twice in the time of the setting.
      */
     private static JWKSource<SecurityContext> keys(GoogleProperties properties) {
         var http = new DefaultResourceRetriever(
@@ -75,6 +80,7 @@ class GoogleTokens {
         return JWKSourceBuilder.create(properties.keysUrl(), http)
                 .cache(properties.keepKeysFor().toMillis(), longestWait)
                 .refreshAheadCache(false)
+                .rateLimited(properties.askForKeysTwiceIn().toMillis())
                 .outageTolerant(properties
                         .keepKeysFor()
                         .plus(properties.useOldKeysFor())
@@ -100,9 +106,29 @@ class GoogleTokens {
             // Without the message, which can hold parts of the token.
             log.info("A Google token was refused: it is damaged, or its signature is wrong");
         } catch (JwtException e) {
-            log.warn("Nobody new can log in with Google: its keys cannot be read", e);
+            logMissingKey(e);
         }
         return Optional.empty();
+    }
+
+    /** Anybody can cause this with a token that names an unknown key, so it must stay short. */
+    private void logMissingKey(JwtException failure) {
+        Throwable reason = failure;
+        while (reason.getCause() != null && !(reason instanceof RateLimitReachedException)) {
+            reason = reason.getCause();
+        }
+        if (!(reason instanceof RateLimitReachedException)) {
+            log.warn(
+                    "A Google token could not be checked, because Google's keys cannot be read: {}",
+                    reason.getClass().getSimpleName());
+            return;
+        }
+        Instant now = Instant.now();
+        Instant last = saidThatWeDoNotAsk.get();
+        if ((last == null || last.plus(SAY_IT_AGAIN_AFTER).isBefore(now))
+                && saidThatWeDoNotAsk.compareAndSet(last, now)) {
+            log.info("Tokens with unknown keys are refused without asking Google, because we have just asked");
+        }
     }
 
     private static GoogleIdentity identity(Jwt token) {

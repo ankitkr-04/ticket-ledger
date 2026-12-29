@@ -44,7 +44,6 @@ public class MailDelivery {
     private static final List<String> RESERVED_DOMAINS =
             List.of("example.com", "example.net", "example.org", "example", "test", "invalid", "localhost", "local");
 
-    private static final List<Integer> CODES_ABOUT_THE_ADDRESS = List.of(501, 550, 551, 553);
     private static final Pattern DETAILED_CODE = Pattern.compile("^\\d{3}[ -](\\d\\.\\d{1,3}\\.\\d{1,3})\\b");
 
     private final JavaMailSenderImpl sender;
@@ -110,7 +109,7 @@ public class MailDelivery {
         for (Exception next = failure; next != null; next = causeOf(next)) {
             if (next instanceof SMTPAddressFailedException refused) {
                 String code = codeOf(refused.getReturnCode(), refused.getMessage());
-                return isAboutTheAddress(refused.getReturnCode(), code)
+                return isAboutTheAddress(code)
                         ? new AddressRefused("The mail server refused the recipient for good: " + code)
                         : new Failed("The mail server did not take the recipient: " + code);
             }
@@ -128,12 +127,11 @@ public class MailDelivery {
     }
 
     /**
-     * A detailed code beginning with 5.1 is about the address. Any other one, for example 5.7 for a rule of the server,
-     * can be about us or about a limit, and then the mail must not get lost.
+     * Only a detailed code beginning with 5.1 says so. A plain 550, or another detailed code such as 5.7 for a rule of
+     * the server, can be about us or about a limit, and then the mail must not get lost.
      */
-    private static boolean isAboutTheAddress(int code, String codes) {
-        return CODES_ABOUT_THE_ADDRESS.contains(code)
-                && (codes.equals(String.valueOf(code)) || codes.startsWith(code + " 5.1."));
+    private static boolean isAboutTheAddress(String codes) {
+        return codes.matches("5\\d\\d 5\\.1\\..*");
     }
 
     /** Only the numbers: the words after them often repeat the address. */

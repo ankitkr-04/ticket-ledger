@@ -41,7 +41,7 @@ public class ForgottenPasswordService {
         loginLimits.countCodeRequest(email, client.address());
 
         return transactionTemplate.execute(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.PASSWORD_RESET);
             Optional<User> user = userRepository.findByEmail(email).filter(found -> !found.isDisabled());
             UUID id = codes.open(
                     CodePurpose.PASSWORD_RESET, email, user.map(User::getId).orElse(null));
@@ -53,12 +53,23 @@ public class ForgottenPasswordService {
 
     /** The password is checked first, so that a refused one does not use up the code. */
     public void reset(ResetPasswordRequest request, Client client) {
-        loginLimits.guardCode(client.address(), () -> {
+        String email = loginLimits.guardCode(client.address(), () -> {
             String newHash = newPasswords.hash(request.newPassword());
             return transactionTemplate.execute(
                     status -> codes.use(request.resetId(), CodePurpose.PASSWORD_RESET, request.code())
-                            .map(OneTimeCode::getUserId)
-                            .filter(userId -> sessionService.resetPassword(userId, newHash)));
+                            .filter(used -> replacePassword(used, newHash))
+                            .map(OneTimeCode::getEmail));
         });
+        loginLimits.endPauseAfterReset(email, client.address());
+    }
+
+    /** Whoever read the mailbox before may hold a code that would connect their own account at Google again. */
+    private boolean replacePassword(OneTimeCode used, String newHash) {
+        UUID userId = used.getUserId();
+        if (userId == null) {
+            return false;
+        }
+        codes.endUnused(CodePurpose.GOOGLE_LOGIN, used.getEmail());
+        return sessionService.resetPassword(userId, newHash);
     }
 }

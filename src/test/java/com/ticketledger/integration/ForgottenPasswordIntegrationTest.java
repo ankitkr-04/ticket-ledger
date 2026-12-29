@@ -81,6 +81,30 @@ class ForgottenPasswordIntegrationTest {
     }
 
     @Test
+    void newPasswordWorksAtOnceAlsoAfterTooManyWrongOnes() {
+        logins.register(anna, PASSWORD, null);
+        for (int i = 0; i < 5; i++) {
+            assertThat(auth.login(anna, "a wrong password").status()).isEqualTo(401);
+        }
+        assertThat(auth.login(anna, PASSWORD).status()).isEqualTo(429);
+        UUID id = ask(anna);
+        String code = mailCodes.of(id);
+        assertThat(auth.reset(id, wrong(code), NEW_PASSWORD).status()).isEqualTo(400);
+        assertThat(auth.login(anna, NEW_PASSWORD).status())
+                .as("a wrong code ends no pause")
+                .isEqualTo(429);
+
+        assertThat(auth.reset(id, code, NEW_PASSWORD).status()).isEqualTo(204);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT kind || ' ' || attempts FROM login_attempts WHERE kind IN ('ACCOUNT_AND_ADDRESS', 'ACCOUNT',"
+                                + " 'ADDRESS') ORDER BY kind",
+                        String.class))
+                .containsExactly("ACCOUNT 5", "ADDRESS 6");
+        assertThat(auth.login(anna, NEW_PASSWORD).status()).isEqualTo(200);
+    }
+
+    @Test
     void accountFromBeforeTheRuleIsConfirmedByIt() {
         logins.register(anna, PASSWORD, null);
         jdbc.update("UPDATE users SET email_verified_at = NULL");

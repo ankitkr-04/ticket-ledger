@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import com.ticketledger.domain.entity.Theater;
+import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.service.mail.MailOutbox;
 
@@ -39,6 +40,7 @@ public class AccountMails {
             """;
 
     private final MailOutbox outbox;
+    private final AccountMailLimits limits;
 
     public void writeRegistrationCode(String email, UUID registrationId) {
         outbox.addWithSecret(MailKind.REGISTRATION_CODE, email, "Confirm your email", registrationId);
@@ -61,32 +63,36 @@ public class AccountMails {
         outbox.addWithSecret(MailKind.ADMIN_INVITATION, email, "You are invited to be an admin", invitationId);
     }
 
-    public void writePasswordChanged(String email) {
-        outbox.add(MailKind.PASSWORD_CHANGED, email, "Your password was changed", """
+    public void writePasswordChanged(User user) {
+        addWithinLimit(MailKind.PASSWORD_CHANGED, user, "Your password was changed", """
                 The password of your account was changed. All other devices were logged out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writePasswordReset(String email) {
-        outbox.add(MailKind.PASSWORD_RESET, email, "You have a new password", """
+    /** @param googleRemoved whether the account could be opened with Google before */
+    public void writePasswordReset(User user, boolean googleRemoved) {
+        String google = googleRemoved
+                ? "\nThe login with Google was removed too. You can connect it again: just log in with Google.\n"
+                : "";
+        addWithinLimit(MailKind.PASSWORD_RESET, user, "You have a new password", """
                 The password of your account was replaced with a code from a mail to this address. All devices were
                 logged out.
-                """ + IF_IT_WAS_NOT_YOU);
+                """ + google + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writeTokenReused(String email) {
-        outbox.add(MailKind.TOKEN_REUSED, email, "We logged a device out", """
+    public void writeTokenReused(User user) {
+        addWithinLimit(MailKind.TOKEN_REUSED, user, "We logged a device out", """
                 The login of one of your devices was used in two places, so somebody may have a copy of it. We ended it.
                 This can also happen by mistake, when an app loses its connection. Then just log in again.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
     /** @param device what the client says about itself: anybody can write anything there */
-    public void writeNewLogin(String email, @Nullable String device, Instant time) {
+    public void writeNewLogin(User user, @Nullable String device, Instant time) {
         String name = device == null ? "" : harmless(device);
-        outbox.add(
+        addWithinLimit(
                 MailKind.NEW_LOGIN,
-                email,
+                user,
                 "New login to your account",
                 """
                 Somebody logged in to your account.
@@ -96,8 +102,8 @@ public class AccountMails {
                 """.formatted(TIME.format(time), name.isEmpty() ? "(nothing)" : '"' + name + '"') + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writeLoginMailsOff(String email) {
-        outbox.add(MailKind.LOGIN_MAILS_OFF, email, "No more mails about new logins", """
+    public void writeLoginMailsOff(User user) {
+        addWithinLimit(MailKind.LOGIN_MAILS_OFF, user, "No more mails about new logins", """
                 Mails about new logins to your account were switched off. This is the last one. You can switch them on
                 again at any time.
                 """ + IF_IT_WAS_NOT_YOU);
@@ -107,29 +113,30 @@ public class AccountMails {
         outbox.addWithSecret(MailKind.AUTHENTICATOR_CODE, email, "Connect an authenticator app", codeId);
     }
 
-    public void writeAuthenticatorSetUp(String email) {
-        outbox.add(
+    public void writeAuthenticatorSetUp(User user) {
+        addWithinLimit(
                 MailKind.AUTHENTICATOR_SET_UP,
-                email,
+                user,
                 "Your account has an authenticator app now",
                 """
                 An authenticator app was connected with your account. Keep the recovery codes in a safe place, but not
-                on the same phone: with one of them you can log in when the phone is lost.
+                on the same phone: with one of them you can log in when the phone is lost. All other devices were logged
+                out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writeAuthenticatorReplaced(String email) {
-        outbox.add(
-                MailKind.AUTHENTICATOR_REPLACED, email, "Your authenticator app was replaced", """
+    public void writeAuthenticatorReplaced(User user) {
+        addWithinLimit(
+                MailKind.AUTHENTICATOR_REPLACED, user, "Your authenticator app was replaced", """
                 Another authenticator app was connected with your account. The app and the recovery codes from before do
-                not work any more.
+                not work any more. All other devices were logged out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writeAuthenticatorRemoved(String email) {
-        outbox.add(
+    public void writeAuthenticatorRemoved(User user) {
+        addWithinLimit(
                 MailKind.AUTHENTICATOR_REMOVED,
-                email,
+                user,
                 "Your account has no authenticator app any more",
                 """
                 The authenticator app and its recovery codes were removed from your account. From now on the password is
@@ -148,15 +155,18 @@ public class AccountMails {
                 """ + ASK_THE_OWNER);
     }
 
-    public void writeRecoveryCodeUsed(String email, int left) {
-        outbox.add(
-                MailKind.RECOVERY_CODE_USED,
-                email,
-                "A recovery code was used",
-                """
+    public void writeRecoveryCodeUsed(User user, int left) {
+        addWithinLimit(
+                MailKind.RECOVERY_CODE_USED, user, "A recovery code was used", """
                 Somebody used one of your recovery codes instead of the authenticator app. Codes that are left: %d
                 If only a few are left, make new ones in your account.
                 """.formatted(left) + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeRecoveryCodesReplaced(User user) {
+        addWithinLimit(MailKind.RECOVERY_CODES_REPLACED, user, "You have new recovery codes", """
+                Somebody made new recovery codes for your account. The ones from before do not work any more.
+                """ + IF_IT_WAS_NOT_YOU);
     }
 
     public void writeGoogleLoginCode(String email, UUID loginId) {
@@ -164,14 +174,14 @@ public class AccountMails {
     }
 
     /** @param passwordRemoved because nobody had confirmed the email before */
-    public void writeGoogleLoginAdded(String email, boolean passwordRemoved) {
+    public void writeGoogleLoginAdded(User user, boolean passwordRemoved) {
         String password = passwordRemoved
                 ? "\nNobody had confirmed this email before, so we removed the old password and logged everybody out. You "
                         + "can\nchoose a new one with \"forgot password\".\n"
                 : "";
-        outbox.add(
+        addWithinLimit(
                 MailKind.GOOGLE_LOGIN_ADDED,
-                email,
+                user,
                 "You can log in with Google now",
                 """
                 Somebody signed in with Google, and we connected that with your account. From now on both work.
@@ -189,6 +199,13 @@ public class AccountMails {
                 We looked for it when you logged in. Only a small part of its fingerprint left our server, never the
                 password.
                 """);
+    }
+
+    /** For everything that people cause themselves by using their account. The caller holds the lock on the user. */
+    private void addWithinLimit(MailKind kind, User user, String subject, String body) {
+        if (limits.allow(user, kind)) {
+            outbox.add(kind, user.getEmail(), subject, body);
+        }
     }
 
     /** No mail program may make a link of it, so only version numbers keep their dots. */

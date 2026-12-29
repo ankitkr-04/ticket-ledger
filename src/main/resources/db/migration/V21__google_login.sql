@@ -54,9 +54,12 @@ ALTER TABLE login_attempts
     DROP CONSTRAINT chk_login_attempt_kind,
     ADD CONSTRAINT chk_login_attempt_kind CHECK (kind IN (
         'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL',
-        'SECOND_FACTOR', 'NONCE_ADDRESS'));
+        'CODE_WIDE_NETWORK', 'SECOND_FACTOR', 'NONCE_ADDRESS', 'ACCOUNT_MAIL'));
 COMMENT ON COLUMN login_attempts.kind IS
-    'ACCOUNT_AND_ADDRESS, ACCOUNT: failed logins. ADDRESS: failed logins and wrong codes from mails. CODE_...: how often somebody asked for a code by mail. SECOND_FACTOR: wrong codes of an app and wrong recovery codes of one user. NONCE_ADDRESS: how often an address began a login with Google.';
+    'ACCOUNT_AND_ADDRESS, ACCOUNT: failed logins. ADDRESS: failed logins and wrong codes from mails. CODE_...: how often somebody asked for a code by mail. SECOND_FACTOR: wrong codes of an app and wrong recovery codes of one user. NONCE_ADDRESS: how often an address began a login with Google. ACCOUNT_MAIL: mails of one kind that somebody caused by using their own account.';
+
+COMMENT ON COLUMN login_attempts.key_hash IS
+    'SHA-256 of the email, the address of the client, both, or the ID of the user with or without the kind of mail. Not the text, because people type passwords into the wrong field.';
 
 ALTER TABLE security_events
     DROP CONSTRAINT chk_security_event_kind,
@@ -64,12 +67,14 @@ ALTER TABLE security_events
         'OWNER_CREATED', 'INVITATION_CREATED', 'INVITATION_ACCEPTED', 'INVITATION_REVOKED', 'ACCESS_GIVEN',
         'ACCESS_TAKEN', 'ADMIN_REMOVED', 'PRIVILEGED_LOGIN', 'ACCESS_REFUSED', 'TOKEN_REUSED', 'PASSWORD_CHANGED',
         'PASSWORD_RESET', 'LOGGED_OUT_EVERYWHERE', 'LOGIN_PAUSED', 'LOGIN_MAILS_OFF', 'AUTHENTICATOR_SET_UP',
-        'AUTHENTICATOR_REPLACED', 'AUTHENTICATOR_REMOVED', 'RECOVERY_CODE_USED', 'EXTERNAL_LOGIN_ADDED'));
+        'AUTHENTICATOR_REPLACED', 'AUTHENTICATOR_REMOVED', 'RECOVERY_CODE_USED',
+        'RECOVERY_CODES_REPLACED', 'EXTERNAL_LOGIN_ADDED',
+        'EXTERNAL_LOGIN_REMOVED'));
 
 ALTER TABLE sessions
     DROP CONSTRAINT chk_session_end_reason,
     ADD CONSTRAINT chk_session_end_reason CHECK (
         end_reason IN ('LOGOUT', 'LOGOUT_ALL', 'TOKEN_REUSED', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'REMOVED',
-            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_REMOVED', 'PASSWORD_REMOVED'));
+            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_CONNECTED', 'APP_REMOVED', 'PASSWORD_REMOVED'));
 COMMENT ON COLUMN sessions.end_reason IS
-    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_REMOVED: the owner removed the authenticator app of the user, PASSWORD_REMOVED: the person who reads the mailbox came with Google, and somebody else may have set the password';
+    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_CONNECTED: the user connected an authenticator app on another device, APP_REMOVED: the owner removed the authenticator app of the user, PASSWORD_REMOVED: the person who reads the mailbox came with Google, and somebody else may have set the password';

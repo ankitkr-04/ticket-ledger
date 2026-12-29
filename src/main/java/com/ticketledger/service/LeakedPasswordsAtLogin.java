@@ -28,9 +28,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class LeakedPasswordsAtLogin {
 
-    /** Each one can wait for the internet. Who gets no place is looked at with the next login. */
-    private static final int AT_THE_SAME_TIME = 20;
-
     private final LeakedPasswords leakedPasswords;
     private final LeakedPasswordsAtLoginProperties properties;
     private final UserRepository userRepository;
@@ -53,7 +50,7 @@ public class LeakedPasswordsAtLogin {
         this.accountMails = accountMails;
         this.transactionTemplate = transactionTemplate;
         executor.setVirtualThreads(true);
-        executor.setConcurrencyLimit(AT_THE_SAME_TIME);
+        executor.setConcurrencyLimit(properties.parallel());
         executor.setRejectTasksWhenLimitReached(true);
     }
 

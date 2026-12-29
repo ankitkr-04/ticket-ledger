@@ -53,7 +53,7 @@ public class RegistrationService {
         String passwordHash = newPasswords.hash(request.password());
 
         return transactionTemplate.execute(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.REGISTRATION);
             UUID owner =
                     userRepository.findByEmail(request.email()).map(User::getId).orElse(null);
             UUID id = codes.open(CodePurpose.REGISTRATION, request.email(), owner);
@@ -76,7 +76,7 @@ public class RegistrationService {
         loginLimits.countCodeRequest(found.map(OneTimeCode::getEmail).orElse(null), client.address());
 
         transactionTemplate.executeWithoutResult(status -> {
-            mailBudget.requireRoomForACode();
+            mailBudget.requireRoomFor(CodePurpose.REGISTRATION);
             found.filter(code -> code.getUsedAt() == null)
                     .ifPresent(code -> sendMail(code.getId(), code.getEmail(), code.getUserId() != null));
         });

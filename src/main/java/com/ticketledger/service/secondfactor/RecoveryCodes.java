@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketledger.config.SecondFactorProperties;
 import com.ticketledger.domain.entity.RecoveryCode;
 import com.ticketledger.domain.repository.RecoveryCodeRepository;
 import com.ticketledger.util.Base32;
@@ -23,21 +24,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class RecoveryCodes {
 
-    private static final int COUNT = 10;
-
     /** 80 random bits, or 16 letters. So a plain hash is enough: nobody can try them all. */
     private static final int CODE_BYTES = 10;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RecoveryCodeRepository repository;
+    private final SecondFactorProperties properties;
 
     /** @return new codes in groups of four letters. The ones before stop working. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> replaceAll(UUID userId) {
         repository.deleteAllOfUser(userId);
         return Stream.generate(RecoveryCodes::newCode)
-                .limit(COUNT)
+                .limit(properties.recoveryCodes())
                 .peek(code -> save(userId, code))
                 .map(code -> String.join("-", code.split("(?<=\\G.{4})")))
                 .toList();

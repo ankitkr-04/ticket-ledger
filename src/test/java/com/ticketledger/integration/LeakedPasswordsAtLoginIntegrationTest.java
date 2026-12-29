@@ -78,8 +78,10 @@ class LeakedPasswordsAtLoginIntegrationTest {
                 .contains("forgot password")
                 .doesNotContain(LEAKED);
         assertThat(jdbc.queryForList(
-                        "SELECT kind FROM security_events WHERE subject_id = (SELECT id FROM users) AND detail IS NULL",
-                        String.class))
+                        "SELECT kind FROM security_events e JOIN users u ON u.id = e.subject_id"
+                                + " WHERE u.email = ? AND e.detail IS NULL",
+                        String.class,
+                        anna))
                 .containsExactly("PASSWORD_LEAKED");
         assertThat(publicList.asked()).containsExactly("2A48E");
     }
@@ -124,7 +126,8 @@ class LeakedPasswordsAtLoginIntegrationTest {
 
         await().until(() -> publicList.asked().size() == 2);
         assertThat(mails()).isZero();
-        assertThat(jdbc.queryForObject("SELECT password_leaked_at IS NULL FROM users", Boolean.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT password_leaked_at IS NULL FROM users WHERE email = ?", Boolean.class, anna))
                 .isTrue();
     }
 
@@ -187,7 +190,8 @@ class LeakedPasswordsAtLoginIntegrationTest {
     private String knownAboutThePassword() {
         return jdbc.queryForObject(
                 "SELECT concat_ws(' ', COALESCE(password_checked_at::text, 'null'), COALESCE(password_leaked_at::text, 'null'))"
-                        + " FROM users",
-                String.class);
+                        + " FROM users WHERE email = ?",
+                String.class,
+                anna);
     }
 }

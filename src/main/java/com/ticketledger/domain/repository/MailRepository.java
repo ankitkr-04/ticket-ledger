@@ -3,6 +3,7 @@ package com.ticketledger.domain.repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
@@ -15,6 +16,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Mail;
+import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.MailStatus;
 
 public interface MailRepository extends JpaRepository<Mail, UUID> {
@@ -41,21 +43,23 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
     boolean existsBySecretIdAndCreatedAtAfter(UUID secretId, Instant createdAt);
 
     /**
-     * Mails that the mail service has taken since then or still has to take. Codes count also if they were not sent:
-     * otherwise the number would tell whether an email has an account.
+     * What the mail service has taken since then or still has to take. Codes count on the day when somebody asked, sent
+     * or not: otherwise the number would tell whether an email has an account.
      */
     @Query("""
             SELECT COUNT(m) FROM Mail m
-            WHERE m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay
-                OR (m.createdAt >= :startOfDay
-                    AND m.kind IN (MailKind.REGISTRATION_CODE, MailKind.ACCOUNT_EXISTS, MailKind.PASSWORD_RESET_CODE,
-                        MailKind.AUTHENTICATOR_CODE, MailKind.GOOGLE_LOGIN_CODE))
+            WHERE (m.kind IN :codes AND m.createdAt >= :startOfDay)
+                OR (m.kind NOT IN :codes AND (m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay))
             """)
-    long countForToday(@Param("startOfDay") Instant startOfDay);
+    long countForToday(@Param("startOfDay") Instant startOfDay, @Param("codes") Set<MailKind> codes);
 
     long countByStatus(MailStatus status);
 
     @Modifying
     @Query("DELETE FROM Mail m WHERE m.status IN :statuses AND m.updatedAt < :before")
     int deleteFinished(@Param("statuses") List<MailStatus> statuses, @Param("before") Instant before);
+
+    @Modifying
+    @Query("DELETE FROM Mail m WHERE m.kind IN :kinds AND m.status <> MailStatus.WAITING AND m.updatedAt < :before")
+    int deleteFinishedOfKinds(@Param("kinds") Set<MailKind> kinds, @Param("before") Instant before);
 }

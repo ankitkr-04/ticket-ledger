@@ -48,6 +48,6 @@ class SecretEncryptionTest {
     private static SecretEncryption with(String digit) {
         var pause = new GrowingPause(5, Duration.ofMinutes(1), Duration.ofMinutes(15));
         return new SecretEncryption(
-                new SecondFactorProperties(digit.repeat(64), Duration.ofMinutes(5), Duration.ofMinutes(15), pause));
+                new SecondFactorProperties(digit.repeat(64), Duration.ofMinutes(5), Duration.ofMinutes(15), 10, pause));
     }
 }

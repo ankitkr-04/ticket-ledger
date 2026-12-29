@@ -47,12 +47,12 @@ ALTER TABLE sessions
     DROP CONSTRAINT chk_session_end_reason,
     ADD CONSTRAINT chk_session_end_reason CHECK (
         end_reason IN ('LOGOUT', 'LOGOUT_ALL', 'TOKEN_REUSED', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'REMOVED',
-            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_REMOVED'));
+            'RIGHTS_CHANGED', 'EMAIL_UNCONFIRMED', 'APP_CONNECTED', 'APP_REMOVED'));
 COMMENT ON COLUMN sessions.second_factor_at IS 'When the user last showed a code of the app or a recovery code in this session. NULL: never.';
 COMMENT ON COLUMN sessions.half_open IS
     'The password was right, but the code is missing. Then the session may do nothing and ends a few minutes after the login.';
 COMMENT ON COLUMN sessions.end_reason IS
-    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_REMOVED: the owner removed the authenticator app of the user';
+    'LOGOUT: on this device, LOGOUT_ALL: on all devices, TOKEN_REUSED: a refresh token came twice, so somebody may have a copy, PASSWORD_CHANGED: on another device, PASSWORD_RESET: with a code from a mail, REMOVED: the user ended it from the list of sessions, RIGHTS_CHANGED: the user became an admin, is none any more, or was disabled, EMAIL_UNCONFIRMED: by V18, because the email was not confirmed, APP_CONNECTED: the user connected an authenticator app on another device, APP_REMOVED: the owner removed the authenticator app of the user';
 
 ALTER TABLE one_time_codes
     DROP CONSTRAINT chk_code_purpose,
@@ -62,7 +62,7 @@ ALTER TABLE login_attempts
     DROP CONSTRAINT chk_login_attempt_kind,
     ADD CONSTRAINT chk_login_attempt_kind CHECK (kind IN (
         'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL',
-        'SECOND_FACTOR'));
+        'CODE_WIDE_NETWORK', 'SECOND_FACTOR'));
 COMMENT ON COLUMN login_attempts.kind IS
     'ACCOUNT_AND_ADDRESS, ACCOUNT: failed logins. ADDRESS: failed logins and wrong codes from mails. CODE_...: how often somebody asked for a code by mail. SECOND_FACTOR: wrong codes of an app and wrong recovery codes of one user.';
 COMMENT ON COLUMN login_attempts.key_hash IS
@@ -74,4 +74,5 @@ ALTER TABLE security_events
         'OWNER_CREATED', 'INVITATION_CREATED', 'INVITATION_ACCEPTED', 'INVITATION_REVOKED', 'ACCESS_GIVEN',
         'ACCESS_TAKEN', 'ADMIN_REMOVED', 'PRIVILEGED_LOGIN', 'ACCESS_REFUSED', 'TOKEN_REUSED', 'PASSWORD_CHANGED',
         'PASSWORD_RESET', 'LOGGED_OUT_EVERYWHERE', 'LOGIN_PAUSED', 'LOGIN_MAILS_OFF', 'AUTHENTICATOR_SET_UP',
-        'AUTHENTICATOR_REPLACED', 'AUTHENTICATOR_REMOVED', 'RECOVERY_CODE_USED'));
+        'AUTHENTICATOR_REPLACED', 'AUTHENTICATOR_REMOVED', 'RECOVERY_CODE_USED',
+        'RECOVERY_CODES_REPLACED'));

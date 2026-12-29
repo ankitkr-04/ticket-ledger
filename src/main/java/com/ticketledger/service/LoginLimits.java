@@ -42,6 +42,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LoginLimits {
 
+    /** The parts of an IPv6 address that providers give to one customer: at least a /64, at most a /48. */
+    private static final int NETWORK_BYTES = 8;
+
+    private static final int WIDE_NETWORK_BYTES = 6;
+
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final LoginProperties properties;
@@ -90,6 +95,7 @@ public class LoginLimits {
         CodeRequests rules = properties.codeRequests();
         var counters = new ArrayList<Counter>();
         counters.add(allowance(Kind.CODE_ADDRESS, network(address), rules.address()));
+        counters.add(allowance(Kind.CODE_WIDE_NETWORK, network(address, WIDE_NETWORK_BYTES), rules.wideNetwork()));
         if (email != null) {
             counters.add(
                     allowance(Kind.CODE_EMAIL_AND_ADDRESS, email + "\n" + network(address), rules.emailAndAddress()));
@@ -109,12 +115,25 @@ public class LoginLimits {
      * @param check empty if the code is wrong
      */
     public <T> T guardCode(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.CODE_INVALID, check);
+    }
+
+    /**
+     * The same for a token of another provider.
+     *
+     * @param check empty if the token is refused
+     */
+    public <T> T guardGoogleToken(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.GOOGLE_LOGIN_FAILED, check);
+    }
+
+    private <T> T guardAddress(String address, ErrorCode refusal, Supplier<Optional<T>> check) {
         Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
         List<Counter> paused = count(List.of(ofAddress));
 
         T result;
         try {
-            result = check.get().orElseThrow(() -> new ApplicationException(ErrorCode.CODE_INVALID));
+            result = check.get().orElseThrow(() -> new ApplicationException(refusal));
         } catch (RuntimeException failure) {
             rememberPauses(paused, (UUID) null);
             throw failure;
@@ -147,6 +166,14 @@ public class LoginLimits {
         }
         transactionTemplate.executeWithoutResult(status -> forget(ofUser));
         return result.get();
+    }
+
+    /**
+     * Whoever forgot the password has mostly tried too many wrong ones just before, and may log in with the new one at
+     * once. The counters of the whole account and of the whole address stay, because others may have caused them.
+     */
+    public void endPauseAfterReset(String email, String address) {
+        forget(accountAndAddress(email, address));
     }
 
     /** May run twice at the same time. */
@@ -299,14 +326,19 @@ public class LoginLimits {
 
     /**
      * A customer of a provider gets at least a /64 network of IPv6, and could otherwise use another address for each
-     * try. An address that is none counts as it is.
+     * try.
      */
     private static String network(String address) {
+        return network(address, NETWORK_BYTES);
+    }
+
+    /** An address that is none counts as it is. */
+    private static String network(String address, int bytes) {
         int zone = address.indexOf('%');
         try {
             InetAddress parsed = InetAddress.ofLiteral(zone < 0 ? address : address.substring(0, zone));
             return parsed instanceof Inet6Address
-                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, 8) + "/64"
+                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, bytes) + "/" + 8 * bytes
                     : parsed.getHostAddress();
         } catch (IllegalArgumentException e) {
             return address;
@@ -339,6 +371,7 @@ public class LoginLimits {
         CODE_EMAIL_AND_ADDRESS,
         CODE_EMAIL,
         SECOND_FACTOR,
+        CODE_WIDE_NETWORK,
         NONCE_ADDRESS
     }
 

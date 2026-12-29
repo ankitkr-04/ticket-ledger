@@ -99,8 +99,8 @@ public interface SecondFactorApi {
 
     @Operation(
             summary = "Connect an app, step 3: show its first code",
-            description = "Makes the app active and answers ten recovery codes, which are shown only here. An app and "
-                    + "recovery codes from before stop working.")
+            description = "Makes the app active and answers recovery codes, which are shown only here. An app and "
+                    + "recovery codes from before stop working, and all other sessions end.")
     @ApiError(value = ErrorCode.SECOND_FACTOR_INVALID, when = "the code is wrong or too old; which one is not told")
     @ApiError(value = ErrorCode.AUTHENTICATOR_SETUP_OVER, when = "step 2 is missing or too long ago")
     @ApiError(value = ErrorCode.TOO_MANY_ATTEMPTS, when = "too many wrong codes; wait as long as Retry-After says")
@@ -110,7 +110,7 @@ public interface SecondFactorApi {
 
     @Operation(
             summary = "Make new recovery codes",
-            description = "Ten codes that each replace the app once. They are shown only here, and the old ones stop "
+            description = "Codes that each replace the app once. They are shown only here, and the old ones stop "
                     + "working.")
     @ApiError(value = ErrorCode.SECOND_FACTOR_SETUP_REQUIRED, when = "your account has no app")
     @ApiError(value = ErrorCode.SECOND_FACTOR_REQUIRED, when = "your last code is too old")
