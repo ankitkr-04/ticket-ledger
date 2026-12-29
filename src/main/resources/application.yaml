@@ -72,6 +72,7 @@ ticketledger:
     key: ${SECOND_FACTOR_KEY:} # Empty is refused at the start, with a text that says what to do.
     fresh-for: 5m # Refunds, rights and new passwords need one that is not older.
     setup-for: 15m
+    recovery-codes: 10 # So many an account gets at once.
     wrong-codes: # For each user, from all addresses.
       failures: 5
       first-pause: 1m
@@ -129,6 +130,7 @@ ticketledger:
       at-login: # Again after a right password, because it can leak later. In the background.
         enabled: true
         every: 30d # For each account.
+        parallel: 20 # Each can wait for the timeout above.
 
   one-time-code: # Sent by mail to prove who reads the mailbox.
     lifetime: 15m # From the moment when the mail goes out.
@@ -147,6 +149,7 @@ ticketledger:
     ask-for-keys-twice-in: 30s # At most, also if many tokens name unknown keys.
     connect-timeout: 3s
     read-timeout: 3s
+    clock-difference: 1m # So wrong our clock or Google's may be.
     nonce-lifetime: 10m
     nonce-requests: # From one address, which many people can share.
       count: 100

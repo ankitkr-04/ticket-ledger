@@ -3,6 +3,8 @@ package com.ticketledger.config;
 import java.time.Duration;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
@@ -16,6 +18,7 @@ import com.ticketledger.config.LoginProperties.GrowingPause;
  * @param key encrypts the secrets of the authenticator apps, 32 bytes in hex
  * @param freshFor dangerous actions need a code that was shown at most this long ago
  * @param setupFor how long a new app may take until it shows its first code
+ * @param recoveryCodes how many an account gets at once
  * @param wrongCodes wrong codes of one user, wherever they come from
  */
 @Validated
@@ -28,4 +31,5 @@ public record SecondFactorProperties(
 
         @NotNull @DurationMin(seconds = 30) Duration freshFor,
         @NotNull @DurationMin(minutes = 1) Duration setupFor,
+        @Min(2) @Max(50) int recoveryCodes,
         @NotNull @Valid GrowingPause wrongCodes) {}

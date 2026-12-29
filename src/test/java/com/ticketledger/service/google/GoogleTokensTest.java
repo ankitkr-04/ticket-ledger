@@ -225,6 +225,7 @@ class GoogleTokensTest {
                     Duration.ofSeconds(30),
                     Duration.ofSeconds(2),
                     Duration.ofSeconds(2),
+                    Duration.ofMinutes(1),
                     Duration.ofMinutes(10),
                     new Allowance(100, Duration.ofMinutes(15))));
         } catch (MalformedURLException e) {

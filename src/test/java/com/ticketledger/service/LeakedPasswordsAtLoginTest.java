@@ -80,7 +80,7 @@ class LeakedPasswordsAtLoginTest {
     private LeakedPasswordsAtLogin check(boolean enabled) {
         return new LeakedPasswordsAtLogin(
                 leakedPasswords,
-                new LeakedPasswordsAtLoginProperties(enabled, Duration.ofDays(30)),
+                new LeakedPasswordsAtLoginProperties(enabled, Duration.ofDays(30), 20),
                 userRepository,
                 mock(),
                 mock(),

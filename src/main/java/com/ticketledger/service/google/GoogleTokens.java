@@ -39,7 +39,6 @@ class GoogleTokens {
     /** Google writes both. */
     private static final Set<String> ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
 
-    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(1);
     private static final int LARGEST_KEYS = 64 * 1024;
     private static final int LONGEST_SUBJECT = 255;
     private static final int LONGEST_EMAIL = 254;
@@ -50,13 +49,14 @@ class GoogleTokens {
     private final AtomicReference<@Nullable Instant> saidThatWeDoNotAsk = new AtomicReference<>();
 
     GoogleTokens(GoogleProperties properties) {
+        Duration clockDifference = properties.clockDifference();
         // Only RS256, which is also the only algorithm that Google uses: a token cannot choose "none" or HS256.
         NimbusJwtDecoder nimbus =
                 NimbusJwtDecoder.withJwkSource(keys(properties)).build();
         nimbus.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(CLOCK_DIFFERENCE),
+                new JwtTimestampValidator(clockDifference),
                 claim("exp", Instant.class, exp -> true),
-                claim("iat", Instant.class, iat -> !iat.isAfter(Instant.now().plus(CLOCK_DIFFERENCE))),
+                claim("iat", Instant.class, iat -> !iat.isAfter(Instant.now().plus(clockDifference))),
                 claim("iss", String.class, ISSUERS::contains),
                 claim("aud", List.class, List.of(properties.clientId())::equals),
                 claim("sub", String.class, sub -> !sub.isBlank() && sub.length() <= LONGEST_SUBJECT),
