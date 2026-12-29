@@ -13,7 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 import tools.jackson.databind.JsonNode;
 
@@ -30,6 +32,9 @@ class OwnSessionsIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private Logins logins;
 
     record Tokens(String access, String refresh) {}
 
@@ -159,6 +164,10 @@ class OwnSessionsIntegrationTest {
     }
 
     private Tokens open(String action, String email, String device) {
+        if (action.equals("register")) {
+            AuthResponse tokens = logins.register(email, PASSWORD, device);
+            return new Tokens(tokens.accessToken(), tokens.refreshToken());
+        }
         JsonNode body = client.post()
                 .uri("/api/v1/auth/" + action)
                 .header("User-Agent", device)

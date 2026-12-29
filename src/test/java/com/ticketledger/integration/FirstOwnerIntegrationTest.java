@@ -177,6 +177,15 @@ class FirstOwnerIntegrationTest {
         assertThat(owners()).isEqualTo(1);
     }
 
+    @Test
+    void emailOfTheFirstOwnerCountsAsConfirmed() {
+        start(EMAIL, PASSWORD);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT email_verified_at IS NOT NULL FROM users WHERE email = ?", Boolean.class, EMAIL))
+                .isTrue();
+    }
+
     private void start(String email, String password) {
         start(email, password, passwordEncoder);
     }

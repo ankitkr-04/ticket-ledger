@@ -3,6 +3,7 @@ package com.ticketledger.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -28,7 +29,10 @@ import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
+import com.ticketledger.dto.RegistrationResponse;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
+import com.ticketledger.support.MailCodes;
 import com.ticketledger.support.StripeWebhooks;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -49,6 +53,12 @@ class BookingFlowIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Logins logins;
+
+    @Autowired
+    private MailCodes mailCodes;
 
     @Autowired
     private BookingRepository bookingRepository;
@@ -74,11 +84,23 @@ class BookingFlowIntegrationTest {
 
         RegisterRequest registerRequest = new RegisterRequest(newUserEmail, password, null, null);
 
-        AuthResponse registerResponse = restClient
+        RegistrationResponse registration = restClient
                 .post()
                 .uri("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(registerRequest)
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(new ParameterizedTypeReference<RegistrationResponse>() {})
+                .returnResult()
+                .getResponseBody();
+        UUID registrationId = registration.registrationId();
+        AuthResponse registerResponse = restClient
+                .post()
+                .uri("/api/v1/auth/register/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("registrationId", registrationId, "code", mailCodes.of(registrationId)))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -235,18 +257,9 @@ class BookingFlowIntegrationTest {
     }
 
     @Test
-    void shouldRejectRegistration_WhenEmailAlreadyExists() {
+    void shouldTellOnlyTheMailbox_WhenEmailAlreadyExists() {
         String email = "duplicate@example.com";
-        RegisterRequest firstRequest = new RegisterRequest(email, "password 1234567", null, null);
-
-        restClient
-                .post()
-                .uri("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(firstRequest)
-                .exchange()
-                .expectStatus()
-                .isCreated();
+        register(email);
         RegisterRequest duplicateRequest = new RegisterRequest(email, "differentPassword", null, null);
 
         restClient
@@ -256,28 +269,20 @@ class BookingFlowIntegrationTest {
                 .body(duplicateRequest)
                 .exchange()
                 .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
+                .isAccepted()
                 .expectBody()
-                .jsonPath("$.code")
-                .isEqualTo("EMAIL_ALREADY_EXISTS")
-                .jsonPath("$.detail")
-                .value(message -> assertThat(message.toString()).containsIgnoringCase("email already in use"));
+                .jsonPath("$.registrationId")
+                .isNotEmpty();
+        assertThat(jdbcTemplate.queryForList("SELECT kind FROM mails WHERE recipient = ?", String.class, email))
+                .containsExactly("ACCOUNT_EXISTS");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, email))
+                .isEqualTo(1);
     }
 
     @Test
     void shouldRejectLogin_WithInvalidCredentials() {
         String email = "validuser@example.com";
-        String correctPassword = "CorrectPassword123";
-        RegisterRequest registerRequest = new RegisterRequest(email, correctPassword, null, null);
-
-        restClient
-                .post()
-                .uri("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(registerRequest)
-                .exchange()
-                .expectStatus()
-                .isCreated();
+        register(email);
         LoginRequest wrongPasswordRequest = new LoginRequest(email, "WrongPassword");
 
         restClient
@@ -292,20 +297,7 @@ class BookingFlowIntegrationTest {
 
     @Test
     void shouldRefreshTokenSuccessfully() throws Exception {
-        String email = "refreshtest@example.com";
-        RegisterRequest registerRequest = new RegisterRequest(email, "password 1234567", null, null);
-
-        AuthResponse registerResponse = restClient
-                .post()
-                .uri("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(registerRequest)
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
-                .returnResult()
-                .getResponseBody();
+        AuthResponse registerResponse = register("refreshtest@example.com");
 
         String originalRefreshToken = registerResponse.refreshToken();
         String originalAccessToken = registerResponse.accessToken();
@@ -381,17 +373,7 @@ class BookingFlowIntegrationTest {
     }
 
     private AuthResponse register(String email) {
-        return restClient
-                .post()
-                .uri("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(new RegisterRequest(email, PASSWORD, null, null))
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(new ParameterizedTypeReference<AuthResponse>() {})
-                .returnResult()
-                .getResponseBody();
+        return logins.register(email, PASSWORD, null);
     }
 
     private void refreshExpectingUnauthorized(String refreshToken) {

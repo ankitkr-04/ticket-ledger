@@ -32,6 +32,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
     PaidBookings.class,
     RefundSteps.class,
     Logins.class,
+    MailCodes.class,
     LeakedPasswordsStandIn.class,
     MailServer.class
 })

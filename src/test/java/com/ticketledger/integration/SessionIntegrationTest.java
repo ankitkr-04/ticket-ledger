@@ -40,9 +40,12 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.security.CustomUserDetailsService;
 import com.ticketledger.service.SessionService;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
+import com.ticketledger.support.MailCodes;
 import com.zaxxer.hikari.HikariDataSource;
 
 import tools.jackson.databind.JsonNode;
@@ -60,6 +63,12 @@ class SessionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private Logins logins;
+
+    @Autowired
+    private MailCodes mailCodes;
 
     @Autowired
     private SessionService sessionService;
@@ -369,7 +378,7 @@ class SessionIntegrationTest {
         jdbc.update("UPDATE users SET disabled_at = now() WHERE email = ?", ANNA);
 
         assertLoggedOut(tokens);
-        assertProblem(send("login", Map.of("email", ANNA, "password", PASSWORD)), "UNAUTHORIZED");
+        assertProblem(send("login", Map.of("email", ANNA, "password", PASSWORD)), "LOGIN_FAILED");
     }
 
     @Test
@@ -379,7 +388,7 @@ class SessionIntegrationTest {
         jdbc.update("UPDATE users SET deleted_at = now() WHERE email = ?", ANNA);
 
         assertLoggedOut(tokens);
-        assertProblem(send("login", Map.of("email", ANNA, "password", PASSWORD)), "UNAUTHORIZED");
+        assertProblem(send("login", Map.of("email", ANNA, "password", PASSWORD)), "LOGIN_FAILED");
     }
 
     @Test
@@ -413,15 +422,20 @@ class SessionIntegrationTest {
 
     @Test
     void emailIsTheSameInUpperAndLowerCaseAndWithSpaces() {
-        register("Who@x.io");
+        var registered = send("register", Map.of("email", "Who@x.io", "password", PASSWORD));
+        String id = registered.getResponseBody().path("registrationId").asString();
+        assertThat(status(send(
+                        "register/confirm", Map.of("registrationId", id, "code", mailCodes.of(UUID.fromString(id))))))
+                .isEqualTo(201);
 
         assertThat(status(send("login", Map.of("email", "who@x.io", "password", PASSWORD))))
                 .isEqualTo(200);
         assertThat(status(send("login", Map.of("email", " WHO@x.io ", "password", PASSWORD))))
                 .isEqualTo(200);
         var second = send("register", Map.of("email", "wHo@X.io", "password", PASSWORD));
-        assertThat(status(second)).isEqualTo(409);
-        assertThat(second.getResponseBody().path("code").asString()).isEqualTo("EMAIL_ALREADY_EXISTS");
+        assertThat(status(second)).isEqualTo(202);
+        assertThat(text("SELECT recipient FROM mails WHERE kind = 'ACCOUNT_EXISTS'"))
+                .isEqualTo("who@x.io");
         assertThat(text("SELECT email FROM users")).isEqualTo("who@x.io");
     }
 
@@ -441,7 +455,7 @@ class SessionIntegrationTest {
     void systemUserCannotLogIn() {
         var answer = send("login", Map.of("email", "system@ticketledger.internal", "password", "SYSTEM_INTERNAL_ONLY"));
 
-        assertProblem(answer, "UNAUTHORIZED");
+        assertProblem(answer, "LOGIN_FAILED");
     }
 
     @Test
@@ -483,9 +497,8 @@ class SessionIntegrationTest {
     }
 
     private Tokens register(String email) {
-        var answer = send("register", Map.of("email", email, "password", PASSWORD));
-        assertThat(status(answer)).isEqualTo(201);
-        return tokens(answer);
+        AuthResponse tokens = logins.register(email, PASSWORD, null);
+        return new Tokens(tokens.accessToken(), tokens.refreshToken());
     }
 
     private Tokens login(String email) {

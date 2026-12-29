@@ -115,6 +115,7 @@ class LeakedPasswordsTest {
     private LeakedPasswords leakedPasswords(boolean enabled) {
         Duration any = Duration.ofHours(1);
         var pause = new FixedPause(1, any, any);
+        var allowance = new LoginProperties.Allowance(1, any);
         var url = URI.create("http://localhost:" + server.getAddress().getPort() + "/range/");
         return new LeakedPasswords(new LoginProperties(
                 1,
@@ -122,7 +123,7 @@ class LeakedPasswordsTest {
                 new GrowingPause(1, any, any),
                 pause,
                 pause,
-                new LoginProperties.Registrations(1, any),
+                new LoginProperties.CodeRequests(allowance, allowance, allowance),
                 any,
                 new LoginProperties.Cleanup(any, any, any),
                 new LoginProperties.LeakedPasswords(enabled, url, Duration.ofMillis(300))));

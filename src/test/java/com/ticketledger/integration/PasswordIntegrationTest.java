@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -19,7 +20,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
+import com.ticketledger.support.MailCodes;
 
 import tools.jackson.databind.JsonNode;
 
@@ -39,6 +43,12 @@ class PasswordIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private Logins logins;
+
+    @Autowired
+    private MailCodes mailCodes;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     record Tokens(String access, String refresh) {}
@@ -48,7 +58,8 @@ class PasswordIntegrationTest {
     void roleInARegistrationHasNoEffect(String role) {
         var answer = post("register", null, Map.of("email", ANNA, "password", PASSWORD, "role", role));
 
-        assertThat(status(answer)).isEqualTo(201);
+        assertThat(status(answer)).isEqualTo(202);
+        confirm(answer);
         assertThat(text("SELECT role FROM users")).isEqualTo("CUSTOMER");
     }
 
@@ -72,7 +83,7 @@ class PasswordIntegrationTest {
         assertThat(longest).hasSize(254);
 
         assertThat(status(post("register", null, Map.of("email", longest, "password", PASSWORD))))
-                .isEqualTo(201);
+                .isEqualTo(202);
         assertRefused("email", longest + "o");
     }
 
@@ -92,8 +103,7 @@ class PasswordIntegrationTest {
         String password = "ünï çödé 日本語 🎬🎬";
         assertThat(password.length()).isBetween(15, 20);
 
-        assertThat(status(post("register", null, Map.of("email", ANNA, "password", password))))
-                .isEqualTo(201);
+        confirm(post("register", null, Map.of("email", ANNA, "password", password)));
         assertThat(status(login(password))).isEqualTo(200);
     }
 
@@ -223,9 +233,15 @@ class PasswordIntegrationTest {
     }
 
     private Tokens register() {
-        var answer = post("register", null, Map.of("email", ANNA, "password", PASSWORD));
+        AuthResponse tokens = logins.register(ANNA, PASSWORD, null);
+        return new Tokens(tokens.accessToken(), tokens.refreshToken());
+    }
+
+    private void confirm(EntityExchangeResult<JsonNode> registered) {
+        String id = registered.getResponseBody().path("registrationId").asString();
+        var answer =
+                post("register/confirm", null, Map.of("registrationId", id, "code", mailCodes.of(UUID.fromString(id))));
         assertThat(status(answer)).isEqualTo(201);
-        return tokens(answer);
     }
 
     private EntityExchangeResult<JsonNode> login(String password) {
