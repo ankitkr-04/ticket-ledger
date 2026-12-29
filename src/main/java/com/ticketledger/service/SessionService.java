@@ -17,6 +17,7 @@ import com.ticketledger.domain.entity.UserSession;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.RefreshTokenRepository;
+import com.ticketledger.domain.repository.RefreshTokenRepository.Owner;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.domain.repository.UserSessionRepository;
 import com.ticketledger.dto.AuthResponse;
@@ -29,8 +30,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Opens, continues and ends logins. Whoever changes a session or its tokens locks the session row first and looks at
- * the token after that.
+ * Opens, continues and ends logins. The order of locks is the same for everybody: the user row, then session rows
+ * sorted by ID. A token is only looked at while its session is locked.
  */
 @Service
 @RequiredArgsConstructor
@@ -47,6 +48,7 @@ public class SessionService {
     /** The caller has checked who the user is. */
     @Transactional
     public AuthResponse open(UUID userId) {
+        userRepository.lockAlsoIfDeleted(userId);
         User user = findActiveUser(userId).orElseThrow(() -> new UsernameNotFoundException("User not found"));
         Instant now = Instant.now();
 
@@ -54,16 +56,28 @@ public class SessionService {
         session.setUser(user);
         session.setExpiresAt(
                 now.plus(isCustomer(user) ? sessionProperties.customerLifetime() : sessionProperties.adminLifetime()));
-        return issueTokens(sessionRepository.save(session), user, now);
+        return issueTokens(sessionRepository.save(session), user, now, session.getExpiresAt());
+    }
+
+    /** @return the session together with its user, if both may still be used */
+    @Transactional(readOnly = true)
+    public Optional<UserSession> findOpen(UUID sessionId, UUID userId) {
+        Instant now = Instant.now();
+        return sessionRepository
+                .findWithUser(sessionId, userId)
+                .filter(session -> !session.getUser().isDisabled())
+                .filter(session -> session.getRevokedAt() == null)
+                .filter(session -> endOf(session, session.getUser()).isAfter(now));
     }
 
     // The exception must not roll back the end of the sessions that a reused token causes.
     @Transactional(noRollbackFor = ApplicationException.class)
     public AuthResponse refresh(String refreshToken) {
         String tokenHash = CryptoUtil.sha256(refreshToken);
-        UserSession session = refreshTokenRepository
-                .findSessionIdByTokenHash(tokenHash)
-                .flatMap(sessionRepository::findByIdWithLock)
+        Owner owner = refreshTokenRepository.findOwner(tokenHash).orElseThrow(SessionService::invalidRefreshToken);
+        userRepository.lockAlsoIfDeleted(owner.getUserId());
+        UserSession session = sessionRepository
+                .findByIdWithLock(owner.getSessionId())
                 .orElseThrow(SessionService::invalidRefreshToken);
         RefreshToken token =
                 refreshTokenRepository.findByTokenHash(tokenHash).orElseThrow(SessionService::invalidRefreshToken);
@@ -72,17 +86,19 @@ public class SessionService {
         if (!session.isOpen(now)) {
             throw invalidRefreshToken();
         }
-        Optional<User> user = findActiveUser(session.getUser().getId());
+        Optional<User> activeUser = findActiveUser(owner.getUserId());
         if (token.getUsedAt() != null) {
-            endAfterReuse(session, user, now);
+            endAfterReuse(session, owner.getUserId(), activeUser, now);
             throw invalidRefreshToken();
         }
-        if (user.isEmpty() || !token.getExpiresAt().isAfter(now)) {
+        User user = activeUser.orElseThrow(SessionService::invalidRefreshToken);
+        Instant sessionEnd = endOf(session, user);
+        if (!sessionEnd.isAfter(now) || !token.getExpiresAt().isAfter(now)) {
             throw invalidRefreshToken();
         }
 
         token.setUsedAt(now);
-        return issueTokens(session, user.get(), now);
+        return issueTokens(session, user, now, sessionEnd);
     }
 
     @Transactional
@@ -96,6 +112,7 @@ public class SessionService {
 
     @Transactional
     public void endAll(UUID userId) {
+        userRepository.lockAlsoIfDeleted(userId);
         endAll(userId, SessionEndReason.LOGOUT_ALL, Instant.now());
     }
 
@@ -103,8 +120,7 @@ public class SessionService {
      * Each token works once. A second use means that somebody else holds a copy. An admin can do more harm, so there
      * we do not trust the other devices either.
      */
-    private void endAfterReuse(UserSession session, Optional<User> user, Instant now) {
-        UUID userId = session.getUser().getId();
+    private void endAfterReuse(UserSession session, UUID userId, Optional<User> user, Instant now) {
         log.warn("A refresh token of user {} was used twice", userId);
         session.end(SessionEndReason.TOKEN_REUSED, now);
         if (user.filter(SessionService::isCustomer).isEmpty()) {
@@ -116,9 +132,15 @@ public class SessionService {
         sessionRepository.lockAllOpenOfUser(userId).forEach(session -> session.end(reason, now));
     }
 
-    private AuthResponse issueTokens(UserSession session, User user, Instant now) {
+    /** A customer who became an admin does not keep the long session of a customer. */
+    private Instant endOf(UserSession session, User user) {
+        return isCustomer(user)
+                ? session.getExpiresAt()
+                : earlier(session.getExpiresAt(), session.getCreatedAt().plus(sessionProperties.adminLifetime()));
+    }
+
+    private AuthResponse issueTokens(UserSession session, User user, Instant now, Instant sessionEnd) {
         String refreshToken = CryptoUtil.generateOpaqueToken();
-        Instant sessionEnd = session.getExpiresAt();
 
         var stored = new RefreshToken();
         stored.setSession(session);

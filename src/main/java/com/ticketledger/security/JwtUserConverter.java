@@ -1,6 +1,5 @@
 package com.ticketledger.security;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.entity.UserSession;
-import com.ticketledger.domain.repository.UserSessionRepository;
+import com.ticketledger.service.SessionService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,13 +26,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class JwtUserConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
-    private final UserSessionRepository sessionRepository;
+    private final SessionService sessionService;
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        UserSession session = sessionRepository
-                .findWithUser(id(jwt.getClaimAsString(JwtService.SESSION_CLAIM)), id(jwt.getSubject()))
-                .filter(found -> found.isOpen(Instant.now()) && !found.getUser().isDisabled())
+        UserSession session = sessionService
+                .findOpen(id(jwt.getClaimAsString(JwtService.SESSION_CLAIM)), id(jwt.getSubject()))
                 .orElseThrow(JwtUserConverter::sessionIsOver);
         User user = session.getUser();
         return UsernamePasswordAuthenticationToken.authenticated(

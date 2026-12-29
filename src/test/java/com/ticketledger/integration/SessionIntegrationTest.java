@@ -2,7 +2,11 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -149,6 +153,87 @@ class SessionIntegrationTest {
         assertRefreshRefused(stolen);
 
         assertThat(text("SELECT end_reason FROM sessions")).isEqualTo("TOKEN_REUSED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "OWNER"})
+    void customerWhoBecomesAdminDoesNotKeepTheLongSession(String role) {
+        Tokens tokens = register(ANNA);
+        jdbc.update("UPDATE users SET role = ?::user_role", role);
+        jdbc.update("UPDATE sessions SET created_at = now() - interval '11 hours'");
+
+        tokens = refreshed(tokens);
+
+        assertThat(fromNow("SELECT expires_at FROM refresh_tokens WHERE used_at IS NULL"))
+                .isBetween(Duration.ofMinutes(59), Duration.ofHours(1));
+
+        jdbc.update("UPDATE sessions SET created_at = now() - interval '13 hours'");
+        assertLoggedOut(tokens);
+    }
+
+    @Test
+    void usedTokenOfADeletedAdminEndsAllSessions() {
+        Tokens stolen = register(ANNA);
+        login(ANNA);
+        refreshed(stolen);
+        jdbc.update("UPDATE users SET role = 'ADMIN', deleted_at = now()");
+
+        assertRefreshRefused(stolen);
+
+        assertThat(jdbc.queryForList("SELECT end_reason FROM sessions", String.class))
+                .containsExactly("TOKEN_REUSED", "TOKEN_REUSED");
+    }
+
+    /** Both need all sessions. If each first took its own one, they would wait for each other until one is stopped. */
+    @Test
+    void reuseByAnAdminAndLogoutOfAllDevicesDoNotBlockEachOther() throws Exception {
+        Tokens first = register(ANNA);
+        jdbc.update("UPDATE users SET role = 'ADMIN'");
+        Tokens stolen = login(ANNA);
+        refreshed(stolen);
+        String firstSession = text("SELECT id FROM sessions ORDER BY id LIMIT 1");
+
+        List<Integer> answers;
+        try (Connection outside = outsideThePool();
+                ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            outside.createStatement().execute("SELECT 1 FROM sessions WHERE id = '" + firstSession + "' FOR UPDATE");
+            Future<Integer> logout = executor.submit(() -> logout(first, ALL_DEVICES));
+            awaitWaitingRequests(1);
+            Future<Integer> reuse = executor.submit(() -> status(refresh(stolen)));
+            awaitWaitingRequests(2);
+            outside.rollback();
+            answers = List.of(logout.get(), reuse.get());
+        }
+
+        assertThat(answers).containsExactly(204, 401);
+        assertThat(text("SELECT count(*) FROM sessions WHERE revoked_at IS NULL"))
+                .isEqualTo("0");
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void bookingDoesNotWaitForTheLockOfItsUser() throws Exception {
+        Tokens tokens = register(ANNA);
+
+        try (Connection outside = outsideThePool()) {
+            outside.createStatement().execute("SELECT 1 FROM users WHERE email = '" + ANNA + "' FOR NO KEY UPDATE");
+            int answer = client.post()
+                    .uri("/api/v1/bookings")
+                    .header("Authorization", "Bearer " + tokens.access())
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .body(Map.of(
+                            "showtimeId",
+                            "01937b5c-a444-7000-8000-444444444444",
+                            "seatIds",
+                            List.of("01937b5c-a555-7000-8000-555555555551")))
+                    .exchange()
+                    .returnResult(Void.class)
+                    .getStatus()
+                    .value();
+
+            assertThat(answer).isEqualTo(201);
+            outside.rollback();
+        }
     }
 
     @Test
@@ -452,6 +537,21 @@ class SessionIntegrationTest {
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, set)).getTokenValue();
+    }
+
+    private Connection outsideThePool() throws SQLException {
+        var pool = dataSource.unwrap(HikariDataSource.class);
+        Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), pool.getUsername(), pool.getPassword());
+        connection.setAutoCommit(false);
+        return connection;
+    }
+
+    private void awaitWaitingRequests(int count) {
+        await().atMost(Duration.ofSeconds(2))
+                .pollInterval(Duration.ofMillis(20))
+                .until(() -> count
+                        == jdbc.queryForObject(
+                                "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted", Integer.class));
     }
 
     private String text(String sql, Object... arguments) {

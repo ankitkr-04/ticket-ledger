@@ -23,8 +23,8 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     @Query("SELECT s FROM UserSession s WHERE s.id = :id")
     Optional<UserSession> findByIdWithLock(@Param("id") UUID id);
 
-    /** Sorted, so that two requests that end all sessions of a user do not wait for each other. */
+    /** Call it with the user locked. {@code fk()} reads only the column: {@code s.user.id} would not find deleted users. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM UserSession s WHERE s.user.id = :userId AND s.revokedAt IS NULL ORDER BY s.id")
+    @Query("SELECT s FROM UserSession s WHERE fk(s.user) = :userId AND s.revokedAt IS NULL ORDER BY s.id")
     List<UserSession> lockAllOpenOfUser(@Param("userId") UUID userId);
 }
