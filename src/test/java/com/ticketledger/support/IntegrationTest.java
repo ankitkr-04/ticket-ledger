@@ -18,7 +18,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
 
 /**
  * Runs the whole application on a random port against a real PostgreSQL and empties the database after each
- * test. Stripe is a mock, which a test can inject as {@link PaymentGateway}.
+ * test. Stripe is a mock, which a test can inject as {@link PaymentGateway}. Mails go to {@link MailServer}.
  *
  * <p>All test classes share one application and one database. A class that adds its own mock or property
  * starts another one, which costs far more time than the tests themselves.
@@ -32,7 +32,8 @@ import com.ticketledger.service.gateway.PaymentGateway;
     PaidBookings.class,
     RefundSteps.class,
     Logins.class,
-    LeakedPasswordsStandIn.class
+    LeakedPasswordsStandIn.class,
+    MailServer.class
 })
 @ActiveProfiles("test")
 @MockitoBean(types = PaymentGateway.class)

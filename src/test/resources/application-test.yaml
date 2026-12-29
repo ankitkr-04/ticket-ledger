@@ -31,6 +31,18 @@ ticketledger:
       lock-at-least-for: 0s
   admin:
     alert-email: admin@ticketledger.test
+  mail: # MailServer sets the port of the local mailbox.
+    delivery: local
+    real: # Filled in like on the owner's computer. Whatever arrives in a test proves that these are not used.
+      host: real-mail-service.invalid
+      port: "587"
+      username: real-user
+      password: real-password
+    interval: 1h
+    lock-at-least-for: 0s
+    cleanup:
+      interval: 24h
+      lock-at-least-for: 0s
   refund:
     interval: 1h
     lock-at-least-for: 0s

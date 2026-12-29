@@ -9,90 +9,80 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.slf4j.LoggerFactory;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.ticketledger.config.AdminProperties;
+import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.dto.Money;
-import com.ticketledger.service.EmailService;
-import com.ticketledger.service.MockEmailService;
-
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
+import com.ticketledger.service.mail.MailOutbox;
 
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationServiceTest {
 
-    private static final AdminProperties ADMIN = new AdminProperties(new UUID(0, 0), "alerts@cinema.test");
     private static final Money PRICE = new Money(new BigDecimal("250.00"), "INR");
+    private static final UUID BOOKING = UUID.randomUUID();
 
-    private static final Logger MOCK_EMAIL_LOG = (Logger) LoggerFactory.getLogger(MockEmailService.class);
-
-    private final EmailService emailService = mock(EmailService.class);
-
-    /** Another test class may have silenced it: the level belongs to the whole JVM. */
-    @BeforeEach
-    void showInfo() {
-        MOCK_EMAIL_LOG.setLevel(Level.INFO);
-    }
-
-    @AfterEach
-    void restoreLevel() {
-        MOCK_EMAIL_LOG.setLevel(null);
-    }
+    private final MailOutbox outbox = mock(MailOutbox.class);
+    private final NotificationService notifications =
+            new NotificationService(outbox, new AdminProperties(new UUID(0, 0), "alerts@cinema.test"));
 
     @Test
-    void customersReadTheCurrencyAndThatTheMoneyIsBack(CapturedOutput output) {
-        var notifications = new NotificationService(new MockEmailService(), ADMIN);
+    void customersReadTheCurrencyAndThatTheMoneyIsBack() {
+        notifications.writeBookingConfirmation(
+                new BookingConfirmedEvent(BOOKING, "anna@example.com", PRICE, Instant.now()));
+        notifications.writeRefundNotice(
+                new BookingRefundEvent(BOOKING, "ben@example.com", PRICE, "Internal reason", Instant.now()));
 
-        notifications.sendBookingConfirmation(
-                new BookingConfirmedEvent(UUID.randomUUID(), "anna@example.com", PRICE, Instant.now()));
-        notifications.sendRefundNotification(
-                new BookingRefundEvent(UUID.randomUUID(), "ben@example.com", PRICE, "Broken", Instant.now()));
-
-        assertThat(output)
-                .contains("Sent to anna@example.com for 250.00 INR")
-                .contains("ben@example.com, Subject: 'Your money was paid back'. Amount: 250.00 INR")
+        assertThat(textOf(MailKind.BOOKING_CONFIRMED, "anna@example.com"))
+                .contains("250.00 INR")
+                .contains(BOOKING.toString())
                 .doesNotContain("$");
+        assertThat(textOf(MailKind.MONEY_PAID_BACK, "ben@example.com"))
+                .contains("Your money was paid back")
+                .contains("250.00 INR")
+                .doesNotContain("$")
+                .doesNotContain("Internal reason");
     }
 
     /** The customer still has the ticket, and must not stay at home because of this email. */
     @Test
-    void emailAboutASecondChargeDoesNotSoundLikeACancelledTicket(CapturedOutput output) {
-        UUID booking = UUID.randomUUID();
+    void emailAboutASecondChargeDoesNotSoundLikeACancelledTicket() {
+        notifications.writeSecondChargeRefunded(new SecondChargeRefundedEvent(BOOKING, "anna@example.com", PRICE));
 
-        new NotificationService(new MockEmailService(), ADMIN)
-                .sendSecondChargeRefunded(new SecondChargeRefundedEvent(booking, "anna@example.com", PRICE));
-
-        assertThat(output)
-                .contains("anna@example.com")
+        assertThat(textOf(MailKind.SECOND_CHARGE_PAID_BACK, "anna@example.com"))
                 .contains("250.00 INR")
-                .contains("Your booking " + booking + " has not changed")
+                .contains("Your booking " + BOOKING + " has not changed")
                 .doesNotContainIgnoringCase("cancel");
     }
 
     @Test
     void alertGoesToTheAdminItBelongsTo() {
-        new NotificationService(emailService, ADMIN)
-                .sendAdminAlert(new AdminAlertEvent("admin@cinema.test", "Refund refused", "Why"));
+        notifications.writeAdminAlert(new AdminAlertEvent("admin@cinema.test", "Refund refused", "Why"));
 
-        verify(emailService).sendAdminAlert("admin@cinema.test", "Refund refused", "Why");
+        verify(outbox).add(MailKind.ADMIN_ALERT, "admin@cinema.test", "Refund refused", "Why");
     }
 
     @Test
     void alertOfNobodyGoesToTheGeneralAddressAndToTheLog(CapturedOutput output) {
-        new NotificationService(emailService, ADMIN).sendAdminAlert(new AdminAlertEvent(null, "Money owed", "Why"));
+        notifications.writeAdminAlert(new AdminAlertEvent(null, "Money owed", "Why"));
 
-        verify(emailService).sendAdminAlert(eq("alerts@cinema.test"), eq("Money owed"), eq("Why"));
+        verify(outbox).add(MailKind.ADMIN_ALERT, "alerts@cinema.test", "Money owed", "Why");
         assertThat(output).contains("ERROR").contains("Money owed");
+    }
+
+    /** Subject and body. */
+    private String textOf(MailKind kind, String recipient) {
+        var subject = ArgumentCaptor.forClass(String.class);
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(outbox).add(eq(kind), eq(recipient), subject.capture(), body.capture());
+        return subject.getValue() + "\n" + body.getValue();
     }
 }

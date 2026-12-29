@@ -1,0 +1,156 @@
+package com.ticketledger.service.mail;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ticketledger.config.MailDeliveryProperties;
+import com.ticketledger.domain.entity.Mail;
+import com.ticketledger.domain.enums.MailKind;
+import com.ticketledger.domain.enums.MailStatus;
+import com.ticketledger.domain.event.MailWaitingEvent;
+import com.ticketledger.domain.repository.MailRepository;
+import com.ticketledger.service.mail.DeliveryResult.AddressRefused;
+import com.ticketledger.service.mail.DeliveryResult.Failed;
+import com.ticketledger.service.mail.DeliveryResult.NoServer;
+import com.ticketledger.service.mail.DeliveryResult.Sent;
+import com.ticketledger.service.mail.DeliveryResult.Skipped;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/** Keeps the mails in the table. Nothing here talks to the mail server, because every method runs in a transaction. */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class MailOutbox {
+
+    private static final int LONGEST_SUBJECT = 200;
+    private static final int MOST_DOUBLINGS = 20;
+    private static final double SPREAD = 0.2;
+
+    private final MailRepository mailRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final MailDeliveryProperties properties;
+
+    /** A mail that the caller may send alone for a while. */
+    public record Claim(UUID mailId, String recipient, String subject, String body) {}
+
+    /**
+     * Joins the transaction of the change that the mail tells about. That can be a payment, so no text may make this
+     * fail.
+     */
+    @Transactional
+    public void add(MailKind kind, String recipient, String subject, String body) {
+        Mail mail = new Mail();
+        mail.setKind(kind);
+        mail.setRecipient(withoutNul(recipient));
+        mail.setSubject(oneShortLine(subject));
+        mail.setBody(withoutNul(body));
+        mail.setNextAttemptAt(Instant.now());
+        mailRepository.save(mail);
+        eventPublisher.publishEvent(new MailWaitingEvent(mail.getId()));
+    }
+
+    /** @return empty if somebody else has it, or it is not due or already finished */
+    @Transactional
+    public Optional<Claim> claim(UUID mailId) {
+        Instant now = Instant.now();
+        return mailRepository.lockIfDue(mailId, now).map(mail -> {
+            mail.setAttempts(mail.getAttempts() + 1);
+            mail.setFirstAttemptAt(Objects.requireNonNullElse(mail.getFirstAttemptAt(), now));
+            mail.setNextAttemptAt(now.plus(properties.lease()));
+            return new Claim(mail.getId(), mail.getRecipient(), mail.getSubject(), mail.getBody());
+        });
+    }
+
+    /**
+     * Safe to call late: a mail that somebody else has finished meanwhile stays as it is.
+     *
+     * @return the status that it has now, or empty if nothing was changed
+     */
+    @Transactional
+    public Optional<MailStatus> record(UUID mailId, DeliveryResult result) {
+        Mail mail = mailRepository
+                .findByIdWithLock(mailId)
+                .filter(found -> found.getStatus() == MailStatus.WAITING)
+                .orElse(null);
+        if (mail == null) {
+            return Optional.empty();
+        }
+        switch (result) {
+            case Sent() -> {
+                mail.setStatus(MailStatus.SENT);
+                mail.setSentAt(Instant.now());
+                mail.setLastError(null);
+            }
+            case Skipped(String reason) -> {
+                mail.setStatus(MailStatus.SKIPPED);
+                mail.setLastError(reason);
+            }
+            case AddressRefused(String reason) -> giveUp(mail, reason);
+            case Failed(String reason) -> repeatLater(mail, reason);
+            case NoServer(String reason) -> repeatLater(mail, reason);
+        }
+        return Optional.of(mail.getStatus());
+    }
+
+    @Transactional
+    public int deleteOld() {
+        Instant now = Instant.now();
+        return mailRepository.deleteFinished(
+                        List.of(MailStatus.SENT, MailStatus.SKIPPED),
+                        now.minus(properties.cleanup().keepSent()))
+                + mailRepository.deleteFinished(
+                        List.of(MailStatus.GAVE_UP),
+                        now.minus(properties.cleanup().keepGivenUp()));
+    }
+
+    private void repeatLater(Mail mail, String reason) {
+        Instant now = Instant.now();
+        Instant firstAttempt = Objects.requireNonNullElse(mail.getFirstAttemptAt(), mail.getCreatedAt());
+        if (now.isBefore(firstAttempt.plus(properties.tryFor()))) {
+            mail.setLastError(reason);
+            mail.setNextAttemptAt(now.plus(pauseAfter(mail.getAttempts())));
+        } else {
+            giveUp(mail, reason);
+        }
+    }
+
+    private static void giveUp(Mail mail, String reason) {
+        mail.setStatus(MailStatus.GAVE_UP);
+        mail.setLastError(reason);
+        log.error("Mail {} ({}) was given up: {}", mail.getId(), mail.getKind(), reason);
+    }
+
+    /** With some chance in it, so that mails which failed together do not all come back together. */
+    private Duration pauseAfter(int attempts) {
+        long doublings = 1L << Math.clamp(attempts - 1L, 0, MOST_DOUBLINGS);
+        Duration pause = properties.firstPause().multipliedBy(doublings);
+        Duration capped = pause.compareTo(properties.longestPause()) > 0 ? properties.longestPause() : pause;
+        long spread =
+                (long) (capped.toMillis() * SPREAD * ThreadLocalRandom.current().nextDouble());
+        return capped.plusMillis(spread);
+    }
+
+    /** A line break in a subject could add a header of its own to the mail. */
+    private static String oneShortLine(String subject) {
+        String line = subject.replaceAll("[\\s\\p{Cntrl}\\u2028\\u2029]+", " ").strip();
+        return line.codePointCount(0, line.length()) <= LONGEST_SUBJECT
+                ? line
+                : line.substring(0, line.offsetByCodePoints(0, LONGEST_SUBJECT - 1)) + "…";
+    }
+
+    /** PostgreSQL refuses this one character in every text. */
+    private static String withoutNul(String text) {
+        return text.replace("\0", "");
+    }
+}
