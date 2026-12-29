@@ -17,7 +17,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.ticketledger.support.IntegrationTest;
 
-/** Runs V14 on rows from before, in a database of its own next to the one of the application. */
+/** Runs V14 and V15 on rows from before, in a database of its own next to the one of the application. */
 @IntegrationTest
 class SessionMigrationIntegrationTest {
 
@@ -99,6 +99,29 @@ class SessionMigrationIntegrationTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM flyway_schema_history WHERE version = '14'"))
                 .isZero();
+    }
+
+    @Test
+    void lastUseOfASessionIsTakenFromItsNewestToken() {
+        UUID user = user("anna@example.com", true, false);
+        migrateTo("14");
+        old.update(
+                "INSERT INTO sessions (user_id, expires_at, created_at) VALUES (?, now() + interval '9 days',"
+                        + " now() - interval '5 days')",
+                user);
+        old.update(
+                "INSERT INTO sessions (user_id, expires_at, created_at) VALUES (?, now() + interval '5 days',"
+                        + " now() - interval '9 days')",
+                user);
+        old.update("INSERT INTO refresh_tokens (session_id, token_hash, expires_at, created_at)"
+                + " SELECT id, day::text, now(), now() - make_interval(days => day) FROM sessions, generate_series(2, 4) day"
+                + " ORDER BY sessions.created_at DESC LIMIT 3");
+
+        migrateTo("15");
+
+        assertThat(old.queryForList(
+                        "SELECT extract(day FROM now() - last_used_at)::int FROM sessions ORDER BY 1", Integer.class))
+                .containsExactly(2, 9);
     }
 
     private void migrateTo(String version) {

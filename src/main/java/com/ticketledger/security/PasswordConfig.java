@@ -9,6 +9,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.ticketledger.config.LoginProperties;
+
 @Configuration
 public class PasswordConfig {
 
@@ -19,17 +21,17 @@ public class PasswordConfig {
     private static final int ITERATIONS = 2;
 
     /**
-     * Hashes with Argon2id at the minimum that OWASP recommends. Each running login holds that memory, so raise
-     * it only together with a limit on logins at the same time.
+     * Hashes with Argon2id at the minimum that OWASP recommends. Each running hash holds that memory, so if you raise
+     * it, look at {@code ticketledger.login.parallel-hashes} too.
      *
      * <p>Hashes without a prefix are BCrypt from earlier versions. They still work, and the next login replaces
      * them.
      */
     @Bean
-    public PasswordEncoder passwordEncoder() {
+    public PasswordEncoder passwordEncoder(LoginProperties properties) {
         var argon2 = new Argon2PasswordEncoder(SALT_BYTES, HASH_BYTES, PARALLELISM, MEMORY_KIB, ITERATIONS);
         var encoder = new DelegatingPasswordEncoder("argon2", Map.of("argon2", argon2));
         encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
-        return encoder;
+        return new LimitedPasswordEncoder(encoder, properties.parallelHashes(), properties.hashWait());
     }
 }

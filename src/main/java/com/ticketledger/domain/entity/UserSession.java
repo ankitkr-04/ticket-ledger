@@ -36,6 +36,13 @@ public class UserSession extends BaseEntity {
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
+    /** The login or the last refresh. */
+    @Column(name = "last_used_at", nullable = false)
+    private Instant lastUsedAt;
+
+    @Column(updatable = false)
+    private @Nullable String device;
+
     @Column(name = "revoked_at")
     private @Nullable Instant revokedAt;
 

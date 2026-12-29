@@ -2,30 +2,24 @@ package com.ticketledger.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
-import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.util.EmailUtil;
 
 public record RegisterRequest(
-        @NotBlank(message = "Email is required") @Email(message = "Invalid email format") String email,
+        @NotBlank(message = "Email is required") @Email(message = "Invalid email format") @Size(max = 254, message = "Email must have at most 254 characters") String email,
 
-        @NotBlank(message = "Password is required") @Size(min = 8, max = 128, message = "Password must have between 8 and 128 characters") String password,
+        @NewPassword String password,
 
-        @Nullable UserRole role,
+        @Size(max = 255, message = "Full name must have at most 255 characters") @Nullable String fullName,
 
-        @Nullable String fullName,
-
+        @Size(max = 2048, message = "Profile image URL must have at most 2048 characters") @Pattern(regexp = "(?i)https?://\\S+", message = "Profile image URL must begin with http:// or https://")
         @Nullable String profileImageUrl) {
 
     public RegisterRequest {
         email = EmailUtil.normalize(email);
-    }
-
-    /** A missing role means CUSTOMER. */
-    public UserRole getRole() {
-        return role != null ? role : UserRole.CUSTOMER;
     }
 }

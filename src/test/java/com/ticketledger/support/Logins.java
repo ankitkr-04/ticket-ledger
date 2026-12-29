@@ -21,6 +21,6 @@ public class Logins {
     public String tokenOf(String email) {
         UUID userId =
                 jdbc.queryForObject("SELECT id FROM users WHERE email = ? AND deleted_at IS NULL", UUID.class, email);
-        return sessionService.open(userId).accessToken();
+        return sessionService.open(userId, null).accessToken();
     }
 }

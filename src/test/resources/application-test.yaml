@@ -7,6 +7,11 @@ logging:
 ticketledger:
   jwt:
     secret: test-only-secret-that-is-longer-than-32-characters
+  login:
+    cleanup:
+      lock-at-least-for: 0s
+    leaked-passwords:
+      url: http://localhost:1/ # Nobody answers there. LeakedPasswordsStandIn sets a better one.
   cors:
     allowed-origins: http://localhost:3000
   booking:

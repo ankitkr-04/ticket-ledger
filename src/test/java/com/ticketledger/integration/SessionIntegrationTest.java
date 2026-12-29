@@ -52,7 +52,7 @@ import tools.jackson.databind.JsonNode;
 class SessionIntegrationTest {
 
     private static final String ANNA = "anna@example.com";
-    private static final String PASSWORD = "SecurePass123";
+    private static final String PASSWORD = "Secure Pass 12345";
     private static final String ALL_DEVICES = "{\"allDevices\": true}";
 
     @Autowired
@@ -174,6 +174,19 @@ class SessionIntegrationTest {
 
         jdbc.update("UPDATE sessions SET created_at = now() - interval '13 hours'");
         assertLoggedOut(tokens);
+    }
+
+    @Test
+    void usedTokenOfAnAdminSessionThatIsOverEndsNothingElse() {
+        Tokens old = register(ANNA);
+        refreshed(old);
+        jdbc.update("UPDATE users SET role = 'ADMIN'");
+        jdbc.update("UPDATE sessions SET created_at = now() - interval '13 hours'");
+        Tokens today = login(ANNA);
+
+        assertRefreshRefused(old);
+
+        assertLoggedIn(today);
     }
 
     @Test
@@ -437,10 +450,10 @@ class SessionIntegrationTest {
         UUID anna = UUID.fromString(text("SELECT id FROM users"));
 
         jdbc.update("UPDATE users SET disabled_at = now()");
-        assertThatThrownBy(() -> sessionService.open(anna)).isInstanceOf(UsernameNotFoundException.class);
+        assertThatThrownBy(() -> sessionService.open(anna, null)).isInstanceOf(UsernameNotFoundException.class);
 
         jdbc.update("UPDATE users SET disabled_at = NULL, deleted_at = now()");
-        assertThatThrownBy(() -> sessionService.open(anna)).isInstanceOf(UsernameNotFoundException.class);
+        assertThatThrownBy(() -> sessionService.open(anna, null)).isInstanceOf(UsernameNotFoundException.class);
     }
 
     /** An old hash with a high cost takes most of a second to check, which is long enough to look at the pool. */

@@ -1,5 +1,9 @@
 package com.ticketledger.api.controller;
 
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +15,7 @@ import com.ticketledger.dto.*;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AuthService;
 import com.ticketledger.service.SessionService;
+import com.ticketledger.service.context.Client;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,13 +27,13 @@ public class AuthController implements AuthApi {
     private final SessionService sessionService;
 
     @Override
-    public ResponseEntity<AuthResponse> login(LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<AuthResponse> login(LoginRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.login(request, Client.of(httpRequest)));
     }
 
     @Override
-    public ResponseEntity<AuthResponse> register(RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+    public ResponseEntity<AuthResponse> register(RegisterRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request, Client.of(httpRequest)));
     }
 
     @Override
@@ -44,6 +49,27 @@ public class AuthController implements AuthApi {
         } else {
             sessionService.end(currentUser.getSessionId());
         }
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> changePassword(
+            ChangePasswordRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            HttpServletRequest httpRequest) {
+        authService.changePassword(request, currentUser, Client.of(httpRequest));
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ListResponse<SessionResponse>> listSessions(
+            @Nullable UUID cursor, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(sessionService.list(currentUser, cursor));
+    }
+
+    @Override
+    public ResponseEntity<Void> endSession(UUID sessionId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        sessionService.remove(sessionId, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 }

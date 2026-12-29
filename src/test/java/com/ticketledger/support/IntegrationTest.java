@@ -27,7 +27,13 @@ import com.ticketledger.service.gateway.PaymentGateway;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
-@Import({PostgresTestConfiguration.class, PaidBookings.class, RefundSteps.class, Logins.class})
+@Import({
+    PostgresTestConfiguration.class,
+    PaidBookings.class,
+    RefundSteps.class,
+    Logins.class,
+    LeakedPasswordsStandIn.class
+})
 @ActiveProfiles("test")
 @MockitoBean(types = PaymentGateway.class)
 @Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)

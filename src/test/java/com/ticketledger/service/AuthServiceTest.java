@@ -8,10 +8,13 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,11 +38,13 @@ import com.ticketledger.dto.RegisterRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.Account;
+import com.ticketledger.service.context.Client;
 
 /** Sessions themselves are tested with a real database in SessionIntegrationTest. */
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
+    private static final Client CLIENT = new Client("127.0.0.1", "Firefox");
     private static final AuthResponse TOKENS = new AuthResponse("access", "refresh", Duration.ofMinutes(15));
 
     @Mock
@@ -47,6 +52,12 @@ class AuthServiceTest {
 
     @Mock
     private SessionService sessionService;
+
+    @Mock
+    private LoginLimits loginLimits;
+
+    @Mock
+    private LeakedPasswords leakedPasswords;
 
     @Mock
     private AuthenticationManager authenticationManager;
@@ -64,6 +75,8 @@ class AuthServiceTest {
         authService = new AuthService(
                 userRepository,
                 sessionService,
+                loginLimits,
+                leakedPasswords,
                 authenticationManager,
                 passwordEncoder,
                 new TransactionTemplate(transactionManager));
@@ -71,13 +84,13 @@ class AuthServiceTest {
 
     @Test
     void register_ShouldCreateUserAndReturnTokens_WhenEmailIsUnique() {
-        RegisterRequest request = new RegisterRequest("newuser@example.com", "password123", null, null, null);
+        RegisterRequest request = new RegisterRequest("newuser@example.com", "password123", null, null);
         when(userRepository.existsByEmail("newuser@example.com")).thenReturn(false);
         when(passwordEncoder.encode("password123")).thenReturn("hashedPassword123");
         when(userRepository.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
-        when(sessionService.open(any())).thenReturn(TOKENS);
+        when(sessionService.open(any(), any())).thenReturn(TOKENS);
 
-        AuthResponse response = authService.register(request);
+        AuthResponse response = authService.register(request, CLIENT);
 
         assertThat(response).isEqualTo(TOKENS);
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
@@ -88,7 +101,7 @@ class AuthServiceTest {
         assertThat(savedUser.getRole()).isEqualTo(UserRole.CUSTOMER);
         assertThat(savedUser.isDisabled()).isFalse();
         assertThat(savedUser.getEmailVerifiedAt()).isNull();
-        verify(sessionService).open(savedUser.getId());
+        verify(sessionService).open(savedUser.getId(), CLIENT.device());
     }
 
     @Test
@@ -96,9 +109,10 @@ class AuthServiceTest {
         when(passwordEncoder.encode(anyString())).thenReturn("hash");
         when(userRepository.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
 
-        authService.register(new RegisterRequest("newuser@example.com", "password123", null, null, null));
+        authService.register(new RegisterRequest("newuser@example.com", "password123", null, null), CLIENT);
 
-        var order = inOrder(passwordEncoder, transactionManager, userRepository);
+        var order = inOrder(leakedPasswords, passwordEncoder, transactionManager, userRepository);
+        order.verify(leakedPasswords).contains("password123");
         order.verify(passwordEncoder).encode("password123");
         order.verify(transactionManager).getTransaction(any());
         order.verify(userRepository).save(any());
@@ -106,10 +120,10 @@ class AuthServiceTest {
 
     @Test
     void register_ShouldThrowBusinessException_WhenEmailAlreadyExists() {
-        RegisterRequest request = new RegisterRequest("existing@example.com", "password123", null, null, null);
+        RegisterRequest request = new RegisterRequest("existing@example.com", "password123", null, null);
         when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.register(request))
+        assertThatThrownBy(() -> authService.register(request, CLIENT))
                 .isInstanceOfSatisfying(
                         ApplicationException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS));
@@ -118,14 +132,21 @@ class AuthServiceTest {
         verify(passwordEncoder, never()).encode(anyString());
     }
 
+    @SuppressWarnings("unchecked")
+    private void letTheLimitsPass() {
+        when(loginLimits.guard(any(), any(), any())).thenAnswer(call -> ((Supplier<Object>) call.getArgument(2)).get());
+    }
+
     @Test
     void login_ShouldReturnTokens_WhenCredentialsAreValid() {
+        letTheLimitsPass();
         var account = new Account(UUID.randomUUID(), "test@example.com", "hash", true);
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(UsernamePasswordAuthenticationToken.authenticated(account, null, account.getAuthorities()));
-        when(sessionService.open(account.getId())).thenReturn(TOKENS);
+        when(sessionService.openAfterCheck(account.getId(), "hash", CLIENT.device()))
+                .thenReturn(Optional.of(TOKENS));
 
-        AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"));
+        AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"), CLIENT);
 
         assertThat(response).isEqualTo(TOKENS);
         verify(authenticationManager)
@@ -135,11 +156,12 @@ class AuthServiceTest {
 
     @Test
     void login_ShouldOpenNoSession_WhenThePasswordIsWrong() {
+        letTheLimitsPass();
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
-        assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "wrong")))
+        assertThatThrownBy(() -> authService.login(new LoginRequest("test@example.com", "wrong"), CLIENT))
                 .isInstanceOf(BadCredentialsException.class);
 
-        verify(sessionService, never()).open(any());
+        verifyNoInteractions(sessionService);
     }
 }

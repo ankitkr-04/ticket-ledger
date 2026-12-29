@@ -57,6 +57,34 @@ ticketledger:
     customer-idle-time: ${SESSION_CUSTOMER_IDLE_TIME:7d}
     admin-lifetime: ${SESSION_ADMIN_LIFETIME:12h} # Also for the role OWNER.
 
+  login:
+    parallel-hashes: 4 # Each needs 19 MB.
+    hash-wait: 2s
+    account-and-address:
+      failures: 5
+      first-pause: 1m
+      longest-pause: 15m
+    account:
+      failures: 50
+      window: 1h
+      pause: 15m
+    address: # Many people can share one, for example in a mobile network.
+      failures: 100
+      window: 15m
+      pause: 15m
+    registrations:
+      count: 20
+      window: 1h
+    forget-after: 24h
+    cleanup:
+      interval: 1h
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
+    leaked-passwords:
+      enabled: ${LEAKED_PASSWORDS_ENABLED:true}
+      url: https://api.pwnedpasswords.com/range/
+      timeout: 2s
+
   request:
     max-size: 64KB
     max-webhook-size: 512KB
