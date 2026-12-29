@@ -77,7 +77,7 @@ class ForgottenPasswordIntegrationTest {
                         String.class))
                 .containsExactly("PASSWORD_RESET");
         assertThat(jdbc.queryForList("SELECT kind FROM mails ORDER BY created_at", String.class))
-                .containsExactly("PASSWORD_RESET_CODE", "PASSWORD_RESET");
+                .containsExactly("PASSWORD_RESET_CODE", "PASSWORD_RESET", "NEW_LOGIN");
     }
 
     @Test

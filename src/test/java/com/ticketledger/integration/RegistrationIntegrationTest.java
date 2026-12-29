@@ -168,7 +168,8 @@ class RegistrationIntegrationTest {
                 .contains("not confirmed")
                 .contains("Forgot password");
         assertThat(auth.register(anna, PASSWORD).status()).isEqualTo(202);
-        assertThat(jdbc.queryForList("SELECT kind FROM mails", String.class)).containsExactly("ACCOUNT_EXISTS");
+        assertThat(jdbc.queryForList("SELECT kind FROM mails ORDER BY created_at", String.class))
+                .containsExactly("NEW_LOGIN", "ACCOUNT_EXISTS");
     }
 
     @Test
