@@ -336,7 +336,7 @@ Access tokens in memory, refresh tokens in HttpOnly cookies or encrypted storage
 
 ## 🔍 Cross-Reference
 
-- **API Endpoints:** See [05_api_contracts.md](../architecture/005_api_contracts.md#-authentication-endpoints)
+- **API Endpoints:** See [05_api_contracts.md](../architecture/005_api_contracts.md#authentication-endpoints)
 - **Database Schema:** See [04_database_schema.md](../architecture/004_database_schema.md#2-refresh_tokens--jwt-refresh-token-storage)
 - **Implementation:** See `src/main/java/com/ticketledger/security/` and `AuthService.java`
 

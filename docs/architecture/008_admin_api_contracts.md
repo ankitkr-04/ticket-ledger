@@ -206,8 +206,7 @@ Content-Type: application/json
 | ------ | ----------------------- | ----------------------------------------------- |
 | `400`  | `INVALID_REQUEST`       | Missing required fields                         |
 | `401`  | `UNAUTHORIZED`          | Missing or invalid admin token                  |
-| `404`  | `THEATER_NOT_FOUND`| Admin does not have access to this theater      |
-| `404`  | `THEATER_NOT_FOUND`     | Theater does not exist                          |
+| `404`  | `THEATER_NOT_FOUND`     | Theater does not exist, or not for this admin |
 | `409`  | `SCREEN_ALREADY_EXISTS` | Screen with this name already exists in theater |
 
 ---
@@ -280,8 +279,7 @@ Content-Type: application/json
 | ------ | ----------------------- | --------------------------------------- |
 | `400`  | `INVALID_REQUEST`       | Missing required fields                 |
 | `401`  | `UNAUTHORIZED`          | Missing or invalid admin token          |
-| `404`  | `SCREEN_NOT_FOUND`| Admin does not manage this screen       |
-| `404`  | `SCREEN_NOT_FOUND`      | Screen does not exist                   |
+| `404`  | `SCREEN_NOT_FOUND`      | Screen does not exist, or not for this admin |
 | `404`  | `MOVIE_NOT_FOUND`       | Movie does not exist                    |
 | `409`  | `SCREEN_CONFLICT`       | Screen already has overlapping showtime |
 
@@ -362,8 +360,7 @@ Content-Type: application/json
 | ------ | ------------------------- | ---------------------------------------------- |
 | `400`  | `INVALID_REQUEST`         | Invalid status value                           |
 | `401`  | `UNAUTHORIZED`            | Missing or invalid admin token                 |
-| `404`  | `SHOWTIME_NOT_FOUND`| Admin does not manage this showtime            |
-| `404`  | `SHOWTIME_NOT_FOUND`      | Showtime does not exist                        |
+| `404`  | `SHOWTIME_NOT_FOUND`      | Showtime does not exist, or not for this admin |
 | `409`  | `SHOWTIME_ALREADY_PAUSED` | Attempting to pause an already paused showtime |
 
 **Kill Switch Behavior:**
@@ -455,8 +452,7 @@ Content-Type: application/json
 | ------ | -------------------------- | ----------------------------------------------------- |
 | `400`  | `INVALID_REQUEST`          | Missing required fields                               |
 | `401`  | `UNAUTHORIZED`             | Missing or invalid admin token                        |
-| `404`  | `BOOKING_NOT_FOUND`| Admin does not manage this booking's theater          |
-| `404`  | `BOOKING_NOT_FOUND`        | Booking does not exist                                |
+| `404`  | `BOOKING_NOT_FOUND`        | Booking does not exist, or not for this admin |
 | `409`  | `INVALID_STATE_TRANSITION` | Booking not in refundable state (CONFIRMED/COMPLETED) |
 | `409`  | `REFUND_ALREADY_PENDING`   | Another refund request is already being processed     |
 | `409`  | `IDEMPOTENCY_CONFLICT`     | Same key used with different request body             |
