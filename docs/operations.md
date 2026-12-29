@@ -6,15 +6,17 @@ For whoever deploys TicketLedger, watches it, or repairs a booking.
 
 This has not run in production yet. Settle these points first:
 
-- [ ] **Change the owner account.** Migration V6 creates `owner@ticketledger.internal` with a password hash that anybody can read in this repository. Set a new hash, or delete the user.
-- [ ] **Decide who may become an admin.** Today anybody can register with the role `ADMIN`. Such an admin has no theatre, but should not exist.
-- [ ] **Limit login attempts**, for example in the proxy. The application does not.
+- [ ] **Create the owner.** Set `OWNER_EMAIL` and `OWNER_PASSWORD` for the first start, with a password of your own: the one in `.env.example` is public. Remove both variables afterwards, and [connect an authenticator app](getting-started.md#work-as-the-owner) at once. Set-up needs a code by mail, so the mail service has to work.
+- [ ] **Keep `SECOND_FACTOR_KEY` in a safe place**, apart from the database. Whoever has both can read the secrets of the authenticator apps. If it is lost, everybody has to set up the app again.
+- [ ] **Prove your domain to the mail service**, with the DNS records that it asks for, and read the mailbox behind `MAIL_SUPPORT`.
+- [ ] **Behind a proxy:** set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, and let only the proxy, at a private address, reach the application. Without the setting, all users share the address of the proxy, and [one of them can pause the logins of all](api.md#too-many-attempts). If others can reach the application, they can invent an address for each try.
+- [ ] **Close the port of the metrics** to everybody but your monitoring. It asks for no login.
 - [ ] **Terminate TLS** in front of the application.
 - [ ] **Go through the [known gaps](roadmap.md#known-gaps).**
 
 ## Configuration
 
-Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, which logs SQL with its values and opens Swagger. A missing or wrong value stops the start and names the variable.
+Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, which logs SQL, opens Swagger and keeps all mails in a local mailbox. A missing or wrong value stops the start and names the variable.
 
 | Variable | Required | Meaning |
 |---|---|---|
@@ -22,19 +24,30 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `DB_URL` | or the three below | Full JDBC URL |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | | Default `localhost`, `5432`, `ticketledger` |
 | `DB_USER`, `DB_PASSWORD` | yes | |
-| `JWT_SECRET` | yes | At least 32 characters. Changing it ends all access tokens; sessions stay open, and clients get a new token with the next refresh. |
+| `JWT_SECRET` | yes | At least 32 characters. Changing it ends all access tokens; sessions stay open, and clients get a new token with the next refresh. Codes that were sent by mail stop working. |
+| `SECOND_FACTOR_KEY` | yes | 64 hexadecimal characters, from `openssl rand -hex 32`. Encrypts the secrets of the authenticator apps, so it can never change without everybody setting up the app again. |
 | `STRIPE_SECRET_KEY` | yes | Starts with `sk_` or `rk_` |
 | `STRIPE_WEBHOOK_SECRET` | yes | Starts with `whsec_` |
-| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin |
+| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin. A mailbox that somebody reads. |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | yes | SMTP server of a mail service. The connection has to use STARTTLS, mostly on port 587. |
+| `MAIL_FROM`, `MAIL_SUPPORT` | yes | Sender of every mail, such as `TicketLedger <no-reply@example.com>`, and the mailbox that gets the answers |
+| `MAIL_DELIVERY` | no | Default `real` with the profile `prod`, otherwise `local`: into Mailpit on port 1025 of the same computer |
+| `OWNER_EMAIL`, `OWNER_PASSWORD` | first start | Only read while there is no active owner. If the email already has an account, no owner is created, and the log says so. |
+| `GOOGLE_CLIENT_ID` | no | Lets people sign in with Google. From the Google Cloud console, a client of the type "Web application" with your website as authorised JavaScript origin. A client secret is not needed. |
+| `LEAKED_PASSWORDS_ENABLED` | no | Default `true`. Looks new passwords up in the list of Have I Been Pwned, and every password again at a login, at most once in 30 days. The server must reach `api.pwnedpasswords.com`. |
 | `CORS_ALLOWED_ORIGINS` | no | Websites that may call the API, separated by commas. Empty means none. |
 | `JWT_ACCESS_TOKEN_TTL` | no | Default `15m` |
 | `SESSION_CUSTOMER_LIFETIME` | no | Default `30d`. Then a customer has to log in again. |
 | `SESSION_CUSTOMER_IDLE_TIME` | no | Default `7d`. The same for a customer who was away for this long. |
 | `SESSION_ADMIN_LIFETIME` | no | Default `12h`. The same for the roles `ADMIN` and `OWNER`. |
+| `MANAGEMENT_PORT` | no | Default `8081`. Port of the metrics. Must differ from the port of the API. |
+| `MANAGEMENT_ADDRESS` | no | Default `127.0.0.1`, so only the same computer reaches the metrics. In a container, set the address that the monitoring uses. |
 
 Settings of refunds are under `ticketledger.refund`: the pauses, and after how long a person is told. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
 
 Settings of payments are under `ticketledger.payment`. `provider` is who gets each new payment; payments from before stay with theirs. The extra time after a hold is `ticketledger.booking.cleanup.extra-time`, 5 minutes at most.
+
+Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; the last `daily-reserve` (20) of them are not used for codes, so that alerts still go out. Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
 Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
@@ -51,15 +64,19 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | `BookingCleanupScheduler` | minute | Ends holds that ran out more than 30 seconds ago: asks Stripe, closes the payment, releases the seats |
 | `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
+| `MailScheduler` | minute | Sends mails that are due, 50 at most and for about a minute |
+| | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up |
+| `OneTimeCodeScheduler` | hour | Deletes codes and registrations after 24 hours, and unfinished set-ups of apps and logins with Google |
+| `LoginAttemptScheduler` | hour | Deletes counters of login attempts after 24 hours |
 
-Each runs on one server at a time and may safely run twice. Expired idempotency keys, sessions that are over, refresh tokens and the rows in `webhook_events` are not deleted yet, so these four tables grow.
+Each runs on one server at a time and may safely run twice. Expired idempotency keys, sessions that are over, refresh tokens and the rows in `webhook_events` are not deleted yet, so these four tables grow. `security_events` and `admin_audit_log` keep everything too.
 
 ## Watching it
 
-| Path | Who | |
+| Path | Port | |
 |---|---|---|
-| `/actuator/health` | Anyone | Also `/liveness` and `/readiness` below it |
-| `/actuator/metrics`, `/actuator/prometheus` | Role `OWNER` | With an access token |
+| `/livez`, `/readyz` | API, 8080 | Whether it runs, and whether it takes requests. Open to everybody, for a load balancer. |
+| `/actuator/health`, `/actuator/metrics`, `/actuator/prometheus` | 8081 | No login. Reachable only from the same computer, unless you set `MANAGEMENT_ADDRESS`. |
 
 Metrics of our own, next to the usual ones of Spring Boot:
 
@@ -68,13 +85,19 @@ Metrics of our own, next to the usual ones of Spring Boot:
 | `business.booking.attempt` | `status`, `reason`, `theater_id` | `reason` is the error code. Many `SEAT_ALREADY_BOOKED` are normal in a rush; `INTERNAL_ERROR` never is. |
 | `business.booking.attempt.latency` | `status`, `theater_id` | Rises when customers wait for locks |
 | `business.refund.open` | `status` | Refunds that customers do not have yet. `needs_person` above zero: [somebody has to act](#who-is-still-owed-money). `open` that keeps growing: Stripe does not answer. Every server reports the same number, so do not add them up. |
-| `async.execution.failure` | `method`, `exception` | An email or another task after the commit failed |
+| `business.mail.waiting` | | Mails that are not sent yet. If it keeps growing, [the mail service does not take them](#mails-do-not-arrive). Every server reports the same number. |
+| `business.mail.attempt` | `status` | `waiting`: it failed and is tried again. `gave_up`: nobody gets this mail. |
+| `async.execution.failure` | `method`, `exception` | A task after the commit failed |
 
 `theater_id` is `global` if the theatre is not known. A booking that needed retries counts once.
 
 Also watch `hikaricp.connections.pending`. If it stays above zero, requests wait for a database connection, and virtual threads do not help against that.
 
 To find a request, search the log for the `X-Request-ID` that the client got. Refused and failed requests are logged with it.
+
+### Security log
+
+The table `security_events` says who changed rights, and what looks like an attack: logins of admins and the owner, wrong passwords until a pause, tokens that were used twice, attempts to reach a foreign theatre. The owner reads it with `GET /api/v1/owner/security-events`. It never holds an email, code, password or address. Nobody is alerted, so look at it from time to time.
 
 ## Things a person has to do
 
@@ -158,15 +181,47 @@ ORDER BY b.locked_until;
 
 These go on by themselves, and the seats are free already. If a row is older than a day, look the payment up at the provider: cancel it there, and the job notices. If the log says `Stripe does not know payment`, check first whether `STRIPE_SECRET_KEY` belongs to the right account and mode.
 
-### Give an admin a theatre
-
-There is no endpoint for this yet:
+### Mails do not arrive
 
 ```sql
-INSERT INTO admin_theater_access (user_id, theater_id) VALUES ('<user>', '<theatre>');
+SELECT id, kind, status, attempts, last_error, next_attempt_at
+FROM mails
+WHERE status IN ('WAITING', 'GAVE_UP')
+ORDER BY created_at DESC;
 ```
 
-To take it away, set `revoked_at = now()` on that row.
+`WAITING` goes on by itself, with pauses that grow from a minute to an hour. If the mail service is away, there is nothing to do but to wait: a mail is given up only 48 hours after its first try, and a code after 15 minutes, because its reader asks for a new one. If `last_error` says that the login was refused, `MAIL_USERNAME` or `MAIL_PASSWORD` is wrong.
+
+`GAVE_UP` is an error in the log too. The address does not exist, or the time was over. For an alert (`ADMIN_ALERT`), read the text in `body`. To send a mail once more after the cause is gone:
+
+```sql
+UPDATE mails SET status = 'WAITING', first_attempt_at = NULL, next_attempt_at = now() WHERE id = '<mail>';
+```
+
+`SENT` means that the mail service has taken it. Whether it arrived is only known there. `SKIPPED` was never sent on purpose: nobody can have this address, or nobody may get this code.
+
+If the log says `Nobody gets a code by mail before 00:00 UTC`, the mails of the day are used up. Until then nobody can register or reset a password. Look for somebody who asks for many codes, or raise `daily-limit` if your mail service allows more.
+
+### The owner has lost the phone and the recovery codes
+
+For everybody else, the owner removes the app with `DELETE /api/v1/owner/users/{id}/authenticator`, after making sure, not by mail, that it is really this person. For the owner, only the database helps:
+
+```sql
+SELECT id FROM users WHERE role = 'OWNER' AND disabled_at IS NULL AND deleted_at IS NULL;
+```
+
+```sql
+BEGIN;
+SELECT id FROM users WHERE id = '<owner>' FOR UPDATE;
+DELETE FROM authenticators WHERE id = '<owner>';
+DELETE FROM authenticator_setups WHERE id = '<owner>';
+DELETE FROM recovery_codes WHERE user_id = '<owner>';
+UPDATE sessions SET revoked_at = now(), end_reason = 'APP_REMOVED' WHERE user_id = '<owner>' AND revoked_at IS NULL;
+INSERT INTO security_events (kind, subject_id, detail) VALUES ('AUTHENTICATOR_REMOVED', '<owner>', 'by hand in the database');
+COMMIT;
+```
+
+Then log in and connect a new app with the code from the mail.
 
 ### Bookings that stay HELD
 
