@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetAddress;
 import java.net.http.HttpClient;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -278,6 +280,20 @@ class LoginProtectionIntegrationTest {
                         "SELECT sum(attempts) FROM login_attempts WHERE kind <> 'REGISTRATION'", int.class))
                 .as("nobody has looked at the password")
                 .isZero();
+    }
+
+    @Test
+    void counterThatStaysLockedAsksToTryAgain() throws Exception {
+        login(eve, ANNA, WRONG);
+        var pool = dataSource.unwrap(HikariDataSource.class);
+
+        try (Connection other =
+                DriverManager.getConnection(pool.getJdbcUrl(), pool.getUsername(), pool.getPassword())) {
+            other.setAutoCommit(false);
+            other.createStatement().execute("SELECT 1 FROM login_attempts FOR UPDATE");
+
+            assertProblem(login(eve, ANNA, PASSWORD), 503, "CONCURRENCY_FAILURE");
+        }
     }
 
     private void failFiveTimes(RestTestClient client, String email) {
