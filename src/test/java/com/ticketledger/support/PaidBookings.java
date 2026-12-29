@@ -35,10 +35,7 @@ public class PaidBookings {
     }
 
     public void createAdmin(UUID id, String email) {
-        jdbc.update(
-                "INSERT INTO users (id, email, password_hash, role, is_verified) VALUES (?, ?, 'unused', 'ADMIN', true)",
-                id,
-                email);
+        jdbc.update("INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, 'unused', 'ADMIN')", id, email);
         jdbc.update("INSERT INTO admin_theater_access (user_id, theater_id) VALUES (?, ?::uuid)", id, THEATER);
     }
 
@@ -164,7 +161,7 @@ public class PaidBookings {
         UUID booking = UUID.randomUUID();
         UUID payment = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, email, password_hash, role, is_verified) VALUES (?, ?, 'unused', 'CUSTOMER', true)",
+                "INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, 'unused', 'CUSTOMER')",
                 user,
                 user + "@example.com");
         jdbc.update(

@@ -22,6 +22,10 @@ logging:
   level:
     "[com.ticketledger]": debug
     "[org.springframework.web]": debug
+    # These would print requests, answers and refused values, with passwords and tokens in them.
+    "[org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor]": info
+    "[org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor]": info
+    "[org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver]": info
     "[org.hibernate.SQL]": debug
     "[org.hibernate.orm.jdbc.bind]": trace # Prints bound values, so never enable it in production.
 

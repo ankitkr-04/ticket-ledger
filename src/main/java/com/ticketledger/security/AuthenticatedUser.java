@@ -1,24 +1,21 @@
 package com.ticketledger.security;
 
-import java.util.Collection;
 import java.util.UUID;
 
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.AuthenticatedPrincipal;
 
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
+/** Who sends this request, and in which session. */
 @Getter
-public class AuthenticatedUser extends User {
+@RequiredArgsConstructor
+public class AuthenticatedUser implements AuthenticatedPrincipal {
     private final UUID id;
+    private final UUID sessionId;
 
-    public AuthenticatedUser(
-            UUID id,
-            String username,
-            String password,
-            boolean enabled,
-            Collection<? extends GrantedAuthority> authorities) {
-        super(username, password, enabled, true, true, true, authorities);
-        this.id = id;
+    @Override
+    public String getName() {
+        return id.toString();
     }
 }

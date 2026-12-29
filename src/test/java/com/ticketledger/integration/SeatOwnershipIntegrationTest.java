@@ -40,7 +40,6 @@ import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.service.ShowtimeService;
 import com.ticketledger.service.booking.BookingExpirationService;
 import com.ticketledger.service.booking.BookingPaymentService;
@@ -52,6 +51,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 import tools.jackson.databind.JsonNode;
 
@@ -72,7 +72,7 @@ class SeatOwnershipIntegrationTest {
     private RestTestClient client;
 
     @Autowired
-    private JwtService jwtService;
+    private Logins logins;
 
     @Autowired
     private BookingPaymentService paymentService;
@@ -380,10 +380,8 @@ class SeatOwnershipIntegrationTest {
 
     private String register(String name) {
         String email = name + "@example.com";
-        jdbc.update(
-                "INSERT INTO users (email, password_hash, role, is_verified) VALUES (?, 'unused', 'CUSTOMER', true)",
-                email);
-        return jwtService.generateToken(email);
+        jdbc.update("INSERT INTO users (email, password_hash, role) VALUES (?, 'unused', 'CUSTOMER')", email);
+        return logins.tokenOf(email);
     }
 
     private void pay(Hold hold) {

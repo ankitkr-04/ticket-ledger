@@ -1,9 +1,6 @@
 package com.ticketledger.security;
 
-import java.util.List;
-
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsPasswordService;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -25,30 +22,26 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) {
-        return toUserDetails(find(email));
+        return userRepository
+                .findByEmail(email)
+                .map(CustomUserDetailsService::toAccount)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
     /** Spring calls this after a login whose hash was made with an older algorithm. */
     @Override
     @Transactional
     public UserDetails updatePassword(UserDetails details, @Nullable String newHash) {
-        User user = find(details.getUsername());
-        if (newHash != null) {
-            user.setPasswordHash(newHash);
+        Account checked = (Account) details;
+        if (newHash == null) {
+            return checked;
         }
-        return toUserDetails(user);
+        // Nothing changes if the password was changed since it was checked.
+        userRepository.replacePasswordHash(checked.getId(), checked.getPasswordHash(), newHash);
+        return new Account(checked.getId(), checked.getUsername(), newHash, checked.isEnabled());
     }
 
-    private User find(String email) {
-        return userRepository.findByEmail(email).orElseThrow(() -> new UsernameNotFoundException("User not found"));
-    }
-
-    private static UserDetails toUserDetails(User user) {
-        return new AuthenticatedUser(
-                user.getId(),
-                user.getEmail(),
-                user.getPasswordHash(),
-                user.isVerified(),
-                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+    private static Account toAccount(User user) {
+        return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), !user.isDisabled());
     }
 }

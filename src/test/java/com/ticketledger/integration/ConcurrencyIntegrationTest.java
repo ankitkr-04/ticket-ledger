@@ -29,8 +29,8 @@ import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 import tools.jackson.databind.JsonNode;
 
@@ -41,7 +41,7 @@ public class ConcurrencyIntegrationTest {
     private RestTestClient restClient;
 
     @Autowired
-    private JwtService jwtService;
+    private Logins logins;
 
     @Autowired
     private SeatRepository seatRepository;
@@ -58,7 +58,7 @@ public class ConcurrencyIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        authToken = jwtService.generateToken("test@example.com");
+        authToken = logins.tokenOf("test@example.com");
     }
 
     @Test

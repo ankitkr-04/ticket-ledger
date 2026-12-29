@@ -35,7 +35,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 @IntegrationTest
 class BookingFlowIntegrationTest {
-    private static final String PASSWORD = "SecurePass123";
+    private static final String PASSWORD = "Secure Pass 12345";
     private static final String GLOBAL_THEATER_TAG = "global";
 
     @Autowired
@@ -70,9 +70,9 @@ class BookingFlowIntegrationTest {
         double refusalsBefore = attempts("failure", "SEAT_ALREADY_BOOKED");
 
         String newUserEmail = "integrationtest@example.com";
-        String password = "SecurePass123";
+        String password = "Secure Pass 12345";
 
-        RegisterRequest registerRequest = new RegisterRequest(newUserEmail, password, null, null, null);
+        RegisterRequest registerRequest = new RegisterRequest(newUserEmail, password, null, null);
 
         AuthResponse registerResponse = restClient
                 .post()
@@ -237,7 +237,7 @@ class BookingFlowIntegrationTest {
     @Test
     void shouldRejectRegistration_WhenEmailAlreadyExists() {
         String email = "duplicate@example.com";
-        RegisterRequest firstRequest = new RegisterRequest(email, "password123", null, null, null);
+        RegisterRequest firstRequest = new RegisterRequest(email, "password 1234567", null, null);
 
         restClient
                 .post()
@@ -247,7 +247,7 @@ class BookingFlowIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated();
-        RegisterRequest duplicateRequest = new RegisterRequest(email, "differentPassword", null, null, null);
+        RegisterRequest duplicateRequest = new RegisterRequest(email, "differentPassword", null, null);
 
         restClient
                 .post()
@@ -268,7 +268,7 @@ class BookingFlowIntegrationTest {
     void shouldRejectLogin_WithInvalidCredentials() {
         String email = "validuser@example.com";
         String correctPassword = "CorrectPassword123";
-        RegisterRequest registerRequest = new RegisterRequest(email, correctPassword, null, null, null);
+        RegisterRequest registerRequest = new RegisterRequest(email, correctPassword, null, null);
 
         restClient
                 .post()
@@ -293,7 +293,7 @@ class BookingFlowIntegrationTest {
     @Test
     void shouldRefreshTokenSuccessfully() throws Exception {
         String email = "refreshtest@example.com";
-        RegisterRequest registerRequest = new RegisterRequest(email, "password123", null, null, null);
+        RegisterRequest registerRequest = new RegisterRequest(email, "password 1234567", null, null);
 
         AuthResponse registerResponse = restClient
                 .post()
@@ -347,7 +347,7 @@ class BookingFlowIntegrationTest {
 
         restClient
                 .get()
-                .uri("/actuator/metrics")
+                .uri("/api/v1/owner/admins")
                 .header("Authorization", "Bearer " + tokens.accessToken())
                 .exchange()
                 .expectStatus()
@@ -385,7 +385,7 @@ class BookingFlowIntegrationTest {
                 .post()
                 .uri("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new RegisterRequest(email, PASSWORD, null, null, null))
+                .body(new RegisterRequest(email, PASSWORD, null, null))
                 .exchange()
                 .expectStatus()
                 .isCreated()

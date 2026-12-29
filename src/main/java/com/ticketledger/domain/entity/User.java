@@ -1,5 +1,7 @@
 package com.ticketledger.domain.entity;
 
+import java.time.Instant;
+
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -35,12 +37,20 @@ public class User extends SoftDeletableEntity {
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role = UserRole.CUSTOMER;
 
-    @Column(name = "is_verified")
-    private boolean isVerified = false;
+    @Column(name = "email_verified_at")
+    private @Nullable Instant emailVerifiedAt;
+
+    /** Set: may neither log in nor use a session. */
+    @Column(name = "disabled_at")
+    private @Nullable Instant disabledAt;
 
     @Column(name = "full_name", length = 255)
     private @Nullable String fullName;
 
     @Column(name = "profile_image_url", columnDefinition = "TEXT")
     private @Nullable String profileImageUrl;
+
+    public boolean isDisabled() {
+        return disabledAt != null;
+    }
 }

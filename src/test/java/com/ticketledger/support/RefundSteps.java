@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
@@ -41,7 +40,7 @@ public class RefundSteps {
     public static final String REASON = "The projector is broken";
 
     private final RestTestClient client;
-    private final JwtService jwtService;
+    private final Logins logins;
     private final JdbcTemplate jdbc;
     private final PaymentGateway gateway;
     private final RefundScheduler scheduler;
@@ -58,7 +57,7 @@ public class RefundSteps {
     public EntityExchangeResult<JsonNode> refund(Ticket ticket, String key, String reason, String adminEmail) {
         return client.post()
                 .uri("/api/v1/admin/bookings/{id}/refund", ticket.bookingId())
-                .header("Authorization", "Bearer " + jwtService.generateToken(adminEmail))
+                .header("Authorization", "Bearer " + logins.tokenOf(adminEmail))
                 .header("Idempotency-Key", key)
                 .body(Map.of("reason", reason))
                 .exchange()

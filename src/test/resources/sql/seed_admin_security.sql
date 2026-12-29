@@ -9,9 +9,9 @@ INSERT INTO theaters (id, name, city) VALUES
 
 -- 3. Create Admins (Admin A & Admin B)
 -- Password for both is 'password' -> $2y$12$XcXK5xc7yqn4BLDMiB6Z3umRMr3UAwmUKBBOLMeyVdeI.UhmF7eAO
-INSERT INTO users (id, email, password_hash, role, is_verified, full_name) VALUES
-('01937b5c-3333-7000-8000-00000000000a', 'adminA@example.com', '$2y$12$XcXK5xc7yqn4BLDMiB6Z3umRMr3UAwmUKBBOLMeyVdeI.UhmF7eAO', 'ADMIN', true, 'Admin A'),
-('01937b5c-3333-7000-8000-00000000000b', 'adminB@example.com', '$2y$12$XcXK5xc7yqn4BLDMiB6Z3umRMr3UAwmUKBBOLMeyVdeI.UhmF7eAO', 'ADMIN', true, 'Admin B');
+INSERT INTO users (id, email, password_hash, role, full_name) VALUES
+('01937b5c-3333-7000-8000-00000000000a', 'admina@example.com', '$2y$12$XcXK5xc7yqn4BLDMiB6Z3umRMr3UAwmUKBBOLMeyVdeI.UhmF7eAO', 'ADMIN', 'Admin A'),
+('01937b5c-3333-7000-8000-00000000000b', 'adminb@example.com', '$2y$12$XcXK5xc7yqn4BLDMiB6Z3umRMr3UAwmUKBBOLMeyVdeI.UhmF7eAO', 'ADMIN', 'Admin B');
 
 -- 4. Grant Access (Admin A -> Theater A, Admin B -> Theater B)
 INSERT INTO admin_theater_access (id, user_id, theater_id) VALUES
@@ -33,8 +33,8 @@ INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, status) VA
 ('01937b5c-6666-7000-8000-00000000000b', '01937b5c-1111-7000-8000-111111111111', '01937b5c-4444-7000-8000-00000000000b', NOW() + INTERVAL '1 day', NOW() + INTERVAL '1 day 2 hours', 'ACTIVE');
 
 -- 8. Create Customer (for booking)
-INSERT INTO users (id, email, password_hash, role, is_verified) VALUES
-('01937b5c-7777-7000-8000-666666666666', 'customer@example.com', '$2a$10$Xk2Q8.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1', 'CUSTOMER', true);
+INSERT INTO users (id, email, password_hash, role) VALUES
+('01937b5c-7777-7000-8000-666666666666', 'customer@example.com', '$2a$10$Xk2Q8.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1', 'CUSTOMER');
 
 -- 9. Create Booking (Booking B in Theater B) - Target for Attack
 INSERT INTO bookings (id, user_id, showtime_id, status) VALUES

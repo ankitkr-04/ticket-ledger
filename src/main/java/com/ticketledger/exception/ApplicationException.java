@@ -1,6 +1,9 @@
 package com.ticketledger.exception;
 
+import java.time.Duration;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import lombok.Getter;
 
@@ -15,6 +18,7 @@ public class ApplicationException extends RuntimeException {
 
     private final ErrorCode errorCode;
     private final transient Map<String, Object> context;
+    private final @Nullable Duration retryAfter;
 
     public ApplicationException(ErrorCode errorCode) {
         this(errorCode, Map.of());
@@ -25,6 +29,15 @@ public class ApplicationException extends RuntimeException {
         super(errorCode.getMessage());
         this.errorCode = errorCode;
         this.context = context;
+        this.retryAfter = null;
+    }
+
+    /** @param retryAfter told to the client as {@code Retry-After} */
+    public ApplicationException(ErrorCode errorCode, Duration retryAfter) {
+        super(errorCode.getMessage());
+        this.errorCode = errorCode;
+        this.context = Map.of();
+        this.retryAfter = retryAfter;
     }
 
     /** @param internalDetail never shown to the client */
@@ -32,5 +45,6 @@ public class ApplicationException extends RuntimeException {
         super(internalDetail, cause);
         this.errorCode = errorCode;
         this.context = Map.of();
+        this.retryAfter = null;
     }
 }

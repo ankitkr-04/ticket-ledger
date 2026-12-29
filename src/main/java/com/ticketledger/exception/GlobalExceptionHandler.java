@@ -1,5 +1,7 @@
 package com.ticketledger.exception;
 
+import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +9,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -15,6 +18,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -38,12 +42,24 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    /** What PostgreSQL answers after lock_timeout. */
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
+
     private final BookingRequestContext requestContext;
 
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<Object> handleApplicationException(ApplicationException ex) {
         log.warn("Request {} refused with {}: {}", requestContext.getRequestId(), ex.getErrorCode(), ex.getMessage());
-        return answer(ex.getErrorCode(), ex.getContext());
+        ResponseEntity<Object> answer = answer(ex.getErrorCode(), ex.getContext());
+        Duration retryAfter = ex.getRetryAfter();
+        if (retryAfter == null) {
+            return answer;
+        }
+        return ResponseEntity.status(answer.getStatusCode())
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        String.valueOf(retryAfter.plusMillis(999).toSeconds()))
+                .body(answer.getBody());
     }
 
     @ExceptionHandler(AuthenticationException.class)
@@ -62,6 +78,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> handleConcurrencyFailure(ConcurrencyFailureException ex) {
         log.warn("Request {} lost against another one: {}", requestContext.getRequestId(), ex.getMessage());
         return answer(ErrorCode.CONCURRENCY_FAILURE);
+    }
+
+    /** Hibernate recognises a lock that took too long. Spring's plain JDBC does not, so we look at the code. */
+    @ExceptionHandler(UncategorizedSQLException.class)
+    public ResponseEntity<Object> handleUncategorizedSql(UncategorizedSQLException ex, HttpServletRequest request) {
+        SQLException cause = ex.getSQLException();
+        if (cause != null && LOCK_NOT_AVAILABLE.equals(cause.getSQLState())) {
+            return handleConcurrencyFailure(new CannotAcquireLockException("A lock took too long", ex));
+        }
+        return handleAllUncaughtException(ex, request);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -96,6 +122,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // Jackson wraps our own refusal of a body that is too large.
+        if (ex.getMostSpecificCause() instanceof ApplicationException refusal) {
+            return handleApplicationException(refusal);
+        }
         return answer(ErrorCode.MALFORMED_REQUEST);
     }
 

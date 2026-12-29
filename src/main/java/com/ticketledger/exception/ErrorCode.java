@@ -21,6 +21,8 @@ public enum ErrorCode {
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
     IDEMPOTENCY_CONFLICT(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was already used for a different request"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
+    INVITATION_ALREADY_ACCEPTED(HttpStatus.CONFLICT, "Somebody has already accepted this invitation"),
+    INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "This invitation does not exist or is no longer valid"),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "Refresh token is not valid"),
     INVALID_REFUND_STATE(HttpStatus.CONFLICT, "Only confirmed or completed bookings can be refunded"),
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Validation failed"),
@@ -31,26 +33,35 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
+    OWNER_CANNOT_ACCEPT_INVITATION(HttpStatus.CONFLICT, "The owner cannot accept an invitation"),
+    PASSWORD_LEAKED(
+            HttpStatus.BAD_REQUEST,
+            "This password is on a public list of leaked passwords. Please choose another one."),
     PAYMENT_GATEWAY_PERMANENT_ERROR(HttpStatus.BAD_GATEWAY, "The payment provider refused the request"),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "No matching payment found"),
     PAYMENT_PROVIDER_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "The payment provider does not answer. Your seats stay held, so please try again."),
+    REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
-    ROLE_REGISTRATION_NOT_ALLOWED(HttpStatus.FORBIDDEN, "This role cannot be chosen at registration"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
     SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
     SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
+    SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too many requests at the same time. Please try again in a moment."),
+    SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
     SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),
     SHOWTIME_CLOSED(HttpStatus.CONFLICT, "Showtime is not active"),
     SHOWTIME_HAS_SOLD_TICKETS(
             HttpStatus.CONFLICT, "Cannot pause showtime with active sold tickets. Refund them first."),
     SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
     SHOWTIME_STARTED(HttpStatus.CONFLICT, "Showtime has already started"),
-    THEATER_ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not manage this theatre"),
+    THEATER_NOT_FOUND(HttpStatus.NOT_FOUND, "Theatre not found"),
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please wait before you try again."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication failed"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
-    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found");
+    USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong");
 
     private final HttpStatus status;
     private final String message;

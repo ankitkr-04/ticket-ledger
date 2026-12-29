@@ -3,11 +3,11 @@ package com.ticketledger.api.controller;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminShowtimeApi;
 import com.ticketledger.domain.enums.ShowtimeStatus;
+import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ApplicationException;
@@ -27,12 +27,11 @@ public class AdminShowtimeController implements AdminShowtimeApi {
     private final AdminAuthorizationService adminAuthorizationService;
 
     @Override
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
             UUID showtimeId, UpdateShowtimeStatusRequest request, UUID idempotencyKey) {
 
         validateStatusRequest(request.status());
-        UUID adminId = adminAuthorizationService.assertShowtimeAccess(showtimeId);
+        UUID adminId = adminAuthorizationService.requireForShowtime(TheaterAction.PAUSE_SHOWTIME, showtimeId);
 
         ShowtimePauseResponse response =
                 showtimeService.pauseShowtime(showtimeId, request.reason(), adminId, idempotencyKey);

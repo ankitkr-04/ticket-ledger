@@ -1,19 +1,58 @@
 package com.ticketledger.domain.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.User;
+import com.ticketledger.domain.enums.UserRole;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-    Optional<User> findByEmail(String email);
+    /** With lower(), because the index is on it. */
+    @Query("SELECT u FROM User u WHERE lower(u.email) = lower(:email)")
+    Optional<User> findByEmail(@Param("email") String email);
 
-    boolean existsByEmail(String email);
+    @Query("SELECT COUNT(u) > 0 FROM User u WHERE lower(u.email) = lower(:email)")
+    boolean existsByEmail(@Param("email") String email);
+
+    /**
+     * Finds deleted users too. This kind of lock lets others save rows that point to the user, such as a booking.
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
+
+    boolean existsByRoleAndDisabledAtIsNull(UserRole role);
+
+    /** Nobody else can add or change a user until the transaction ends. Reading goes on. */
+    @Modifying
+    @Query(value = "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE", nativeQuery = true)
+    void lockCreationOfFirstOwner();
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role = :role AND u.id <> :systemUserId AND u.id < :before
+            ORDER BY u.id DESC
+            """)
+    List<User> findPageWithout(
+            @Param("role") UserRole role,
+            @Param("systemUserId") UUID systemUserId,
+            @Param("before") UUID before,
+            Limit limit);
+
+    /** @return 0 if the password is another one by now */
+    @Modifying
+    @Query(value = """
+            UPDATE users SET password_hash = :newHash, version = version + 1, updated_at = now()
+            WHERE id = :id AND password_hash = :oldHash AND deleted_at IS NULL
+            """, nativeQuery = true)
+    int replacePasswordHash(@Param("id") UUID id, @Param("oldHash") String oldHash, @Param("newHash") String newHash);
 
     /** For messages about money. All other queries do not find an account that is marked as deleted. */
     @Query(value = "SELECT email FROM users WHERE id = :id", nativeQuery = true)

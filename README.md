@@ -106,7 +106,7 @@ Base path `/api/v1`.
 | Method | Path | Who |
 |---|---|---|
 | POST | `/auth/register`, `/auth/login`, `/auth/refresh` | Anyone |
-| POST | `/auth/logout` | Signed in |
+| POST | `/auth/logout` | Signed in; this device or all |
 | POST | `/bookings` | Signed in, with `Idempotency-Key` |
 | GET | `/bookings/{id}` | The customer who made it |
 | POST | `/bookings/{id}/payment` | The customer who made it |
@@ -124,7 +124,7 @@ curl -X POST localhost:8080/api/v1/bookings \
 
 Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
-**Security:** access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
+**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
 
 ## Run it
 
@@ -160,6 +160,7 @@ More than 300 tests. Integration tests run against real PostgreSQL through Testc
 | `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Expired holds, asking Stripe first, the extra minutes, the 30-second buffer |
 | `PaymentOpeningIntegrationTest`, `PaymentFollowUpIntegrationTest` | Opening a payment, a silent provider, payments that are not surely closed |
 | `SecondChargeIntegrationTest` | A second charge never touches the ticket |
+| `SessionIntegrationTest`, `SessionMigrationIntegrationTest` | Logout, stolen tokens, the end of a session, disabled and deleted users, old accounts |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
 | `AdminSecurityIntegrationTest` | Theatre-level access |

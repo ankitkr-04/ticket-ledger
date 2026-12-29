@@ -46,10 +46,10 @@ class AdminSecurityIntegrationTest {
                 .body(pauseRequest)
                 .exchange()
                 .expectStatus()
-                .isForbidden()
+                .isNotFound()
                 .expectBody()
                 .jsonPath("$.code")
-                .isEqualTo("THEATER_ACCESS_DENIED");
+                .isEqualTo("SHOWTIME_NOT_FOUND");
         AdminRefundRequest refundRequest = new AdminRefundRequest("Malicious Refund");
 
         restClient
@@ -61,10 +61,10 @@ class AdminSecurityIntegrationTest {
                 .body(refundRequest)
                 .exchange()
                 .expectStatus()
-                .isForbidden()
+                .isNotFound()
                 .expectBody()
                 .jsonPath("$.code")
-                .isEqualTo("THEATER_ACCESS_DENIED");
+                .isEqualTo("BOOKING_NOT_FOUND");
         UpdateShowtimeStatusRequest validPauseRequest =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Emergency Pause");
 

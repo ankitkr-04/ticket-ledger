@@ -35,7 +35,6 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ticketledger.domain.enums.ProviderPaymentState;
-import com.ticketledger.security.JwtService;
 import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.OpeningAnswer.Opened;
 import com.ticketledger.service.gateway.OpeningAnswer.Refused;
@@ -45,6 +44,7 @@ import com.ticketledger.service.gateway.PaymentOrder;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
 import com.ticketledger.service.scheduler.PaymentFollowUpScheduler;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.ProviderPayments;
@@ -69,7 +69,7 @@ class PaymentOpeningIntegrationTest {
     private RestTestClient client;
 
     @Autowired
-    private JwtService jwtService;
+    private Logins logins;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -292,7 +292,7 @@ class PaymentOpeningIntegrationTest {
     private EntityExchangeResult<JsonNode> open(UUID bookingId, String email) {
         return client.post()
                 .uri("/api/v1/bookings/{id}/payment", bookingId)
-                .header("Authorization", "Bearer " + jwtService.generateToken(email))
+                .header("Authorization", "Bearer " + logins.tokenOf(email))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();

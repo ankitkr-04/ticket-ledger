@@ -8,7 +8,8 @@ PostgreSQL 19. Flyway owns the schema, Hibernate only checks it (`ddl-auto: vali
 
 ```mermaid
 erDiagram
-    users ||--o{ refresh_tokens : has
+    users ||--o{ sessions : "logs in with"
+    sessions ||--o{ refresh_tokens : has
     users ||--o{ idempotency_keys : sent
     users ||--o{ bookings : makes
     users ||--o{ admin_theater_access : "is granted"
@@ -37,7 +38,9 @@ erDiagram
 | `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
 | `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
-| `refresh_tokens` | Only a SHA-256 hash of the token. |
+| `users` | `disabled_at` stops a user from logging in and ends every use of a session. `email_verified_at` says that the email is confirmed, and nothing else; no code sets it yet. |
+| `sessions` | One login on one device. `expires_at` never moves. `revoked_at` and `end_reason` say when and why it ended early. |
+| `refresh_tokens` | Only a SHA-256 hash of the token. `used_at` is set when it is exchanged. If it comes again while the session is open, it counts as stolen. |
 | `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`. |
 | `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. |
 | `shedlock` | Lets one server at a time run a job. |
@@ -56,7 +59,7 @@ These hold even if the Java code has a bug:
 | A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
 | A message of a payment provider is worked on once | Unique on `webhook_events.provider` and `event_id` |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
-| One active account per email | Unique index that ignores deleted users |
+| One active account per email, in upper or lower case | Unique index on `lower(email)` that ignores deleted users. Search with `lower(email)` too, or the index is not used. |
 | A payment and a refund are more than zero | Check constraints |
 | An audit entry names what it is about | Check constraint: booking, showtime or theatre |
 
@@ -75,4 +78,4 @@ These hold even if the Java code has a bug:
 2. A new enum value cannot be used in the transaction that adds it. Add it in one migration and use it in the next.
 3. Change the entity in the same commit. The application refuses to start if the two do not match.
 
-Users that the migrations create: V3 adds the *system* user that signs automatic audit entries and cannot sign in. V6 adds an *owner* account, see [operations](operations.md#before-the-first-deployment).
+Users that the migrations create: V3 adds the *system* user that signs automatic audit entries. It cannot sign in: V14 disabled it, and its password hash is not a hash. V6 adds an *owner* account, see [operations](operations.md#before-the-first-deployment).

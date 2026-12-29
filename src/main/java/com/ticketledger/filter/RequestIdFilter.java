@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 
 /** Sends the request ID as a header. Runs before the security filters, so that refused requests have one too. */
 @Component
-@Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1)
+@Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 2)
 @RequiredArgsConstructor
 public class RequestIdFilter extends OncePerRequestFilter {
 

@@ -42,8 +42,9 @@ public interface AdminBookingApi {
             description = "In progress: Stripe is still working on it, or its answer was unclear. We go on by "
                     + "ourselves, and the seats stay sold until the money is paid back.",
             useReturnTypeSchema = true)
-    @ApiError(value = ErrorCode.THEATER_ACCESS_DENIED, when = "the admin does not manage this theatre")
-    @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown")
+    @ApiError(
+            value = ErrorCode.BOOKING_NOT_FOUND,
+            when = "the booking is unknown, or in a theatre where you have no access")
     @ApiError(value = ErrorCode.INVALID_REFUND_STATE, when = "the booking is neither confirmed nor completed")
     @ApiError(value = ErrorCode.PAYMENT_NOT_FOUND, when = "nothing was paid")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")

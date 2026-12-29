@@ -23,6 +23,7 @@ import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 import tools.jackson.databind.JsonNode;
 
@@ -37,6 +38,9 @@ class ApiShapeIntegrationTest {
 
     @Autowired
     private RestTestClient client;
+
+    @Autowired
+    private Logins logins;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -155,6 +159,33 @@ class ApiShapeIntegrationTest {
                 .contains("email", "password");
         assertThat(errors.valueStream().map(error -> error.get("message").asString()))
                 .allMatch(message -> !message.isBlank());
+    }
+
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void theSameSeatTwiceIsAWrongRequest() {
+        var answer = book(token(), UUID.randomUUID(), SEAT_1, SEAT_1);
+
+        assertProblem(answer, 400, "INVALID_REQUEST");
+        assertThat(answer.getResponseBody().at("/errors/0/message").asString())
+                .isEqualTo("Each seat may be named only once");
+    }
+
+    @Test
+    @Sql("/sql/seed_admin_security.sql")
+    void reasonOfAPauseHasALimit() {
+        String token = logins.tokenOf("adminb@example.com");
+
+        var answer = client.patch()
+                .uri("/api/v1/admin/showtimes/{id}/status", "01937b5c-6666-7000-8000-00000000000b")
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .body(Map.of("status", "PAUSED", "reason", "x".repeat(501)))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult();
+
+        assertProblem(answer, 400, "INVALID_REQUEST");
     }
 
     @Test
@@ -306,7 +337,7 @@ class ApiShapeIntegrationTest {
     private JsonNode register(String email) {
         return client.post()
                 .uri("/api/v1/auth/register")
-                .body(Map.of("email", email, "password", "SecurePass123"))
+                .body(Map.of("email", email, "password", "Secure Pass 12345"))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult()
