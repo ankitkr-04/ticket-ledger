@@ -29,6 +29,7 @@ dependencies {
 
 	implementation bootBom
 	implementation libs.bundles.boot.starters
+	implementation libs.angus.mail // The starter has it only at run time, but its errors tell a refused address from others.
 	implementation libs.flyway.postgresql
 	implementation libs.micrometer.prometheus
 	implementation libs.micrometer.tracing

@@ -1,4 +1,4 @@
-# The only place that names the PostgreSQL version: the integration tests read the image from here.
+# The only place that names the versions of these images: the integration tests read them from here.
 services:
   postgres:
     image: postgres:19
@@ -22,6 +22,19 @@ services:
         limits:
           cpus: "1"
           memory: 1G
+
+  # Takes every mail of the application and sends none. Read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: ticketledger-mail
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
 
 volumes:
   postgres_data:
