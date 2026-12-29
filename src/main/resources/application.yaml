@@ -11,6 +11,11 @@ spring:
     virtual:
       enabled: true
 
+  # The API takes no forms. Both would read a whole form into memory or onto the disk before our own limit counts, the
+  # first one even before the login is checked.
+  mvc.formcontent.filter.enabled: false
+  servlet.multipart.enabled: false
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticketledger}}
     username: ${DB_USER}

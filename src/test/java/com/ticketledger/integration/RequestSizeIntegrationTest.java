@@ -2,7 +2,10 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -66,6 +70,31 @@ class RequestSizeIntegrationTest {
 
         assertThat(answer.statusCode()).isEqualTo(400);
         assertThat(answer.body()).contains("INVALID_WEBHOOK_SIGNATURE");
+    }
+
+    /** The body never ends, so there is an answer only if nobody reads all of it before the request is refused. */
+    @ParameterizedTest
+    @CsvSource({
+        "PUT, /api/v1/nothing, application/x-www-form-urlencoded, 401",
+        "PATCH, /api/v1/nothing, application/x-www-form-urlencoded, 401",
+        "DELETE, /api/v1/nothing, application/x-www-form-urlencoded, 401",
+        "PUT, /api/v1/auth/login, application/x-www-form-urlencoded, 405",
+        "POST, /api/v1/auth/login, multipart/form-data; boundary=x, 415"
+    })
+    void formsAreRefusedWithoutReadingThem(String method, String path, String type, int status) throws Exception {
+        try (var socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(5_000);
+            int size = 100 * 1024;
+            String start = "--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n";
+            String request = method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: " + type
+                    + "\r\nTransfer-Encoding: chunked\r\n\r\n" + Integer.toHexString(size) + "\r\n" + start
+                    + "x".repeat(size - start.length()) + "\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.UTF_8));
+
+            var answer = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+
+            assertThat(answer.readLine()).startsWith("HTTP/1.1 " + status);
+        }
     }
 
     private HttpResponse<String> post(String path, int size, boolean announced) throws Exception {
