@@ -258,7 +258,7 @@ public class SessionService {
                 .filter(session -> !session.getId().equals(currentUser.getSessionId()))
                 .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
         securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
-        accountMails.writePasswordChanged(user.getEmail());
+        accountMails.writePasswordChanged(user);
     }
 
     /**
@@ -282,7 +282,7 @@ public class SessionService {
         user.setEmailVerifiedAt(Objects.requireNonNullElse(user.getEmailVerifiedAt(), now));
         endAll(userId, SessionEndReason.PASSWORD_RESET, now);
         securityEvents.record(SecurityEventKind.PASSWORD_RESET, null, userId, null, null);
-        accountMails.writePasswordReset(user.getEmail(), removeExternalLogins(userId));
+        accountMails.writePasswordReset(user, removeExternalLogins(userId));
         return true;
     }
 
@@ -324,7 +324,7 @@ public class SessionService {
         log.warn("A refresh token of user {} was used twice", userId);
         // Without an actor: it was the user or the thief, and we cannot know which.
         securityEvents.record(SecurityEventKind.TOKEN_REUSED, null, userId, null, null);
-        user.map(User::getEmail).ifPresent(accountMails::writeTokenReused);
+        user.ifPresent(accountMails::writeTokenReused);
         session.end(SessionEndReason.TOKEN_REUSED, now);
         if (user.filter(SessionService::isCustomer).isEmpty()) {
             endAll(userId, SessionEndReason.TOKEN_REUSED, now);

@@ -210,7 +210,8 @@ class CodeLimitsIntegrationTest {
                 .as("nothing is left behind")
                 .isEqualTo(1);
         assertThat(output).containsOnlyOnce("Nobody gets a code by mail");
-        transaction.executeWithoutResult(status -> accountMails.writePasswordChanged(anna));
+        transaction.executeWithoutResult(status -> accountMails.writePasswordChanged(
+                userRepository.findByEmail(anna).orElseThrow()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM mails WHERE kind = 'PASSWORD_CHANGED'", Integer.class))
                 .as("warnings go on")
                 .isEqualTo(1);

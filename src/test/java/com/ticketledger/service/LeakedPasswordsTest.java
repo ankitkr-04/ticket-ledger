@@ -139,6 +139,7 @@ class LeakedPasswordsTest {
                 pause,
                 pause,
                 new LoginProperties.CodeRequests(allowance, allowance, allowance),
+                new LoginProperties.AccountMails(allowance, allowance),
                 any,
                 new LoginProperties.Cleanup(any, any, any),
                 new LoginProperties.LeakedPasswords(enabled, url, Duration.ofMillis(300))));

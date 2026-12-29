@@ -190,10 +190,10 @@ public class SecondFactors {
 
         if (old.isPresent()) {
             securityEvents.record(SecurityEventKind.AUTHENTICATOR_REPLACED, user.getId(), user.getId(), null, null);
-            accountMails.writeAuthenticatorReplaced(user.getEmail());
+            accountMails.writeAuthenticatorReplaced(user);
         } else {
             securityEvents.record(SecurityEventKind.AUTHENTICATOR_SET_UP, user.getId(), user.getId(), null, null);
-            accountMails.writeAuthenticatorSetUp(user.getEmail());
+            accountMails.writeAuthenticatorSetUp(user);
         }
     }
 
@@ -214,7 +214,7 @@ public class SecondFactors {
         }
         if (remove(user, userId)) {
             sessionService.forgetSecondFactor(userId);
-            accountMails.writeAuthenticatorRemoved(user.getEmail());
+            accountMails.writeAuthenticatorRemoved(user);
         }
     }
 
@@ -265,7 +265,7 @@ public class SecondFactors {
         OptionalInt left = recoveryCodes.use(userId, code);
         left.ifPresent(number -> {
             securityEvents.record(SecurityEventKind.RECOVERY_CODE_USED, userId, userId, null, null);
-            accountMails.writeRecoveryCodeUsed(user.getEmail(), number);
+            accountMails.writeRecoveryCodeUsed(user, number);
         });
         return left.isPresent();
     }

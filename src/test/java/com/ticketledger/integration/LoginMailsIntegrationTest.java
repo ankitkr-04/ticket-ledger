@@ -10,10 +10,13 @@ import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
@@ -27,6 +30,7 @@ import com.ticketledger.support.Logins;
 
 /** Who hears about a login, and who may switch that off. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class LoginMailsIntegrationTest {
 
     private static final String ANNA = "anna@example.com";
@@ -161,6 +165,52 @@ class LoginMailsIntegrationTest {
         login("Tablet");
         assertThat(texts()).hasSize(1);
         assertThat(events()).hasSize(1);
+    }
+
+    @Test
+    void oneAccountCannotUseUpTheMailsOfTheDay(CapturedOutput output) {
+        logins.register(ANNA, PASSWORD, "Laptop");
+        for (int i = 0; i < 7; i++) {
+            login("Phone " + i);
+        }
+
+        assertThat(texts()).hasSize(5);
+        assertThat(output).containsOnlyOnce("gets no more mails of the kind NEW_LOGIN");
+        assertThat(output.getAll()).doesNotContain(ANNA);
+
+        jdbc.update("UPDATE login_attempts SET window_started_at = window_started_at - interval '24 hours'"
+                + " WHERE kind = 'ACCOUNT_MAIL'");
+        login("Tablet");
+        assertThat(texts()).as("a day later").hasSize(6);
+    }
+
+    @Test
+    void whoeverHasRightsMayCauseMoreMails() {
+        logins.register(ANNA, PASSWORD, "Laptop");
+        jdbc.update("UPDATE users SET role = 'ADMIN' WHERE email = ?", ANNA);
+        login("Laptop");
+        jdbc.update("UPDATE login_attempts SET attempts = 19 WHERE kind = 'ACCOUNT_MAIL'");
+
+        login("Laptop");
+        login("Laptop");
+
+        assertThat(texts()).hasSize(2);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM security_events WHERE kind = 'PRIVILEGED_LOGIN'", Integer.class))
+                .as("remembered also without a mail")
+                .isEqualTo(3);
+    }
+
+    @Test
+    void switchingOffAgainAndAgainSendsFiveMailsButIsRememberedEachTime() {
+        String token = logins.register(ANNA, PASSWORD, "Laptop").accessToken();
+        for (int i = 0; i < 7; i++) {
+            assertThat(change(token, false, null).status()).isEqualTo(200);
+            assertThat(change(token, true, null).status()).isEqualTo(200);
+        }
+
+        assertThat(kinds()).hasSize(5).containsOnly("LOGIN_MAILS_OFF");
+        assertThat(events()).hasSize(7);
     }
 
     @Test

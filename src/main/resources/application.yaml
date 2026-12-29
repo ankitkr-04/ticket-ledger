@@ -107,7 +107,14 @@ ticketledger:
       email:
         count: 6
         window: 1h
-    forget-after: 24h
+    account-mails: # Of one kind, that people cause by using their own account. Not alerts, bookings or refunds.
+      customer:
+        count: 5
+        window: 24h
+      privileged: # Admins and owners get a mail about every login.
+        count: 20
+        window: 24h
+    forget-after: 24h # At least the longest window above.
     cleanup:
       interval: 1h
       lock-at-least-for: 30s

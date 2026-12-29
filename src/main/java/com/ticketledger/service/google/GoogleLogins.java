@@ -148,7 +148,7 @@ public class GoogleLogins {
             sessionService.endAllOfLockedUser(userId, SessionEndReason.PASSWORD_REMOVED);
         }
         securityEvents.record(SecurityEventKind.EXTERNAL_LOGIN_ADDED, null, userId, null, LoginProvider.GOOGLE.name());
-        accountMails.writeGoogleLoginAdded(user.getEmail(), !confirmed);
+        accountMails.writeGoogleLoginAdded(user, !confirmed);
         return userId;
     }
 
