@@ -57,8 +57,17 @@ public class ForgottenPasswordService {
             String newHash = newPasswords.hash(request.newPassword());
             return transactionTemplate.execute(
                     status -> codes.use(request.resetId(), CodePurpose.PASSWORD_RESET, request.code())
-                            .map(OneTimeCode::getUserId)
-                            .filter(userId -> sessionService.resetPassword(userId, newHash)));
+                            .filter(used -> replacePassword(used, newHash)));
         });
+    }
+
+    /** Whoever read the mailbox before may hold a code that would connect their own account at Google again. */
+    private boolean replacePassword(OneTimeCode used, String newHash) {
+        UUID userId = used.getUserId();
+        if (userId == null) {
+            return false;
+        }
+        codes.endUnused(CodePurpose.GOOGLE_LOGIN, used.getEmail());
+        return sessionService.resetPassword(userId, newHash);
     }
 }

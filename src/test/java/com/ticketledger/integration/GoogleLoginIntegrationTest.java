@@ -1,12 +1,16 @@
 package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.ticketledger.service.scheduler.OneTimeCodeScheduler;
@@ -57,6 +62,9 @@ class GoogleLoginIntegrationTest {
 
     @Autowired
     private OneTimeCodeScheduler scheduler;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     @LocalServerPort
     private int port;
@@ -277,6 +285,85 @@ class GoogleLoginIntegrationTest {
         assertThat(auth.reset(reset, mailCodes.of(reset), PASSWORD).status()).isEqualTo(204);
         assertThat(auth.login(anna, PASSWORD).status()).isEqualTo(200);
         assertThat(login("sub-1", anna, "cinema.test").status()).isEqualTo(200);
+    }
+
+    /** Somebody who read the mailbox once may have connected their own account at Google. */
+    @Test
+    void resetThrowsOutEveryLoginWithGoogle() {
+        logins.register(anna, PASSWORD, null);
+        String stranger = token(login("sub-stranger", anna, "cinema.test"));
+        UUID waiting = UUID.fromString(login("sub-other", anna.toUpperCase(Locale.ROOT))
+                .body()
+                .path("loginId")
+                .asString());
+        String codeOfStranger = mailCodes.of(waiting);
+        jdbc.update("DELETE FROM security_events");
+
+        reset(anna);
+
+        assertThat(api.get(stranger, SESSIONS).status()).isEqualTo(401);
+        assertThat(count("external_logins")).isZero();
+        assertThat(confirm(waiting, codeOfStranger).code()).isEqualTo("CODE_INVALID");
+        assertThat(login("sub-stranger", anna).status()).as("needs a new code").isEqualTo(202);
+        assertThat(count("external_logins")).isZero();
+        assertThat(jdbc.queryForList("SELECT kind || ' ' || coalesce(detail, '-') FROM security_events", String.class))
+                .containsExactlyInAnyOrder("PASSWORD_RESET -", "EXTERNAL_LOGIN_REMOVED GOOGLE");
+        assertThat(text("SELECT body FROM mails WHERE kind = 'PASSWORD_RESET'"))
+                .contains("login with Google was removed");
+    }
+
+    @Test
+    void resetWithoutALoginWithGoogleSaysNothingAboutIt() {
+        logins.register(anna, PASSWORD, null);
+
+        reset(anna);
+
+        assertThat(jdbc.queryForList("SELECT kind FROM security_events", String.class))
+                .containsExactly("PASSWORD_RESET");
+        assertThat(text("SELECT body FROM mails WHERE kind = 'PASSWORD_RESET'")).doesNotContain("Google");
+    }
+
+    /** Both wait for the user, and are let go in the order in which they came. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void nobodyStaysInsideWithGoogleAfterAResetAtTheSameMoment(boolean resetFirst) throws Exception {
+        logins.register(anna, PASSWORD, null);
+        login("sub-stranger", anna, "cinema.test");
+        UUID id = auth.forgot(anna).id("resetId");
+        String code = mailCodes.of(id);
+        String token = google.sign(claims("sub-stranger", anna, null, nonce()));
+        Callable<Integer> reset =
+                () -> auth.reset(id, code, "Another Pass 6789").status();
+        Callable<Integer> login = () -> send(token).status();
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Integer>> answers = transaction.execute(status -> {
+                jdbc.queryForList("SELECT id FROM users WHERE email = ? FOR UPDATE", anna);
+                Future<Integer> first = executor.submit(resetFirst ? reset : login);
+                await().until(() -> waiting() == 1);
+                Future<Integer> second = executor.submit(resetFirst ? login : reset);
+                await().until(() -> waiting() == 2);
+                return List.of(first, second);
+            });
+
+            assertThat(answers.get(0).get()).isEqualTo(resetFirst ? 204 : 200);
+            assertThat(answers.get(1).get()).isEqualTo(resetFirst ? 401 : 204);
+        }
+
+        assertThat(text("SELECT count(*) FROM sessions WHERE revoked_at IS NULL"))
+                .isEqualTo("0");
+        assertThat(count("external_logins")).isZero();
+    }
+
+    private int waiting() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Integer.class);
+    }
+
+    private void reset(String email) {
+        UUID id = auth.forgot(email).id("resetId");
+        assertThat(auth.reset(id, mailCodes.of(id), "Another Pass 6789").status())
+                .isEqualTo(204);
     }
 
     @Test

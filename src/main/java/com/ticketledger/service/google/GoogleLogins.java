@@ -111,7 +111,13 @@ public class GoogleLogins {
     /** @param provenEmail null if nobody vouches for it. Then only an account that is joined already opens. */
     private AuthResponse enter(String subject, @Nullable String provenEmail, Client client) {
         UUID userId = find(subject);
-        if (userId == null) {
+        if (userId != null) {
+            userRepository.lockAlsoIfDeleted(userId);
+            // Again after the lock: a reset of the password may have removed this login since then.
+            if (!userId.equals(find(subject))) {
+                throw refused();
+            }
+        } else {
             if (provenEmail == null) {
                 throw refused();
             }

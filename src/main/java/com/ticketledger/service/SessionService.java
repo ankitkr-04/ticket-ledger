@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.config.JwtProperties;
 import com.ticketledger.config.SessionProperties;
+import com.ticketledger.domain.entity.ExternalLogin;
 import com.ticketledger.domain.entity.RefreshToken;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.entity.UserSession;
@@ -23,6 +24,7 @@ import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.AuthenticatorRepository;
+import com.ticketledger.domain.repository.ExternalLoginRepository;
 import com.ticketledger.domain.repository.RefreshTokenRepository;
 import com.ticketledger.domain.repository.RefreshTokenRepository.Owner;
 import com.ticketledger.domain.repository.UserRepository;
@@ -58,6 +60,7 @@ public class SessionService {
     private final UserSessionRepository sessionRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final AuthenticatorRepository authenticatorRepository;
+    private final ExternalLoginRepository externalLoginRepository;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final SessionProperties sessionProperties;
@@ -259,8 +262,8 @@ public class SessionService {
     }
 
     /**
-     * For somebody who has just used a code from the mailbox of the account, so this confirms the email too. The caller
-     * holds the lock on that code.
+     * For somebody who has just used a code from the mailbox of the account, so this confirms the email too. Nothing
+     * that opened the account before works afterwards, also no login with Google. The caller holds the lock on that code.
      *
      * @return false if the account may not be used any more; then nothing has changed
      */
@@ -279,8 +282,21 @@ public class SessionService {
         user.setEmailVerifiedAt(Objects.requireNonNullElse(user.getEmailVerifiedAt(), now));
         endAll(userId, SessionEndReason.PASSWORD_RESET, now);
         securityEvents.record(SecurityEventKind.PASSWORD_RESET, null, userId, null, null);
-        accountMails.writePasswordReset(user.getEmail());
+        accountMails.writePasswordReset(user.getEmail(), removeExternalLogins(userId));
         return true;
+    }
+
+    /** @return whether there was one */
+    private boolean removeExternalLogins(UUID userId) {
+        List<ExternalLogin> logins = externalLoginRepository.findByUserId(userId);
+        externalLoginRepository.deleteAllInBatch(logins);
+        logins.forEach(login -> securityEvents.record(
+                SecurityEventKind.EXTERNAL_LOGIN_REMOVED,
+                null,
+                userId,
+                null,
+                login.getProvider().name()));
+        return !logins.isEmpty();
     }
 
     @Transactional

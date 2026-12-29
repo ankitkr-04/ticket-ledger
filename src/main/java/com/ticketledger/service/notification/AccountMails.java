@@ -67,11 +67,15 @@ public class AccountMails {
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
-    public void writePasswordReset(String email) {
+    /** @param googleRemoved whether the account could be opened with Google before */
+    public void writePasswordReset(String email, boolean googleRemoved) {
+        String google = googleRemoved
+                ? "\nThe login with Google was removed too. You can connect it again: just log in with Google.\n"
+                : "";
         outbox.add(MailKind.PASSWORD_RESET, email, "You have a new password", """
                 The password of your account was replaced with a code from a mail to this address. All devices were
                 logged out.
-                """ + IF_IT_WAS_NOT_YOU);
+                """ + google + IF_IT_WAS_NOT_YOU);
     }
 
     public void writeTokenReused(String email) {

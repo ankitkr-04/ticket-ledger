@@ -28,6 +28,8 @@ public enum SecurityEventKind {
     RECOVERY_CODE_USED,
     /** An account that existed can now be opened with Google too. */
     EXTERNAL_LOGIN_ADDED,
+    /** By a reset of the password. */
+    EXTERNAL_LOGIN_REMOVED,
     /** The password is on a public list. Found at a login. */
     PASSWORD_LEAKED
 }
