@@ -53,12 +53,14 @@ public class ForgottenPasswordService {
 
     /** The password is checked first, so that a refused one does not use up the code. */
     public void reset(ResetPasswordRequest request, Client client) {
-        loginLimits.guardCode(client.address(), () -> {
+        String email = loginLimits.guardCode(client.address(), () -> {
             String newHash = newPasswords.hash(request.newPassword());
             return transactionTemplate.execute(
                     status -> codes.use(request.resetId(), CodePurpose.PASSWORD_RESET, request.code())
-                            .filter(used -> replacePassword(used, newHash)));
+                            .filter(used -> replacePassword(used, newHash))
+                            .map(OneTimeCode::getEmail));
         });
+        loginLimits.endPauseAfterReset(email, client.address());
     }
 
     /** Whoever read the mailbox before may hold a code that would connect their own account at Google again. */

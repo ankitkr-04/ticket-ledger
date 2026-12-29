@@ -168,6 +168,14 @@ public class LoginLimits {
         return result.get();
     }
 
+    /**
+     * Whoever forgot the password has mostly tried too many wrong ones just before, and may log in with the new one at
+     * once. The counters of the whole account and of the whole address stay, because others may have caused them.
+     */
+    public void endPauseAfterReset(String email, String address) {
+        forget(accountAndAddress(email, address));
+    }
+
     /** May run twice at the same time. */
     public int deleteOld() {
         return jdbc.sql("DELETE FROM login_attempts WHERE updated_at < :before")
