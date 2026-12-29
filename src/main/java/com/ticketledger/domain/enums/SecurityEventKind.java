@@ -1,0 +1,20 @@
+package com.ticketledger.domain.enums;
+
+public enum SecurityEventKind {
+    OWNER_CREATED,
+    INVITATION_CREATED,
+    INVITATION_ACCEPTED,
+    INVITATION_REVOKED,
+    ACCESS_GIVEN,
+    ACCESS_TAKEN,
+    ADMIN_REMOVED,
+    /** An ADMIN or OWNER logged in. */
+    PRIVILEGED_LOGIN,
+    /** An admin tried to act in a theatre without having access to it. */
+    ACCESS_REFUSED,
+    TOKEN_REUSED,
+    PASSWORD_CHANGED,
+    LOGGED_OUT_EVERYWHERE,
+    /** Too many wrong passwords. Once for each pause, not for each try. */
+    LOGIN_PAUSED
+}

@@ -1,1 +1,1 @@
-TRUNCATE TABLE payments, booking_seats, bookings, seats, showtimes, seat_tiers, screens, theaters, movies, users, admin_theater_access, login_attempts, sessions, refresh_tokens, idempotency_keys, webhook_events CASCADE;
+TRUNCATE TABLE payments, booking_seats, bookings, seats, showtimes, seat_tiers, screens, theaters, movies, users, admin_theater_access, admin_invitations, admin_invitation_theaters, security_events, login_attempts, sessions, refresh_tokens, idempotency_keys, webhook_events CASCADE;

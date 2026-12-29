@@ -10,5 +10,7 @@ public enum SessionEndReason {
     /** The user changed the password on another device. */
     PASSWORD_CHANGED,
     /** The user ended it from the list of sessions. */
-    REMOVED
+    REMOVED,
+    /** The user became an admin, or is none any more. */
+    RIGHTS_CHANGED
 }

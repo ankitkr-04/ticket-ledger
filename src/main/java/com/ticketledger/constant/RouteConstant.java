@@ -8,8 +8,11 @@ public final class RouteConstant {
 
     public static final String AUTH_PATH = API_BASE + "/auth";
     public static final String BOOKING_PATH = API_BASE + "/bookings";
-    public static final String ADMIN_BOOKING_PATH = API_BASE + "/admin/bookings";
-    public static final String ADMIN_SHOWTIME_PATH = API_BASE + "/admin/showtimes";
+    public static final String ADMIN_PATH = API_BASE + "/admin";
+    public static final String ADMIN_BOOKING_PATH = ADMIN_PATH + "/bookings";
+    public static final String ADMIN_SHOWTIME_PATH = ADMIN_PATH + "/showtimes";
+    public static final String OWNER_PATH = API_BASE + "/owner";
+    public static final String INVITATION_PATH = API_BASE + "/invitations";
     public static final String WEBHOOK_PATH = API_BASE + "/webhooks";
 
     public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";

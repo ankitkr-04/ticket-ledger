@@ -7,6 +7,9 @@ logging:
 ticketledger:
   jwt:
     secret: test-only-secret-that-is-longer-than-32-characters
+  owner:
+    email: ""
+    password: ""
   login:
     cleanup:
       lock-at-least-for: 0s

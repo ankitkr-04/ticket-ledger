@@ -57,6 +57,11 @@ ticketledger:
     customer-idle-time: ${SESSION_CUSTOMER_IDLE_TIME:7d}
     admin-lifetime: ${SESSION_ADMIN_LIFETIME:12h} # Also for the role OWNER.
 
+  owner: # The first one. Only used at a start while there is no active owner.
+    email: ${OWNER_EMAIL:}
+    password: ${OWNER_PASSWORD:}
+    invitation-lifetime: 7d
+
   login:
     parallel-hashes: 4 # Each needs 19 MB.
     hash-wait: 2s

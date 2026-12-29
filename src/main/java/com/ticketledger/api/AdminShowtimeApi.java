@@ -32,8 +32,9 @@ public interface AdminShowtimeApi {
             summary = "Pause a showtime",
             description = "Stops the sale and releases seats that are only held. PAUSED is the only status so far. "
                     + "A repeat with the same key returns the first answer.")
-    @ApiError(value = ErrorCode.THEATER_ACCESS_DENIED, when = "the admin does not manage this theatre")
-    @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
+    @ApiError(
+            value = ErrorCode.SHOWTIME_NOT_FOUND,
+            when = "the showtime is unknown, or in a theatre where you have no access")
     @ApiError(value = ErrorCode.SHOWTIME_HAS_SOLD_TICKETS, when = "tickets were sold, or a refund is not finished")
     @ApiError(value = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")

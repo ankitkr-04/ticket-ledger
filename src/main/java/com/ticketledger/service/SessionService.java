@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.config.JwtProperties;
@@ -201,6 +202,12 @@ public class SessionService {
     public void endAll(UUID userId) {
         userRepository.lockAlsoIfDeleted(userId);
         endAll(userId, SessionEndReason.LOGOUT_ALL, Instant.now());
+    }
+
+    /** The caller holds the lock on the user. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void endAllOfLockedUser(UUID userId, SessionEndReason reason) {
+        endAll(userId, reason, Instant.now());
     }
 
     /**

@@ -4,10 +4,10 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminBookingApi;
+import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.service.AdminAuthorizationService;
@@ -25,13 +25,12 @@ public class AdminBookingController implements AdminBookingApi {
     private final AdminAuthorizationService adminAuthorizationService;
 
     @Override
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<RefundResponse> refundBooking(
             UUID bookingId, AdminRefundRequest request, UUID idempotencyKey) {
 
         log.info("Admin initiated refund for booking: {}", bookingId);
 
-        UUID adminId = adminAuthorizationService.assertBookingAccess(bookingId);
+        UUID adminId = adminAuthorizationService.requireForBooking(TheaterAction.REFUND_BOOKING, bookingId);
 
         RefundResponse response = bookingRefundService.refund(bookingId, request.reason(), adminId, idempotencyKey);
 

@@ -32,7 +32,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private static final String[] PUBLIC_PATHS = {
+    static final String[] PUBLIC_PATHS = {
         RouteConstant.AUTH_PATH + "/login",
         RouteConstant.AUTH_PATH + "/register",
         RouteConstant.AUTH_PATH + "/refresh",
@@ -71,6 +71,11 @@ public class SecurityConfig {
                         // Otherwise the error page of a public request would turn its status into 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
+                        // Here and not on each method, so that a forgotten annotation opens nothing.
+                        .requestMatchers(RouteConstant.ADMIN_PATH + "/**")
+                        .hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers(RouteConstant.OWNER_PATH + "/**")
+                        .hasRole("OWNER")
                         .anyRequest()
                         .authenticated())
                 .build();
