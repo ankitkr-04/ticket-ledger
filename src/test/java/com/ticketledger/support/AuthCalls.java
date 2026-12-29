@@ -74,6 +74,10 @@ public record AuthCalls(RestTestClient client) {
         return post("refresh", Map.of("refreshToken", refreshToken));
     }
 
+    public Answer nonce() {
+        return post("google/nonce", Map.of());
+    }
+
     public Answer forgot(String email) {
         return post("password/forgot", Map.of("email", email));
     }

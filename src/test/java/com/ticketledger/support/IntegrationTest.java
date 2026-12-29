@@ -34,6 +34,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
     Logins.class,
     MailCodes.class,
     LeakedPasswordsStandIn.class,
+    GoogleStandIn.class,
     MailServer.class
 })
 @ActiveProfiles("test")
