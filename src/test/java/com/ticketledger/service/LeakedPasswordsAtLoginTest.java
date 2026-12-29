@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -57,6 +58,7 @@ class LeakedPasswordsAtLoginTest {
     }
 
     @Test
+    @Timeout(5)
     void loginDoesNotWaitAlsoIfAllPlacesAreTaken(CapturedOutput output) {
         var answer = new CountDownLatch(1);
         when(leakedPasswords.isEnabled()).thenReturn(true);
