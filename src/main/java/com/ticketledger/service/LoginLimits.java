@@ -1,9 +1,14 @@
 package com.ticketledger.service;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -16,6 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.ticketledger.config.LoginProperties;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
+import com.ticketledger.domain.entity.User;
+import com.ticketledger.domain.enums.SecurityEventKind;
+import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.util.CryptoUtil;
@@ -33,6 +41,8 @@ public class LoginLimits {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final LoginProperties properties;
+    private final UserRepository userRepository;
+    private final SecurityEvents securityEvents;
 
     /**
      * Runs the check of a password, unless there is a pause. The try is counted before, because otherwise a hundred
@@ -44,14 +54,16 @@ public class LoginLimits {
     public <T> T guard(String email, String address, Supplier<T> check) {
         Counter pair = accountAndAddress(email, address);
         Counter account = within(Kind.ACCOUNT, email, properties.account());
-        Counter ofAddress = within(Kind.ADDRESS, address, properties.address());
-        count(List.of(pair, account, ofAddress));
+        Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
+        List<Counter> paused = count(List.of(pair, account, ofAddress));
 
         T result;
         try {
             result = check.get();
         } catch (RuntimeException failure) {
-            if (!meansWrongPassword(failure)) {
+            if (meansWrongPassword(failure)) {
+                rememberPauses(paused, email);
+            } else {
                 takeBack(List.of(pair, account, ofAddress));
             }
             throw failure;
@@ -68,7 +80,7 @@ public class LoginLimits {
         Duration window = properties.registrations().window();
         count(List.of(new Counter(
                 Kind.REGISTRATION,
-                CryptoUtil.sha256(address),
+                CryptoUtil.sha256(network(address)),
                 properties.registrations().count(),
                 window,
                 (attempts, windowStart, now) -> windowStart.plus(window))));
@@ -89,7 +101,7 @@ public class LoginLimits {
         GrowingPause rule = properties.accountAndAddress();
         return new Counter(
                 Kind.ACCOUNT_AND_ADDRESS,
-                CryptoUtil.sha256(email + "\n" + address),
+                CryptoUtil.sha256(email + "\n" + network(address)),
                 rule.failures(),
                 null,
                 (attempts, windowStart, now) -> now.plus(growingPause(rule, attempts)));
@@ -112,10 +124,15 @@ public class LoginLimits {
         return pause.compareTo(rule.longestPause()) < 0 ? pause : rule.longestPause();
     }
 
-    /** Everybody goes through the counters in the same order, so nobody waits for each other. */
-    private void count(List<Counter> counters) {
-        transactionTemplate.executeWithoutResult(status -> {
+    /**
+     * Everybody goes through the counters in the same order, so nobody waits for each other.
+     *
+     * @return the counters for which this try is the last one before a pause, if it turns out to be wrong
+     */
+    private List<Counter> count(List<Counter> counters) {
+        return transactionTemplate.execute(status -> {
             Instant now = Instant.now();
+            var paused = new ArrayList<Counter>();
             Instant blockedUntil = now;
             for (Counter counter : counters) {
                 State state = lock(counter, now);
@@ -123,12 +140,15 @@ public class LoginLimits {
                 if (until != null && until.isAfter(blockedUntil)) {
                     blockedUntil = until;
                 }
-                save(counter, state, now);
+                if (save(counter, state, now)) {
+                    paused.add(counter);
+                }
             }
             if (blockedUntil.isAfter(now)) {
                 // Also takes back what was counted in the loop: a refused try does not make the pause longer.
                 throw new ApplicationException(ErrorCode.TOO_MANY_ATTEMPTS, Duration.between(now, blockedUntil));
             }
+            return paused;
         });
     }
 
@@ -151,7 +171,8 @@ public class LoginLimits {
                 .single();
     }
 
-    private void save(Counter counter, State state, Instant now) {
+    /** @return whether a pause begins */
+    private boolean save(Counter counter, State state, Instant now) {
         boolean startAgain = counter.window() != null
                 && (state.blockedUntil() != null
                         || !state.windowStart().plus(counter.window()).isAfter(now));
@@ -174,6 +195,37 @@ public class LoginLimits {
                 .param("kind", counter.kind().name())
                 .param("key", counter.keyHash())
                 .update();
+        return blockedUntil != null;
+    }
+
+    /** Only after the password was found wrong, because a right one ends the pause before it began. */
+    private void rememberPauses(List<Counter> paused, String email) {
+        if (paused.isEmpty()) {
+            return;
+        }
+        UUID userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+        transactionTemplate.executeWithoutResult(status -> paused.forEach(counter -> securityEvents.record(
+                SecurityEventKind.LOGIN_PAUSED,
+                null,
+                counter.kind() == Kind.ADDRESS ? null : userId,
+                null,
+                counter.kind().name())));
+    }
+
+    /**
+     * A customer of a provider gets at least a /64 network of IPv6, and could otherwise use another address for each
+     * try. An address that is none counts as it is.
+     */
+    private static String network(String address) {
+        int zone = address.indexOf('%');
+        try {
+            InetAddress parsed = InetAddress.ofLiteral(zone < 0 ? address : address.substring(0, zone));
+            return parsed instanceof Inet6Address
+                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, 8) + "/64"
+                    : parsed.getHostAddress();
+        } catch (IllegalArgumentException e) {
+            return address;
+        }
     }
 
     /** No try passes during a pause. So if there is one now, it began while this try ran, and one try less ends it. */

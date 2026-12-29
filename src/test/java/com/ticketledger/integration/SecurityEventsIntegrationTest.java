@@ -104,6 +104,19 @@ class SecurityEventsIntegrationTest {
     }
 
     @Test
+    void pauseForAnUnknownEmailNamesNobody() {
+        for (int i = 0; i < 5; i++) {
+            api.post(null, "/api/v1/auth/login", Map.of("email", "nobody@example.com", "password", "Wrong Pass 12345"));
+        }
+
+        assertThat(events()).containsExactly("LOGIN_PAUSED");
+        assertThat(jdbc.queryForList("SELECT e::text FROM security_events e WHERE subject_id IS NULL", String.class))
+                .singleElement()
+                .asString()
+                .doesNotContain("nobody");
+    }
+
+    @Test
     void lastTryBeforeAPauseThatSucceedsIsNoPause() {
         for (int i = 0; i < 4; i++) {
             login("Wrong Pass 12345");
