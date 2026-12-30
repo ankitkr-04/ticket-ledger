@@ -344,7 +344,7 @@ key.setResponseBody(objectMapper.valueToTree(sanitized));
 ##  Cross-Reference
 
 - **API Usage:** See [05_api_contracts.md](../architecture/005_api_contracts.md#1-idempotency)
-- **Database Schema:** See [04_database_schema.md](../architecture/004_database_schema.md#idempotency_keys)
+- **Database Schema:** See [04_database_schema.md](../architecture/004_database_schema.md#3-idempotency_keys--request-deduplication)
 - **Error Handling:** See [06_error_handling.md](../architecture/006_error_handling.md) (IDEMPOTENCY_CONFLICT)
 - **Implementation:** See `IdempotencyService.java` and `IdempotencyFilter.java`
 
