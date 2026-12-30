@@ -19,6 +19,8 @@ Three promises hold in every case:
 | The server dies before the commit | PostgreSQL rolls back. Nothing was held. |
 | The server dies after the commit, before the answer | The client repeats with the same key and gets the stored answer. |
 | The same request arrives twice at once | The second waits for the first and gets the same answer. |
+| One customer books twice in a show at once, with two keys | The second waits, and is told about the unpaid booking of the first. |
+| The show is moved, or a price changes, while the customer chooses | 409 with the new value. Nothing is held. |
 
 ### While the customer pays
 
@@ -40,7 +42,7 @@ Three promises hold in every case:
 | The payment is not one of ours | Without our payment ID it is ignored. With an ID that we do not have, a person is told. |
 | The amount or the currency is wrong | No ticket, and the seats are released. The refund is stored as `NEEDS_PERSON`, and a person is told once. We do not pay back by ourselves, because this should never happen. |
 | The account of the customer is deleted | No ticket. The seats are released, and the money goes back by itself. |
-| The booking is neither held nor expired | The payment is recorded, and a person is told. |
+| The booking is neither held, expired nor cancelled | The payment is recorded, and a person is told. |
 | "Failed" arrives after "succeeded" | The payment stays paid. Only the try is stored. |
 | The payment succeeds after the hold ran out | [The seats if all are still free, otherwise the money back.](#late-payments) |
 | The customer is charged twice | [The second payment goes back by itself.](#charged-twice) |
@@ -51,6 +53,20 @@ Each try to pay is kept in `payment_attempts`, also if its message comes late or
 #### Charged twice
 
 A message about a successful payment names another Stripe ID than the one we opened. This should not happen, because a booking has one payment. If it does, the charge gets a row of its own in `payments`, and a refund of the kind `DUPLICATE_PAYMENT` that is sent after the commit. It never gives a ticket, and never changes the booking, its seats or the first payment, whatever state they are in. If it cannot be paid back, a person is told, and the alert says that the ticket is not affected.
+
+### While the customer cancels
+
+This is about a booking that is [not paid](booking-lifecycle.md#from-click-to-ticket). The payment is closed at Stripe before the seats are free.
+
+| What happens | What we do |
+|---|---|
+| Stripe does not answer, or cannot say that the payment is closed | 503. The booking and the seats stay as they are, because money could still come. The customer tries again, or the hold runs out. |
+| Stripe says that it is paid | The booking is confirmed, and the customer gets 409. |
+| The webhook or the job at the end of the hold is faster | The second look at the booking finds that. The customer gets 409, and the seats are released only once. |
+| The payment is being opened in another window at the same time | That window gets 409 and no secret. The ID is stored, and a job closes the payment. |
+| The server dies after Stripe has closed the payment | The booking is still held. Cancelling again works, and otherwise the hold runs out. |
+| The customer cancels twice | The same answer. |
+| Money arrives all the same | It goes back by itself, also if the seats are still free: the customer did not want them any more. The next customer keeps the seat. A wrong amount goes to a person. |
 
 ### While money goes back
 
@@ -141,6 +157,7 @@ flowchart TD
 ```
 
 - **All or nothing:** if one of several seats is taken, Anna gets all of the money back and no seat.
+- **Blocked by the theatre:** counts as taken. The money goes back, and the seat stays blocked.
 - **Paused or begun:** the money always goes back, also if the seats are free. This holds too if the customer paid in time and we learn of it only now: they never got a confirmation.
 - **The refund is saved with the decision and sent after the commit.** So a slow Stripe never keeps the seats locked, and a server that stops loses nothing.
 - **Traces:** `system_cancellation_reason` of the booking says why, and the audit log has an entry `AUTO_RECLAMATION_CONFLICT`.
@@ -153,6 +170,10 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 |---|---|
 | `ConcurrencyIntegrationTest` | Simultaneous bookings, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, the lock order, the database guard |
+| `BookingCancellationIntegrationTest` | Cancelling against a webhook, the job and the opening of a payment, a silent Stripe, late money |
+| `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits, two requests of one customer |
+| `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
+| `HiddenRowsIntegrationTest` | Refunds and late payments after theatre, screen, movie and show were deleted |
 | `PaymentOpeningIntegrationTest` | Opening twice, at once, by somebody else, too late, with a silent Stripe |
 | `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Holds that run out: each answer of Stripe, the 30 seconds, the extra 5 minutes |
 | `PaymentFollowUpIntegrationTest` | Payments after a pause or a silent Stripe, and their late money |
