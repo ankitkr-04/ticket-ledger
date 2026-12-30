@@ -80,7 +80,7 @@ The show is cancelled first, and then a job ends its bookings one by one ([why](
 | Somebody pays at this moment | If the show is cancelled already, there is no ticket and the money goes back. If the ticket came first, the job finds it and pays it back. |
 | A payment is still open | The follow-up job closes it. Money that comes before goes back. |
 | The customer cancels before the job has come to the booking | The same refund as by the job, also after the limit for cancelling. |
-| A refund was running already | It goes on, and there is no second one. If Stripe refuses it, a person has to act. |
+| A refund was running already | It goes on, and there is no second one. The customer gets one mail that the show is cancelled. If Stripe refuses the refund, a person has to act. |
 | Stripe refuses the money for a cancelled show | `NEEDS_PERSON`. The ticket is never valid again. |
 
 ### While money goes back
@@ -110,6 +110,7 @@ If Stripe cannot pay, the owner pays in another way and [settles the refund](ope
 | What happens | What we do |
 |---|---|
 | Stripe has paid after all | We ask once more before we save anything. The refund is finished as paid by Stripe, and the owner is told `ALREADY_PAID`. |
+| Stripe has paid only a part | 409 with the part and the rest, and nothing changes until the owner confirms. |
 | Stripe still works on it, or gives no clear answer | 503, and nothing changes. |
 | Two people settle at once, or Stripe's message comes in between | The first one counts. The other gets 409. |
 | Stripe reports a refund after it was settled | Nothing changes, but a person is told that the customer may be paid twice. If the refund at Stripe was the one named when settling, that is no surprise. |

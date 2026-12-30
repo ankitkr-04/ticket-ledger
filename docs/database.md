@@ -52,7 +52,7 @@ erDiagram
 | `showtimes` | `free_at` is the end and the break, so the next show may begin then. `hold_minutes` is empty as long as the setting counts. `cancelled_at` and `cancel_reason` are there exactly when the show is `CANCELLED`; customers read the reason. |
 | `seats` | One row per seat **per showtime**, copied from `screen_seats` when the show is created. This is the row that gets locked. |
 | `showtime_prices` | What a seat type costs in one show, taken from the price list when the show is created. New holds read it from here. |
-| `bookings` | Never deleted. `locked_until` is the end of the hold. |
+| `bookings` | Never deleted. `locked_until` is the end of the hold. With `REFUND_INITIATED`, `system_cancellation_reason` means that the customer was told that the show is cancelled. |
 | `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. |
 | `payment_attempts` | One row for each time that a customer tried to pay: the provider's code, and whose fault it was. No card and no customer data. |

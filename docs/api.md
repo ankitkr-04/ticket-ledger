@@ -245,7 +245,7 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`. Ask for
 
 `/cities`, `/movies`, `/showtimes`, `/showtimes/{id}`: each answer has the names or IDs for the next call. Nobody needs a token. Upper and lower case do not matter in `city` and `title`.
 
-Lists contain only shows that a customer can book. A draft or a deleted show answers 404, like one that does not exist. A show that is paused or cancelled, or has begun, can still be read by its ID, so that old links work; `onSale` is false then.
+Lists contain only shows that a customer can book. A draft or a deleted show answers 404, like one that does not exist. A show that is paused or cancelled, or has begun, can still be read by its ID, so that old links work; `onSale` is false then, and `cancelled` says whether it was cancelled.
 
 A show also names `maxSeatsPerCustomer`, and `cancelBefore`: until how many seconds before the start its theatre lets customers [cancel a ticket](#cancelling).
 
@@ -464,7 +464,8 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | Answer | Meaning |
 |---|---|
 | `200`, `SETTLED` | Saved. The booking is `REFUNDED`, its seats are free, and the customer gets a mail. After a second charge, the ticket stays as it is. |
-| `200`, `ALREADY_PAID` | The payment provider has paid after all, and that was saved instead. If you have paid too, the customer has the money twice. |
+| `200`, `ALREADY_PAID` | The payment provider has paid everything after all, in one refund or in several, and that was saved instead. If you have paid too, the customer has the money twice. |
+| `409 WARNING_NOT_CONFIRMED` | The provider has paid a part already: `context.alreadyPaid` and `context.rest`. Pay only the rest. Then send the request again with `"understood": true`. |
 | `409 REFUND_NOT_OPEN_FOR_SETTLING` | It is still running, finished, or settled already; `context.status` says which. |
 | `503 PAYMENT_PROVIDER_UNAVAILABLE` | The provider still works on it or gives no clear answer. Nothing has changed. Try again later, and do not pay a second time. |
 

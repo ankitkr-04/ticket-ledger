@@ -23,7 +23,6 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 
 **Shows**
 
-- The public answer about a show does not say that it is cancelled, only that it is not on sale.
 - A cancelled show cannot be deleted, and until its end it keeps its theatre, screen and movie from being deleted.
 - A movie that is added twice is there twice. Nobody is warned.
 - A show is on sale until the minute it begins. The sale cannot be closed earlier.

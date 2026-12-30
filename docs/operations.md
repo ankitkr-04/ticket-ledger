@@ -116,7 +116,7 @@ The table `security_events` says who changed rights, and what looks like an atta
 
 ### Who is still owed money
 
-`GET /api/v1/owner/refunds?needsPerson=true` lists the refunds that wait for you, with the IDs at the payment provider in `atProvider`. An alert was sent for each one, to the admin who asked for the refund or to `ADMIN_ALERT_EMAIL`. All others go on by themselves.
+`GET /api/v1/owner/refunds?needsPerson=true` lists the refunds that wait for you, with the IDs at the payment provider in `atProvider`. An alert was sent for each one to `ADMIN_ALERT_EMAIL`, because only the owner can settle it. The admin who asked for a refund hears only that it was refused and the ticket is valid again. All others go on by themselves.
 
 To solve a case:
 
@@ -132,6 +132,7 @@ To solve a case:
 This needs a code of the authenticator app from the last 5 minutes. It ends the booking, frees seats that were still sold, writes to the customer that the money is paid back, and stands in the log as `SETTLE_REFUND`. After a second charge (`DUPLICATE_PAYMENT`), the booking and its seats stay as they are. All answers are in the [API guide](api.md#settling-a-refund-by-hand).
 
 - **Settle only after the customer has the full amount.** We believe you, and it cannot be undone.
+- **With `409 WARNING_NOT_CONFIRMED`, a part is paid already.** The answer names that part and the rest. Pay only the rest, and send the request again with `"understood": true`.
 - **With `503`, do not pay.** Stripe still works on the refund, or gives no clear answer. Try again later.
 - If you get the alert "A customer may be paid twice", Stripe has paid a refund after you had settled it. Compare both payments.
 
