@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,8 +28,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.gateway.ProviderRefund;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
+import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
@@ -175,11 +179,19 @@ class RefundSettlementIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"running", "unclear", "refused", "silent"})
+    @ValueSource(strings = {"running", "less money", "unclear", "refused", "silent"})
     void withoutAClearAnswerNothingChanges(String provider) {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         switch (provider) {
             case "running" -> steps.stripeLists(GatewayStatus.PENDING);
+            case "less money" ->
+                doAnswer(call -> {
+                            RefundOrder order = call.getArgument(0);
+                            return Optional.of(new Accepted(new ProviderRefund(
+                                    "re_1", order.refundId(), null, GatewayStatus.SUCCEEDED, BigDecimal.ONE, null)));
+                        })
+                        .when(gateway)
+                        .findRefund(any());
             case "unclear" ->
                 doReturn(Optional.of(new Unclear("timeout"))).when(gateway).findRefund(any());
             case "refused" ->

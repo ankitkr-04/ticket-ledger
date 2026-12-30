@@ -286,6 +286,18 @@ class ShowCancellationIntegrationTest {
     }
 
     @Test
+    void twoAdminsAtOnceCancelOnce() throws Exception {
+        List<Answer> answers = AtOnce.run(
+                List.of(() -> cancel(UUID.randomUUID(), REASON), () -> cancel(UUID.randomUUID(), "Too few guests")));
+
+        assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
+        assertThat(answers).extracting(Answer::code).contains("SHOWTIME_ALREADY_CANCELLED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM admin_audit_log WHERE action = 'CANCEL_SHOWTIME'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
     void otherShowsStayAsTheyAre() {
         Ticket ticket = bookings.ticket();
         jdbc.update(
