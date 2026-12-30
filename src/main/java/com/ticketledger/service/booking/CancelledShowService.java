@@ -21,8 +21,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Ends the bookings of cancelled shows, or tells the customer if a refund runs already, each in its own transaction and in the usual lock order. Nothing remembers how
- * far it came: it looks for bookings that still wait, so it can stop anywhere, and run twice at the same time.
+ * Ends the bookings of cancelled shows, and tells the customers whose refund runs already. Each has its own
+ * transaction, in the usual lock order. Nothing remembers how far it came: it looks for bookings that still wait, so it
+ * can stop anywhere, and run twice at the same time.
  */
 @Service
 @RequiredArgsConstructor
