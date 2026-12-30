@@ -10,7 +10,7 @@ This document defines the **privileged Control Plane API** for TicketLedger. The
 * **Auth:** Requires `Authorization: Bearer <admin-jwt>` with `role = ADMIN`
 * **Scope Check:** All `WRITE` operations automatically enforce **Theater Scope**
     * **Invariant:** Admin must have an entry in `admin_theater_access` for the target resource's theater
-    * **Failure:** Returns `403 THEATER_ACCESS_DENIED` immediately (no DB locks acquired)
+    * **Failure:** Returns the same `404` as for a resource that does not exist, immediately (no DB locks acquired)
 
 ### ✅ This file contains:
 
@@ -151,7 +151,7 @@ Authorization: Bearer <admin-jwt>
 ```
 1. Resolve theaterId from path parameter
 2. Query admin_theater_access: WHERE user_id = :adminId AND theater_id = :theaterId AND revoked_at IS NULL
-3. If not found → 403 THEATER_ACCESS_DENIED
+3. If not found → 404, as if it did not exist
 4. If found → proceed with screen creation
 ```
 
@@ -206,8 +206,7 @@ Content-Type: application/json
 | ------ | ----------------------- | ----------------------------------------------- |
 | `400`  | `INVALID_REQUEST`       | Missing required fields                         |
 | `401`  | `UNAUTHORIZED`          | Missing or invalid admin token                  |
-| `403`  | `THEATER_ACCESS_DENIED` | Admin does not have access to this theater      |
-| `404`  | `THEATER_NOT_FOUND`     | Theater does not exist                          |
+| `404`  | `THEATER_NOT_FOUND`     | Theater does not exist, or not for this admin |
 | `409`  | `SCREEN_ALREADY_EXISTS` | Screen with this name already exists in theater |
 
 ---
@@ -225,7 +224,7 @@ Content-Type: application/json
 1. Resolve screenId from path parameter
 2. Query screens table: SELECT theater_id FROM screens WHERE id = :screenId
 3. Query admin_theater_access for resolved theater_id
-4. If no access → 403 THEATER_ACCESS_DENIED
+4. If no access → 404, as if it did not exist
 ```
 
 **Headers:**
@@ -280,8 +279,7 @@ Content-Type: application/json
 | ------ | ----------------------- | --------------------------------------- |
 | `400`  | `INVALID_REQUEST`       | Missing required fields                 |
 | `401`  | `UNAUTHORIZED`          | Missing or invalid admin token          |
-| `403`  | `THEATER_ACCESS_DENIED` | Admin does not manage this screen       |
-| `404`  | `SCREEN_NOT_FOUND`      | Screen does not exist                   |
+| `404`  | `SCREEN_NOT_FOUND`      | Screen does not exist, or not for this admin |
 | `404`  | `MOVIE_NOT_FOUND`       | Movie does not exist                    |
 | `409`  | `SCREEN_CONFLICT`       | Screen already has overlapping showtime |
 
@@ -305,7 +303,7 @@ Content-Type: application/json
 1. Resolve showtimeId from path parameter
 2. Query showtimes → screens: SELECT theater_id FROM screens WHERE id = (SELECT screen_id FROM showtimes WHERE id = :showtimeId)
 3. Query admin_theater_access for resolved theater_id
-4. If no access → 403 THEATER_ACCESS_DENIED
+4. If no access → 404, as if it did not exist
 ```
 
 **Headers:**
@@ -362,8 +360,7 @@ Content-Type: application/json
 | ------ | ------------------------- | ---------------------------------------------- |
 | `400`  | `INVALID_REQUEST`         | Invalid status value                           |
 | `401`  | `UNAUTHORIZED`            | Missing or invalid admin token                 |
-| `403`  | `THEATER_ACCESS_DENIED`   | Admin does not manage this showtime            |
-| `404`  | `SHOWTIME_NOT_FOUND`      | Showtime does not exist                        |
+| `404`  | `SHOWTIME_NOT_FOUND`      | Showtime does not exist, or not for this admin |
 | `409`  | `SHOWTIME_ALREADY_PAUSED` | Attempting to pause an already paused showtime |
 
 **Kill Switch Behavior:**
@@ -396,7 +393,7 @@ When status is set to `PAUSED`, the system atomically:
 0. PRE-FLIGHT: Validate theater access BEFORE acquiring locks
    - Resolve booking → showtime → screen → theater
    - Query admin_theater_access for resolved theater_id
-   - If no access → 403 THEATER_ACCESS_DENIED (immediate return, no locks)
+   - If no access → 404, as if it did not exist (immediate return, no locks)
    - If access granted → proceed to transaction
 ```
 
@@ -455,8 +452,7 @@ Content-Type: application/json
 | ------ | -------------------------- | ----------------------------------------------------- |
 | `400`  | `INVALID_REQUEST`          | Missing required fields                               |
 | `401`  | `UNAUTHORIZED`             | Missing or invalid admin token                        |
-| `403`  | `THEATER_ACCESS_DENIED`    | Admin does not manage this booking's theater          |
-| `404`  | `BOOKING_NOT_FOUND`        | Booking does not exist                                |
+| `404`  | `BOOKING_NOT_FOUND`        | Booking does not exist, or not for this admin |
 | `409`  | `INVALID_STATE_TRANSITION` | Booking not in refundable state (CONFIRMED/COMPLETED) |
 | `409`  | `REFUND_ALREADY_PENDING`   | Another refund request is already being processed     |
 | `409`  | `IDEMPOTENCY_CONFLICT`     | Same key used with different request body             |
@@ -524,7 +520,6 @@ stateDiagram-v2
 
 | Code                      | HTTP Status | Message                                            | Context Fields        | When Triggered                   |
 | ------------------------- | ----------- | -------------------------------------------------- | --------------------- | -------------------------------- |
-| `THEATER_ACCESS_DENIED`   | 403         | You do not have permission to manage this theater. | `theaterId`           | Admin lacks theater access       |
 | `THEATER_NOT_FOUND`       | 404         | Theater does not exist.                            | `theaterId`           | Invalid theater ID               |
 | `THEATER_ALREADY_EXISTS`  | 409         | Theater with this name and city already exists.    | `name`, `city`        | Duplicate theater                |
 | `SCREEN_ALREADY_EXISTS`   | 409         | Screen with this name already exists in theater.   | `screenName`          | Duplicate screen name in theater |

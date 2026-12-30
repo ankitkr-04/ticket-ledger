@@ -106,11 +106,11 @@ To avoid cross-tenant data leakage and preserve clear audit boundaries:
 | Role | Scope | Allowed Observability Surface |
 | :--- | :--- | :--- |
 | `ADMIN` | Theater-scoped | Theater business operations and theater-scoped APIs only |
-| `OWNER` | Platform-scoped | `/actuator/**` for system health, metrics, and Prometheus |
+| `OWNER` | Platform-scoped | Security log of the platform. Metrics are not part of the API. |
 
 **Policy:**
-- `/actuator/health` remains public for liveness/readiness checks.
-- All other Actuator endpoints are restricted to `OWNER`.
+- `/livez` and `/readyz` on the port of the API are public for liveness/readiness checks.
+- `/actuator/**` is on a port of its own (8081) without a login, because a monitoring program cannot log in. Only the same computer reaches it by default.
 - `OWNER` is not a shortcut for theater business write operations; booking/refund/showtime write flows remain theater-admin scoped.
 
 ### 3.1 Core Components

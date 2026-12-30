@@ -1,5 +1,6 @@
 package com.ticketledger.service;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -74,7 +75,7 @@ public class FirstOwner implements ApplicationRunner {
             return;
         }
         if (userRepository.existsByEmail(email)) {
-            // Emails are not confirmed, so a stranger could have registered this one and waited.
+            // It can be older than the rule that emails are confirmed, so a stranger could have registered it.
             log.error("No owner was created: OWNER_EMAIL already belongs to an account. Choose another email.");
             return;
         }
@@ -83,6 +84,7 @@ public class FirstOwner implements ApplicationRunner {
         owner.setEmail(email);
         owner.setPasswordHash(passwordHash);
         owner.setRole(UserRole.OWNER);
+        owner.setEmailVerifiedAt(Instant.now()); // Whoever sets up the application vouches for it.
         User saved = userRepository.saveAndFlush(owner);
         securityEvents.record(SecurityEventKind.OWNER_CREATED, null, saved.getId(), null, null);
         log.info("The first owner {} was created. OWNER_PASSWORD can be removed now.", saved.getId());

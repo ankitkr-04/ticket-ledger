@@ -19,6 +19,7 @@ import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AdminRightsService;
 import com.ticketledger.service.InvitationService;
 import com.ticketledger.service.SecurityEvents;
+import com.ticketledger.service.secondfactor.SecondFactors;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +29,7 @@ public class OwnerController implements OwnerApi {
 
     private final InvitationService invitationService;
     private final AdminRightsService adminRightsService;
+    private final SecondFactors secondFactors;
     private final SecurityEvents securityEvents;
 
     @Override
@@ -70,6 +72,13 @@ public class OwnerController implements OwnerApi {
     public ResponseEntity<Void> takeAccess(
             UUID theaterId, UUID userId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         adminRightsService.take(theaterId, userId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> removeAuthenticator(
+            UUID userId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        secondFactors.removeOfOther(userId, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 

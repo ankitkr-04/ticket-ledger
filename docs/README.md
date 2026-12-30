@@ -7,7 +7,7 @@ Pick the page that matches what you want to do. These pages describe the code as
 | Run the project and change code | [Getting started](getting-started.md) |
 | Call the API from an app or a frontend | [API guide](api.md) |
 | Understand how a booking moves from hold to ticket | [Booking lifecycle](booking-lifecycle.md) |
-| Know what happens when something breaks | [Failure recovery](failure-recovery.md) |
+| Know what happens when something breaks, or a mail does not arrive | [Failure recovery](failure-recovery.md) |
 | Look up tables, constraints and indexes | [Database](database.md) |
 | Deploy, configure, monitor or repair it | [Operations](operations.md) |
 | Build the next feature | [Roadmap](roadmap.md) |
@@ -16,15 +16,16 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 012 are newer and right. Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 015 are newer and right. 016 is agreed but not built. Known differences:
 
 | Document | What is different today |
 |---|---|
 | [002 Lifecycle states](architecture/002_lifecycle_states.md) | Nobody is displaced any more, see [decision 008](decisions/008_late_payments_never_displace.md) |
 | [003 Sequence flows](architecture/003_sequence_flows.md) | Flows E and F are not built. The payment is opened with a call of its own, see [decision 011](decisions/011_payments_are_closed_before_seats_are_freed.md), and the same call replaces flow A.1. |
-| [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
+| [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). Admin work also needs an [authenticator app](decisions/015_admin_work_needs_an_authenticator_app.md). |
 | [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. The format changed too, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |
-| [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt. A login is a session in the database, and each request checks it, see [decision 012](decisions/012_sessions_are_checked_in_the_database.md). |
+| [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt. A login is a session in the database, and each request checks it, see [decision 012](decisions/012_sessions_are_checked_in_the_database.md). An account needs a [confirmed email](decisions/014_an_account_needs_a_confirmed_email.md). |
+| [004 Notifications](decisions/004_event_driven_notifications.md) | A mail is saved with the change and is not lost any more, see [decision 013](decisions/013_mails_are_rows_in_the_database.md) |
 | [003 Concurrency](decisions/003_concurrency_model.md) | Since Java 24, `synchronized` no longer pins a virtual thread |
 | [005 Observability](decisions/005_observability_strategy.md) | There is one request ID per request, but no tracing and no JSON logs |
 

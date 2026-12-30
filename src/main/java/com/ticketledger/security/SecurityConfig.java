@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -26,6 +27,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.ticketledger.config.CorsProperties;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.service.secondfactor.SecondFactorCheck;
 
 import lombok.RequiredArgsConstructor;
 
@@ -42,13 +44,27 @@ public class SecurityConfig {
     static final String[] PUBLIC_PATHS = {
         RouteConstant.AUTH_PATH + "/login",
         RouteConstant.AUTH_PATH + "/register",
+        RouteConstant.AUTH_PATH + "/register/confirm",
+        RouteConstant.AUTH_PATH + "/register/resend",
+        RouteConstant.AUTH_PATH + "/password/forgot",
+        RouteConstant.AUTH_PATH + "/password/reset",
         RouteConstant.AUTH_PATH + "/refresh",
+        RouteConstant.GOOGLE_PATH,
+        RouteConstant.GOOGLE_PATH + "/nonce",
+        RouteConstant.GOOGLE_PATH + "/confirm",
         RouteConstant.WEBHOOK_PATH + "/**", // Stripe signs its calls instead
         "/livez", // For load balancers
         "/readyz",
         "/swagger-ui/**", // Swagger is only switched on in the dev profile
         "/swagger-ui.html",
         "/v3/api-docs/**",
+    };
+
+    private static final String[] DANGEROUS_FOR_THE_ACCOUNT = {
+        RouteConstant.AUTH_PATH + "/password",
+        RouteConstant.AUTH_PATH + "/authenticator",
+        RouteConstant.AUTH_PATH + "/recovery-codes",
+        RouteConstant.INVITATION_PATH + "/accept",
     };
 
     private final JwtUserConverter jwtUserConverter;
@@ -80,19 +96,35 @@ public class SecurityConfig {
 
     @Bean
     @Order(3)
-    public SecurityFilterChain apiChain(HttpSecurity http) {
+    public SecurityFilterChain apiChain(HttpSecurity http, SecondFactorCheck secondFactorCheck) {
+        var secondFactor = new SecondFactorRules(secondFactorCheck);
         return withToken(stateless(http))
                 .authorizeHttpRequests(requests -> requests
                         // Otherwise the error page of a public request would turn its status into 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
                         // Here and not on each method, so that a forgotten annotation opens nothing.
+                        .requestMatchers(HttpMethod.POST, RouteConstant.ADMIN_BOOKING_PATH + "/*/refund")
+                        .access(secondFactor.shownNow("ADMIN", "OWNER"))
                         .requestMatchers(RouteConstant.ADMIN_PATH + "/**")
-                        .hasAnyRole("ADMIN", "OWNER")
+                        .access(secondFactor.shown("ADMIN", "OWNER"))
+                        .requestMatchers(HttpMethod.GET, RouteConstant.OWNER_PATH + "/**")
+                        .access(secondFactor.shown("OWNER"))
+                        // Whatever changes something here is about rights.
                         .requestMatchers(RouteConstant.OWNER_PATH + "/**")
-                        .hasRole("OWNER")
+                        .access(secondFactor.shownNow("OWNER"))
+                        .requestMatchers(HttpMethod.POST, DANGEROUS_FOR_THE_ACCOUNT)
+                        .access(secondFactor.shownNowByWhoeverHasAnApp())
+                        .requestMatchers(HttpMethod.DELETE, RouteConstant.AUTH_PATH + "/authenticator")
+                        .access(secondFactor.shownNowByWhoeverHasAnApp())
+                        // The only two for a login that still needs the code of the app.
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                RouteConstant.AUTH_PATH + "/second-factor",
+                                RouteConstant.AUTH_PATH + "/logout")
+                        .authenticated()
                         .anyRequest()
-                        .authenticated())
+                        .hasAnyRole(SecondFactorRules.EVERY_ROLE))
                 .build();
     }
 

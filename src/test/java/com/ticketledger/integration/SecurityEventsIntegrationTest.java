@@ -16,6 +16,7 @@ import com.ticketledger.service.LoginLimits;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 /** What happens at login and to sessions is remembered. Rights have their events in the tests of their own. */
 @IntegrationTest
@@ -31,6 +32,9 @@ class SecurityEventsIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private Logins logins;
+
+    @Autowired
     private LoginLimits limits;
 
     private ApiCalls api;
@@ -38,7 +42,7 @@ class SecurityEventsIntegrationTest {
     @BeforeEach
     void register() {
         api = new ApiCalls(client);
-        api.post(null, "/api/v1/auth/register", Map.of("email", EMAIL, "password", PASSWORD));
+        logins.register(EMAIL, PASSWORD, null);
     }
 
     @Test
@@ -131,7 +135,7 @@ class SecurityEventsIntegrationTest {
     @Test
     void addressesOfOneIpv6NetworkCountTogether() {
         for (int i = 1; i <= 20; i++) {
-            limits.countRegistration("2001:db8:0:7:0:0:0:" + Integer.toHexString(i));
+            limits.countCodeRequest(null, "2001:db8:0:7:0:0:0:" + Integer.toHexString(i));
         }
 
         assertThat(isRefused("2001:db8:0:7:ffff:ffff:ffff:ffff")).isTrue();
@@ -145,7 +149,7 @@ class SecurityEventsIntegrationTest {
     @Test
     void ipv4AddressesCountSingly() {
         for (int i = 1; i <= 20; i++) {
-            limits.countRegistration("192.0.2.1");
+            limits.countCodeRequest(null, "192.0.2.1");
         }
 
         assertThat(isRefused("192.0.2.1")).isTrue();
@@ -154,7 +158,7 @@ class SecurityEventsIntegrationTest {
 
     private boolean isRefused(String address) {
         try {
-            limits.countRegistration(address);
+            limits.countCodeRequest(null, address);
             return false;
         } catch (ApplicationException e) {
             return true;

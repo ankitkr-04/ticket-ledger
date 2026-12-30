@@ -17,12 +17,16 @@ import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 @IntegrationTest
 class AdminSecurityIntegrationTest {
 
     @Autowired
     private RestTestClient restClient;
+
+    @Autowired
+    private Logins logins;
 
     // From seed_admin_security.sql: admin A manages theatre A, admin B manages theatre B.
     private static final UUID SHOWTIME_A_ID = UUID.fromString("01937b5c-6666-7000-8000-00000000000a");
@@ -84,6 +88,7 @@ class AdminSecurityIntegrationTest {
     }
 
     private String login(String email, String password) {
+        logins.confirmEmail(email);
         LoginRequest loginRequest = new LoginRequest(email, password);
         AuthResponse response = restClient
                 .post()
@@ -97,6 +102,7 @@ class AdminSecurityIntegrationTest {
                 .getResponseBody();
 
         assertThat(response).isNotNull();
+        logins.showSecondFactor(email);
         return response.accessToken();
     }
 }

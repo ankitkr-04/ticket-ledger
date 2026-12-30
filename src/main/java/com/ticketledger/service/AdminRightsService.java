@@ -1,6 +1,7 @@
 package com.ticketledger.service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import com.ticketledger.dto.AdminResponse.TheaterName;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,7 @@ public class AdminRightsService {
     private final AdminTheaterAccessRepository accessRepository;
     private final SessionService sessionService;
     private final SecurityEvents securityEvents;
+    private final AccountMails accountMails;
     private final AdminProperties adminProperties;
 
     /** @param cursor the last ID of the page before, or null */
@@ -87,11 +90,14 @@ public class AdminRightsService {
     /** Taking it again changes nothing. */
     @Transactional
     public void take(UUID theaterId, UUID userId, UUID ownerId) {
-        lockUser(userId);
+        User user = lockUser(userId);
         requireTheater(theaterId);
         accessRepository.findActiveOfUser(userId).stream()
                 .filter(access -> access.getTheater().getId().equals(theaterId))
-                .forEach(access -> revoke(access, userId, ownerId));
+                .forEach(access -> {
+                    revoke(access, userId, ownerId);
+                    accountMails.writeRightsTaken(user.getEmail(), access.getTheater());
+                });
     }
 
     /** The person becomes a customer again. What they did as an admin stays in the audit log. */
@@ -105,6 +111,7 @@ public class AdminRightsService {
         accessRepository.findActiveOfUser(userId).forEach(access -> revoke(access, userId, ownerId));
         sessionService.endAllOfLockedUser(userId, SessionEndReason.RIGHTS_CHANGED);
         securityEvents.record(SecurityEventKind.ADMIN_REMOVED, ownerId, userId, null, null);
+        accountMails.writeNoLongerAdmin(user.getEmail());
     }
 
     /** The caller holds the lock on the user. */
@@ -113,6 +120,7 @@ public class AdminRightsService {
         Set<UUID> existing = accessRepository.findActiveOfUser(user.getId()).stream()
                 .map(access -> access.getTheater().getId())
                 .collect(Collectors.toSet());
+        var given = new ArrayList<Theater>();
         for (Theater theater : theaterRepository.findAllById(theaterIds)) {
             if (existing.contains(theater.getId())) {
                 continue;
@@ -123,6 +131,10 @@ public class AdminRightsService {
             access.setGrantedBy(givenBy);
             accessRepository.save(access);
             securityEvents.record(SecurityEventKind.ACCESS_GIVEN, givenBy, user.getId(), theater.getId(), null);
+            given.add(theater);
+        }
+        if (!given.isEmpty()) {
+            accountMails.writeRightsGiven(user.getEmail(), given);
         }
     }
 

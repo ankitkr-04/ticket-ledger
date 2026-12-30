@@ -27,7 +27,9 @@ logging:
     "[org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor]": info
     "[org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver]": info
     "[org.hibernate.SQL]": debug
-    "[org.hibernate.orm.jdbc.bind]": trace # Prints bound values, so never enable it in production.
+    # Prints the values of each query, with emails, hashes and texts of mails. To look at them for a moment, start with
+    # JAVA_TOOL_OPTIONS=-Dlogging.level.org.hibernate.orm.jdbc.bind=trace
+    "[org.hibernate.orm.jdbc.bind]": "off"
 
 ticketledger:
   cors:

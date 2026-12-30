@@ -34,6 +34,7 @@ import com.ticketledger.service.LeakedPasswords;
 import com.ticketledger.service.SecurityEvents;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 
 /** Runs again what the application does at its start, each time with other values. */
 @IntegrationTest
@@ -59,6 +60,9 @@ class FirstOwnerIntegrationTest {
     private LeakedPasswords leakedPasswords;
 
     @Autowired
+    private Logins logins;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -74,6 +78,7 @@ class FirstOwnerIntegrationTest {
         var api = new ApiCalls(client);
         var login = api.post(null, "/api/v1/auth/login", Map.of("email", EMAIL, "password", PASSWORD));
         assertThat(login.status()).isEqualTo(200);
+        logins.showSecondFactor(EMAIL);
         assertThat(api.get(login.body().path("accessToken").asString(), "/api/v1/owner/admins")
                         .status())
                 .isEqualTo(200);
@@ -175,6 +180,15 @@ class FirstOwnerIntegrationTest {
         start(EMAIL, PASSWORD);
 
         assertThat(owners()).isEqualTo(1);
+    }
+
+    @Test
+    void emailOfTheFirstOwnerCountsAsConfirmed() {
+        start(EMAIL, PASSWORD);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT email_verified_at IS NOT NULL FROM users WHERE email = ?", Boolean.class, EMAIL))
+                .isTrue();
     }
 
     private void start(String email, String password) {

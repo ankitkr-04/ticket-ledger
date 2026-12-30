@@ -14,6 +14,9 @@ import com.ticketledger.api.AuthApi;
 import com.ticketledger.dto.*;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AuthService;
+import com.ticketledger.service.ForgottenPasswordService;
+import com.ticketledger.service.LoginMails;
+import com.ticketledger.service.RegistrationService;
 import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
 
@@ -25,6 +28,9 @@ public class AuthController implements AuthApi {
 
     private final AuthService authService;
     private final SessionService sessionService;
+    private final RegistrationService registrationService;
+    private final ForgottenPasswordService forgottenPasswordService;
+    private final LoginMails loginMails;
 
     @Override
     public ResponseEntity<AuthResponse> login(LoginRequest request, HttpServletRequest httpRequest) {
@@ -32,8 +38,36 @@ public class AuthController implements AuthApi {
     }
 
     @Override
-    public ResponseEntity<AuthResponse> register(RegisterRequest request, HttpServletRequest httpRequest) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request, Client.of(httpRequest)));
+    public ResponseEntity<RegistrationResponse> register(RegisterRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.accepted()
+                .body(new RegistrationResponse(registrationService.register(request, Client.of(httpRequest))));
+    }
+
+    @Override
+    public ResponseEntity<AuthResponse> confirmRegistration(
+            ConfirmRegistrationRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(registrationService.confirm(request, Client.of(httpRequest)));
+    }
+
+    @Override
+    public ResponseEntity<Void> resendCode(ResendCodeRequest request, HttpServletRequest httpRequest) {
+        registrationService.sendAgain(request.registrationId(), Client.of(httpRequest));
+        return ResponseEntity.accepted().build();
+    }
+
+    @Override
+    public ResponseEntity<ForgotPasswordResponse> forgotPassword(
+            ForgotPasswordRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.accepted()
+                .body(new ForgotPasswordResponse(
+                        forgottenPasswordService.ask(request.email(), Client.of(httpRequest))));
+    }
+
+    @Override
+    public ResponseEntity<Void> resetPassword(ResetPasswordRequest request, HttpServletRequest httpRequest) {
+        forgottenPasswordService.reset(request, Client.of(httpRequest));
+        return ResponseEntity.noContent().build();
     }
 
     @Override
@@ -45,7 +79,7 @@ public class AuthController implements AuthApi {
     public ResponseEntity<Void> logout(
             @Nullable LogoutRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         if (request != null && Boolean.TRUE.equals(request.allDevices())) {
-            sessionService.endAll(currentUser.getId());
+            sessionService.endAll(currentUser);
         } else {
             sessionService.end(currentUser.getSessionId());
         }
@@ -59,6 +93,19 @@ public class AuthController implements AuthApi {
             HttpServletRequest httpRequest) {
         authService.changePassword(request, currentUser, Client.of(httpRequest));
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<NotificationSettings> getNotifications(
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(new NotificationSettings(loginMails.areOn(currentUser.getId())));
+    }
+
+    @Override
+    public ResponseEntity<NotificationSettings> changeNotifications(
+            ChangeNotificationsRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        loginMails.change(currentUser, request.newLogin(), Boolean.TRUE.equals(request.understood()));
+        return getNotifications(currentUser);
     }
 
     @Override

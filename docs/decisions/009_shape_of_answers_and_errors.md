@@ -13,7 +13,7 @@ Every answer with a body used to be wrapped: `success`, then `data` or `error`, 
 3. **The status tells what is wrong.** 400: the request itself. 409: only the present state forbids it, for example because the seat is taken. 422: the idempotency key was already used for a different request.
 4. **Money is `{"amount": "250.00", "currency": "INR"}`**, with the amount as text.
 5. Names are camelCase and durations are in seconds. `clientSecret` and other fields that were always empty are gone.
-6. A list will be `{"items": [...], "nextCursor": "..."}`, paged by the last ID, at most 100 items. This is only agreed: **no endpoint returns a list like this yet**.
+6. A list is `{"items": [...], "nextCursor": "..."}`, paged by the last ID, at most 100 items.
 
 ## Why
 

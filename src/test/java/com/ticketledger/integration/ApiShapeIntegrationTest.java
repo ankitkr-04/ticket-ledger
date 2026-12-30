@@ -24,6 +24,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
+import com.ticketledger.support.MailCodes;
 
 import tools.jackson.databind.JsonNode;
 
@@ -31,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 class ApiShapeIntegrationTest {
 
+    private static final String PASSWORD = "Secure Pass 12345";
     private static final String SHOWTIME = "01937b5c-a444-7000-8000-444444444444";
     private static final String SEAT_1 = "01937b5c-a555-7000-8000-555555555551";
     private static final String SEAT_2 = "01937b5c-a555-7000-8000-555555555552";
@@ -43,17 +45,38 @@ class ApiShapeIntegrationTest {
     private Logins logins;
 
     @Autowired
+    private MailCodes mailCodes;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PaymentGateway paymentGateway;
 
     @Test
+    void forgottenPasswordAnswersWithAnId() {
+        assertThat(post("password/forgot", Map.of("email", "nobody@example.com"))
+                        .propertyNames())
+                .containsExactly("resetId");
+    }
+
+    @Test
     void tokensUseCamelCaseAndSeconds() {
-        JsonNode tokens = register();
+        JsonNode registered = post("register", Map.of("email", "shape@example.com", "password", PASSWORD));
+        assertThat(registered.propertyNames()).containsExactly("registrationId");
+        String id = registered.path("registrationId").asString();
+        JsonNode tokens =
+                post("register/confirm", Map.of("registrationId", id, "code", mailCodes.of(UUID.fromString(id))));
 
         assertThat(tokens.propertyNames())
-                .containsExactlyInAnyOrder("accessToken", "refreshToken", "tokenType", "expiresIn");
+                .containsExactlyInAnyOrder(
+                        "accessToken",
+                        "refreshToken",
+                        "tokenType",
+                        "expiresIn",
+                        "secondFactorRequired",
+                        "passwordLeaked");
+        assertThat(tokens.get("secondFactorRequired").isBoolean()).isTrue();
         assertThat(tokens.get("expiresIn").asLong()).isEqualTo(900);
     }
 
@@ -99,7 +122,8 @@ class ApiShapeIntegrationTest {
                 .getResponseBody()
                 .path("bookingId")
                 .asString();
-        String stranger = register("stranger@example.com").path("accessToken").asString();
+        String stranger =
+                logins.register("stranger@example.com", PASSWORD, null).accessToken();
 
         assertProblem(get(stranger, bookingId), 404, "BOOKING_NOT_FOUND");
         assertProblem(get(token, UUID.randomUUID().toString()), 404, "BOOKING_NOT_FOUND");
@@ -248,6 +272,7 @@ class ApiShapeIntegrationTest {
             return new Accepted(new ProviderRefund(
                     "re_1", order.refundId(), "pi_1", GatewayStatus.SUCCEEDED, order.amount(), null));
         });
+        logins.confirmEmail("adminb@example.com");
         String token = client.post()
                 .uri("/api/v1/auth/login")
                 .body(Map.of("email", "adminB@example.com", "password", "password"))
@@ -257,6 +282,7 @@ class ApiShapeIntegrationTest {
                 .getResponseBody()
                 .path("accessToken")
                 .asString();
+        logins.showSecondFactor("adminb@example.com");
 
         var answer = refund(token);
 
@@ -327,17 +353,13 @@ class ApiShapeIntegrationTest {
     }
 
     private String token() {
-        return register().path("accessToken").asString();
+        return logins.register("shape@example.com", PASSWORD, null).accessToken();
     }
 
-    private JsonNode register() {
-        return register("shape@example.com");
-    }
-
-    private JsonNode register(String email) {
+    private JsonNode post(String action, Map<String, String> body) {
         return client.post()
-                .uri("/api/v1/auth/register")
-                .body(Map.of("email", email, "password", "Secure Pass 12345"))
+                .uri("/api/v1/auth/" + action)
+                .body(body)
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult()

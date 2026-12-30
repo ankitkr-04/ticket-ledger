@@ -14,7 +14,24 @@ public enum SecurityEventKind {
     ACCESS_REFUSED,
     TOKEN_REUSED,
     PASSWORD_CHANGED,
+    /** With a code from a mail, by somebody who is not logged in. */
+    PASSWORD_RESET,
     LOGGED_OUT_EVERYWHERE,
-    /** Too many wrong passwords. Once for each pause, not for each try. */
-    LOGIN_PAUSED
+    /** Too many wrong passwords or codes. Once for each pause, not for each try. */
+    LOGIN_PAUSED,
+    /** The user does not want mails about new logins any more. */
+    LOGIN_MAILS_OFF,
+    AUTHENTICATOR_SET_UP,
+    AUTHENTICATOR_REPLACED,
+    /** By the user, or by the owner because the phone is lost. */
+    AUTHENTICATOR_REMOVED,
+    RECOVERY_CODE_USED,
+    /** The user made new ones. Those that come with an app are a part of its event. */
+    RECOVERY_CODES_REPLACED,
+    /** An account that existed can now be opened with Google too. */
+    EXTERNAL_LOGIN_ADDED,
+    /** By a reset of the password. */
+    EXTERNAL_LOGIN_REMOVED,
+    /** The password is on a public list. Found at a login. */
+    PASSWORD_LEAKED
 }

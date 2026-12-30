@@ -14,11 +14,17 @@ import lombok.RequiredArgsConstructor;
 public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You don't have permission to access this resource"),
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
+    AUTHENTICATOR_SETUP_OVER(
+            HttpStatus.CONFLICT, "There is no set-up to finish. Please start again with a new code by mail."),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
+    CANNOT_BE_SWITCHED_OFF(HttpStatus.CONFLICT, "This cannot be switched off for your account"),
+    CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
+    GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
+    GOOGLE_LOGIN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "Nobody can log in with Google here"),
     IDEMPOTENCY_CONFLICT(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was already used for a different request"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
     INVITATION_ALREADY_ACCEPTED(HttpStatus.CONFLICT, "Somebody has already accepted this invitation"),
@@ -29,10 +35,15 @@ public enum ErrorCode {
     INVALID_SHOWTIME_SEATS(HttpStatus.BAD_REQUEST, "Some seats belong to another showtime"),
     INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status PAUSED can be set"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),
+    LOGIN_FAILED(
+            HttpStatus.UNAUTHORIZED,
+            "Email or password is wrong, or the email is not confirmed yet. 'Forgot password' also confirms it."),
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Invalid JSON format"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
+    NO_MORE_MAILS_TODAY(
+            HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
     OWNER_CANNOT_ACCEPT_INVITATION(HttpStatus.CONFLICT, "The owner cannot accept an invitation"),
     PASSWORD_LEAKED(
             HttpStatus.BAD_REQUEST,
@@ -47,6 +58,11 @@ public enum ErrorCode {
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
     SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
     SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
+    SECOND_FACTOR_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "This code is wrong or was used before. Please wait for the next one in your app, or use a recovery code."),
+    SECOND_FACTOR_REQUIRED(HttpStatus.FORBIDDEN, "Please enter a code from your authenticator app first"),
+    SECOND_FACTOR_SETUP_REQUIRED(HttpStatus.FORBIDDEN, "Please set up an authenticator app for your account first"),
     SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too many requests at the same time. Please try again in a moment."),
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
     SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),
@@ -61,6 +77,9 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
     USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+    WARNING_NOT_CONFIRMED(
+            HttpStatus.CONFLICT,
+            "Read the warning. To go on anyway, send the request again with \"understood\": true."),
     WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong");
 
     private final HttpStatus status;

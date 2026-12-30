@@ -15,17 +15,13 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.regex.Pattern;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,7 +42,6 @@ import com.ticketledger.support.StripeWebhooks;
 /** Messages about a payment, however they arrive: none is lost, and none gives a ticket that was not paid for. */
 @IntegrationTest
 @Sql("/sql/seed_test_data.sql")
-@ExtendWith(OutputCaptureExtension.class)
 class WebhookIntegrationTest {
 
     @Autowired
@@ -81,7 +76,7 @@ class WebhookIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {StripeWebhooks.SUCCEEDED, "refund.failed"})
-    void messageThatCannotBeReadIsGivenToAPerson(String type, CapturedOutput output) {
+    void messageThatCannotBeReadIsGivenToAPerson(String type) {
         String readable = type.equals(StripeWebhooks.SUCCEEDED)
                 ? succeeded(bookings.held())
                 : StripeWebhooks.refundPayload(type, "re_1", null, "pi_1", "failed");
@@ -90,10 +85,8 @@ class WebhookIntegrationTest {
         assertThat(steps.statusFor(payload)).isEqualTo(200);
 
         assertThat(resultOf(payload)).isEqualTo("NEEDS_PERSON");
-        assertAlertedOnce(
-                output,
-                "Look up the event %s (%s) at STRIPE. Its API version is %s."
-                        .formatted(StripeWebhooks.eventIdOf(payload), type, Stripe.API_VERSION));
+        assertAlertedOnce("Look up the event %s (%s) at STRIPE. Its API version is %s."
+                .formatted(StripeWebhooks.eventIdOf(payload), type, Stripe.API_VERSION));
     }
 
     @Test
@@ -111,7 +104,7 @@ class WebhookIntegrationTest {
 
     /** Only the stored event can stop a second alert here, because there is no payment that says "done". */
     @Test
-    void sameMessageAtTheSameTimeAndAgainLaterIsWorkedOnOnce(CapturedOutput output) throws Exception {
+    void sameMessageAtTheSameTimeAndAgainLaterIsWorkedOnOnce() throws Exception {
         UUID unknownPayment = UUID.randomUUID();
         String payload = StripeWebhooks.payload(StripeWebhooks.SUCCEEDED, unknownPayment, "pi_unknown");
 
@@ -124,7 +117,7 @@ class WebhookIntegrationTest {
         steps.send(payload);
 
         assertThat(resultOf(payload)).isEqualTo("NEEDS_PERSON");
-        assertAlertedOnce(output, "Payment: " + unknownPayment);
+        assertAlertedOnce("Payment: " + unknownPayment);
     }
 
     @Test
@@ -145,7 +138,7 @@ class WebhookIntegrationTest {
     }
 
     @Test
-    void paymentForABookingThatDoesNotWaitForOneIsGivenToAPerson(CapturedOutput output) {
+    void paymentForABookingThatDoesNotWaitForOneIsGivenToAPerson() {
         Ticket ticket = bookings.held();
         jdbc.update("UPDATE bookings SET status = 'CONFIRMED' WHERE id = ?", ticket.bookingId());
         String payload = succeeded(ticket);
@@ -155,7 +148,7 @@ class WebhookIntegrationTest {
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.paymentStatus(ticket)).isEqualTo("SUCCESS");
         assertThat(resultOf(payload)).isEqualTo("NEEDS_PERSON");
-        assertAlertedOnce(output, "Booking: " + ticket.bookingId() + ", CONFIRMED");
+        assertAlertedOnce("Booking: " + ticket.bookingId() + ", CONFIRMED");
     }
 
     @Test
@@ -173,7 +166,7 @@ class WebhookIntegrationTest {
     @ParameterizedTest
     @CsvSource({"24999, inr, 249.99, INR", "25000, usd, 250.00, USD"})
     void wrongMoneyGivesNoTicketUntilAPersonHasPaidItBack(
-            long received, String stripeCurrency, String owed, String currency, CapturedOutput output) {
+            long received, String stripeCurrency, String owed, String currency) {
         Ticket hold = bookings.held();
 
         steps.send(succeeded(hold)
@@ -182,7 +175,7 @@ class WebhookIntegrationTest {
 
         assertWaitsForAPerson(hold, owed, currency);
         verify(gateway, never()).refund(any());
-        assertAlertedOnce(output, "Booking: " + hold.bookingId());
+        assertAlertedOnce("Booking: " + hold.bookingId());
 
         steps.send(StripeWebhooks.refundPayload("refund.updated", "re_by_hand", null, hold.transactionId(), "succeeded")
                 .replace("25000", String.valueOf(received))
@@ -194,7 +187,7 @@ class WebhookIntegrationTest {
     }
 
     @Test
-    void wrongMoneyThatTheCleanupJobFindsIsReportedOnce(CapturedOutput output) {
+    void wrongMoneyThatTheCleanupJobFindsIsReportedOnce() {
         Ticket hold = bookings.held();
         steps.send(StripeWebhooks.payload(StripeWebhooks.FAILED, hold.paymentId(), hold.transactionId()));
         when(gateway.lookUp(hold.transactionId())).thenReturn(paid("249.99"));
@@ -203,7 +196,7 @@ class WebhookIntegrationTest {
         cleanup.cleanupAndVerifyExpiredBookings();
 
         assertWaitsForAPerson(hold, "249.99", "INR");
-        assertAlertedOnce(output, "Booking: " + hold.bookingId());
+        assertAlertedOnce("Booking: " + hold.bookingId());
     }
 
     @ParameterizedTest
@@ -253,11 +246,12 @@ class WebhookIntegrationTest {
         assertThat(steps.column(ticket, "amount || ' ' || currency")).isEqualTo(owed + " " + currency);
     }
 
-    /** Alerts are sent by another thread after the commit, so a second one could come a little later. */
-    private static void assertAlertedOnce(CapturedOutput output, String startOfMail) {
-        await().during(Duration.ofMillis(500))
-                .untilAsserted(() -> assertThat(output.getAll().split(Pattern.quote("Body: " + startOfMail), -1))
-                        .hasSize(2));
+    private void assertAlertedOnce(String startOfMail) {
+        assertThat(jdbc.queryForList(
+                        "SELECT recipient FROM mails WHERE kind = 'ADMIN_ALERT' AND starts_with(body, ?)",
+                        String.class,
+                        startOfMail))
+                .containsExactly("admin@ticketledger.test");
     }
 
     private static org.awaitility.core.ConditionFactory await() {

@@ -129,6 +129,6 @@ Pausing a showtime starts with the showtime, now alone, and then takes its held 
 And two rules that make the locks worth something:
 
 - **Lock first, then look.** A status that was read before the lock may be old.
-- **Never call Stripe or send email while seat rows are locked.** A slow answer would stop everybody who wants these seats. Publish an event and act after the commit instead.
+- **Never call Stripe or send email while seat rows are locked.** A slow answer would stop everybody who wants these seats. Publish an event and act after the commit instead. A mail is only [saved in the transaction](failure-recovery.md#while-a-mail-goes-out) and sent afterwards.
 
 PostgreSQL's `lock_timeout` of 3 seconds is set on each connection. A transaction that waits longer fails instead of hanging.

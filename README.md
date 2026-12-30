@@ -10,6 +10,8 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 - **Safe retries.** Every booking carries an `Idempotency-Key`. A repeat returns the stored response, and the same key with a different body is rejected.
 - **Nobody loses a seat to a late payment.** If a payment is confirmed after the hold expired, the customer gets the seats only if all are still free, and otherwise the money back.
 - **A refund is never lost and never paid twice.** It is stored before Stripe is asked, repeated until the answer is clear, and given to a person after a day.
+- **A stolen password is not enough to refund.** Admin work needs an authenticator app, and each login can be ended at once.
+- **A mail is never lost with a crash.** It is saved in the same transaction as the booking or refund that it tells about.
 - **Honest about its state.** What is missing or known to be wrong is written down in the [roadmap](docs/roadmap.md).
 
 ## The hard cases
@@ -28,6 +30,9 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | A bug tries to give a seat to a second booking | A unique index in PostgreSQL refuses it |
 | Stripe does not answer a refund | It stays open. A job looks it up at Stripe and repeats it only if it is not there. |
 | Stripe refuses a refund | An admin's ticket is valid again. A late payer has no ticket, so a person is told. |
+| The application stops between a payment and its mail | The mail is a row in the database, and a job sends it |
+| Somebody registers with a foreign email | Nothing happens without the code from that mailbox, and the answer does not tell whether the email has an account |
+| A refresh token comes twice | Somebody may have a copy, so the session ends |
 | Several servers run the same job | ShedLock lets one node run it |
 | Two shows overlap on one screen | A PostgreSQL exclusion constraint rejects the second |
 
@@ -95,7 +100,9 @@ A second job keeps asking about every payment that is neither paid nor surely cl
 |---|---|---|
 | Row locks in PostgreSQL | Redis locks | The lock and the data cannot disagree |
 | Virtual threads | WebFlux | Requests mostly wait on locks and I/O, and the code stays plain blocking Java |
-| Refunds and email after commit | Calls inside the transaction | A slow gateway never holds seat locks |
+| Refunds after commit | Calls inside the transaction | A slow gateway never holds seat locks |
+| Mails as rows in the database | A message broker | One commit decides about the change and its mail |
+| Sessions checked in the database | Tokens that are valid until they run out | Logout and lost rights work at once |
 | UUIDv7 keys | Random UUIDs | New rows land together in the index |
 | Exclusion constraint for showtimes | A check in Java | It also holds when two admins save at once |
 
@@ -105,14 +112,18 @@ Base path `/api/v1`.
 
 | Method | Path | Who |
 |---|---|---|
-| POST | `/auth/register`, `/auth/login`, `/auth/refresh` | Anyone |
-| POST | `/auth/logout` | Signed in; this device or all |
+| POST | `/auth/register`, `/auth/login`, `/auth/google`, `/auth/password/forgot`, `/auth/refresh` | Anyone |
+| POST | `/auth/logout`, `/auth/password`, `/auth/second-factor` | Signed in |
+| GET, DELETE | `/auth/sessions` | Signed in |
 | POST | `/bookings` | Signed in, with `Idempotency-Key` |
 | GET | `/bookings/{id}` | The customer who made it |
 | POST | `/bookings/{id}/payment` | The customer who made it |
 | POST | `/webhooks/stripe` | Stripe, by signature |
 | POST | `/admin/bookings/{id}/refund` | Admin |
 | PATCH | `/admin/showtimes/{id}/status` | Admin |
+| | `/owner/...`: invitations, admins, access to theatres, security log | Owner |
+
+These are the most important ones; the [API guide](docs/api.md#endpoints) has all.
 
 ```sh
 curl -X POST localhost:8080/api/v1/bookings \
@@ -124,7 +135,7 @@ curl -X POST localhost:8080/api/v1/bookings \
 
 Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
-**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. Admins are limited to the theatres they were given. Actuator metrics need the `OWNER` role.
+**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. An account works only after its email is confirmed. New passwords are checked against a public list of leaked ones, and too many wrong passwords lead to a pause. Admins are limited to the theatres they were given and need an authenticator app. Metrics are on a port of their own that only the same computer reaches.
 
 ## Run it
 
@@ -136,14 +147,14 @@ cd ticket-ledger
 cp .env.example .env
 ```
 
-In `.env`, set `DB_PASSWORD` to anything and `JWT_SECRET` to at least 32 characters (`openssl rand -hex 32`). Then:
+In `.env`, set `DB_PASSWORD` to anything, and `JWT_SECRET` and `SECOND_FACTOR_KEY` each to a value from `openssl rand -hex 32`. Then:
 
 ```sh
 docker compose up -d
 ./gradlew bootRun
 ```
 
-Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flyway creates the tables on the first start. [Getting started](docs/getting-started.md) shows how to load sample seats and make a first booking.
+Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails land in a mailbox at <http://localhost:8025>. Flyway creates the tables on the first start. [Getting started](docs/getting-started.md) shows how to load sample seats and make a first booking.
 
 ## Tests
 
@@ -151,7 +162,7 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Flywa
 ./gradlew test    # needs Docker
 ```
 
-More than 300 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 700 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
@@ -160,10 +171,15 @@ More than 300 tests. Integration tests run against real PostgreSQL through Testc
 | `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Expired holds, asking Stripe first, the extra minutes, the 30-second buffer |
 | `PaymentOpeningIntegrationTest`, `PaymentFollowUpIntegrationTest` | Opening a payment, a silent provider, payments that are not surely closed |
 | `SecondChargeIntegrationTest` | A second charge never touches the ticket |
+| `EndpointAccessIntegrationTest` | Goes through every endpoint: without a login, with too few rights, without the authenticator app |
+| `RegistrationIntegrationTest`, `ForgottenPasswordIntegrationTest`, `CodeLimitsIntegrationTest` | Codes by mail: foreign emails, five tries, at once, limits |
+| `SecondFactorIntegrationTest`, `GoogleLoginIntegrationTest`, `GoogleTokensTest` | Authenticator apps, recovery codes, tokens of Google |
+| `LoginProtectionIntegrationTest`, `PasswordIntegrationTest` | Pauses after wrong passwords, leaked passwords |
+| `MailIntegrationTest`, `CodeMailIntegrationTest` | A mail server that is away, two servers at once, codes that are stored nowhere |
 | `SessionIntegrationTest`, `SessionMigrationIntegrationTest` | Logout, stolen tokens, the end of a session, disabled and deleted users, old accounts |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
-| `AdminSecurityIntegrationTest` | Theatre-level access |
+| `AdminSecurityIntegrationTest`, `AdminRightsIntegrationTest`, `InvitationIntegrationTest` | Access to theatres, invitations, giving and taking rights |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
 | `WebhookIntegrationTest` | Repeated and unreadable messages, wrong amounts, deleted customers |
 
@@ -172,10 +188,10 @@ More than 300 tests. Integration tests run against real PostgreSQL through Testc
 ```
 src/main/java/com/ticketledger
 ├── api/          routes and API documentation as interfaces, controllers below
-├── service/      booking, refunds, schedulers, payment gateway
+├── service/      booking, refunds, accounts, mails, schedulers, payment gateway
 ├── payment/      Stripe webhook adapter
 ├── domain/       entities, repositories, events, state rules
-├── security/     filter chains, tokens, passwords
+├── security/     filter chains, tokens, passwords, rules for the second factor
 ├── config/       typed and validated settings
 └── exception/    one exception, one list of error codes
 docs/             guides, design documents, decision records
@@ -188,7 +204,7 @@ This project is in development and has not run in production.
 - **No real money yet.** Paying and refunding were tried in Stripe's test mode, by hand. The automatic tests use a stand-in, there is no frontend to pay with, and cards are the only payment method.
 - **No endpoints yet** to browse films, showtimes and seats, to list or cancel bookings, or to create theatres and showtimes.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
-- **Email is a mock** that writes to the log.
+- **Mails are plain text.** Sending real ones and signing in with Google were tried by hand only once, with one mail service and one account.
 
 The [roadmap](docs/roadmap.md) has the order of work and the known gaps.
 

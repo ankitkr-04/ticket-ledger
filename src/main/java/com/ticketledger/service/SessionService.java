@@ -3,6 +3,7 @@ package com.ticketledger.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,12 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.config.JwtProperties;
 import com.ticketledger.config.SessionProperties;
+import com.ticketledger.domain.entity.ExternalLogin;
 import com.ticketledger.domain.entity.RefreshToken;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.entity.UserSession;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
+import com.ticketledger.domain.repository.AuthenticatorRepository;
+import com.ticketledger.domain.repository.ExternalLoginRepository;
 import com.ticketledger.domain.repository.RefreshTokenRepository;
 import com.ticketledger.domain.repository.RefreshTokenRepository.Owner;
 import com.ticketledger.domain.repository.UserRepository;
@@ -32,6 +36,7 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.security.JwtService;
+import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -54,10 +59,14 @@ public class SessionService {
     private final UserRepository userRepository;
     private final UserSessionRepository sessionRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final AuthenticatorRepository authenticatorRepository;
+    private final ExternalLoginRepository externalLoginRepository;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final SessionProperties sessionProperties;
     private final SecurityEvents securityEvents;
+    private final AccountMails accountMails;
+    private final LoginMails loginMails;
 
     /**
      * For a user whose password was checked a moment ago.
@@ -69,13 +78,31 @@ public class SessionService {
     @Transactional
     public Optional<AuthResponse> openAfterCheck(UUID userId, String checkedHash, @Nullable String device) {
         User user = lockActiveUser(userId);
-        if (!user.getPasswordHash().equals(checkedHash)) {
+        if (!checkedHash.equals(user.getPasswordHash())) {
             return Optional.empty();
         }
-        if (!isCustomer(user)) {
-            securityEvents.record(SecurityEventKind.PRIVILEGED_LOGIN, userId, userId, null, null);
-        }
+        recordIfPrivileged(user);
         return Optional.of(open(user, device));
+    }
+
+    /**
+     * For somebody for whom another provider vouches.
+     *
+     * @return empty if the account may not be used any more
+     */
+    @Transactional
+    public Optional<AuthResponse> openWithoutPassword(UUID userId, @Nullable String device) {
+        userRepository.lockAlsoIfDeleted(userId);
+        return findActiveUser(userId).map(user -> {
+            recordIfPrivileged(user);
+            return open(user, device);
+        });
+    }
+
+    private void recordIfPrivileged(User user) {
+        if (!isCustomer(user)) {
+            securityEvents.record(SecurityEventKind.PRIVILEGED_LOGIN, user.getId(), user.getId(), null, null);
+        }
     }
 
     /** The caller knows who the user is. */
@@ -91,10 +118,12 @@ public class SessionService {
 
     private AuthResponse open(User user, @Nullable String device) {
         Instant now = Instant.now();
+        loginMails.tellAboutLogin(user, device, now);
         var session = new UserSession();
         session.setUser(user);
         session.setDevice(device);
         session.setLastUsedAt(now);
+        session.setHalfOpen(authenticatorRepository.existsByIdAndAskAtLoginIsTrue(user.getId()));
         session.setExpiresAt(
                 now.plus(isCustomer(user) ? sessionProperties.customerLifetime() : sessionProperties.adminLifetime()));
         // Flushed, because created_at has no value before.
@@ -107,7 +136,7 @@ public class SessionService {
         Instant now = Instant.now();
         return sessionRepository
                 .findWithUser(sessionId, userId)
-                .filter(session -> !session.getUser().isDisabled())
+                .filter(session -> session.getUser().mayLogIn())
                 .filter(session -> isOpen(session, session.getUser(), now));
     }
 
@@ -138,8 +167,30 @@ public class SessionService {
             throw invalidRefreshToken();
         }
 
+        if (session.isHalfOpen()) {
+            throw new ApplicationException(ErrorCode.SECOND_FACTOR_REQUIRED);
+        }
+
         token.setUsedAt(now);
         return issueTokens(session, user, now);
+    }
+
+    /** The caller holds the lock on the user, and has checked the code. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void showSecondFactor(UUID sessionId) {
+        Instant now = Instant.now();
+        UserSession session = sessionRepository
+                .findByIdWithLock(sessionId)
+                .filter(found -> isOpen(found, found.getUser(), now))
+                .orElseThrow(SessionService::sessionNotFound);
+        session.setHalfOpen(false);
+        session.setSecondFactorAt(now);
+    }
+
+    /** For an app that is gone. The caller holds the lock on the user. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forgetSecondFactor(UUID userId) {
+        sessionRepository.lockAllOpenOfUser(userId).forEach(session -> session.setSecondFactorAt(null));
     }
 
     @Transactional
@@ -197,21 +248,76 @@ public class SessionService {
     public void changePassword(AuthenticatedUser currentUser, String checkedHash, String newHash) {
         UUID userId = currentUser.getId();
         userRepository.lockAlsoIfDeleted(userId);
-        if (userRepository.replacePasswordHash(userId, checkedHash, newHash) == 0) {
-            throw new ApplicationException(ErrorCode.CONCURRENCY_FAILURE);
+        User user = userRepository
+                .findById(userId)
+                .filter(found -> checkedHash.equals(found.getPasswordHash()))
+                .orElseThrow(() -> new ApplicationException(ErrorCode.CONCURRENCY_FAILURE));
+        user.replacePassword(newHash);
+        endOthersOfLockedUser(userId, currentUser.getSessionId(), SessionEndReason.PASSWORD_CHANGED);
+        securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
+        accountMails.writePasswordChanged(user);
+    }
+
+    /**
+     * For somebody who has just used a code from the mailbox of the account, so this confirms the email too. Nothing
+     * that opened the account before works afterwards, also no login with Google. The caller holds the lock on that code.
+     *
+     * @return false if the account may not be used any more; then nothing has changed
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean resetPassword(UUID userId, String newHash) {
+        userRepository.lockAlsoIfDeleted(userId);
+        User user = userRepository
+                .findById(userId)
+                .filter(found -> !found.isDisabled())
+                .orElse(null);
+        if (user == null) {
+            return false;
         }
         Instant now = Instant.now();
-        sessionRepository.lockAllOpenOfUser(userId).stream()
-                .filter(session -> !session.getId().equals(currentUser.getSessionId()))
-                .forEach(session -> session.end(SessionEndReason.PASSWORD_CHANGED, now));
-        securityEvents.record(SecurityEventKind.PASSWORD_CHANGED, userId, userId, null, null);
+        user.replacePassword(newHash);
+        user.setEmailVerifiedAt(Objects.requireNonNullElse(user.getEmailVerifiedAt(), now));
+        endAll(userId, SessionEndReason.PASSWORD_RESET, now);
+        securityEvents.record(SecurityEventKind.PASSWORD_RESET, null, userId, null, null);
+        accountMails.writePasswordReset(user, removeExternalLogins(userId));
+        return true;
+    }
+
+    /** @return whether there was one */
+    private boolean removeExternalLogins(UUID userId) {
+        List<ExternalLogin> logins = externalLoginRepository.findByUserId(userId);
+        externalLoginRepository.deleteAllInBatch(logins);
+        logins.forEach(login -> securityEvents.record(
+                SecurityEventKind.EXTERNAL_LOGIN_REMOVED,
+                null,
+                userId,
+                null,
+                login.getProvider().name()));
+        return !logins.isEmpty();
     }
 
     @Transactional
-    public void endAll(UUID userId) {
+    public void endAll(AuthenticatedUser currentUser) {
+        if (currentUser.isHalfOpen()) {
+            throw new ApplicationException(ErrorCode.SECOND_FACTOR_REQUIRED);
+        }
+        UUID userId = currentUser.getId();
         userRepository.lockAlsoIfDeleted(userId);
         endAll(userId, SessionEndReason.LOGOUT_ALL, Instant.now());
         securityEvents.record(SecurityEventKind.LOGGED_OUT_EVERYWHERE, userId, userId, null, null);
+    }
+
+    /**
+     * The caller holds the lock on the user.
+     *
+     * @param sessionId stays open
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void endOthersOfLockedUser(UUID userId, UUID sessionId, SessionEndReason reason) {
+        Instant now = Instant.now();
+        sessionRepository.lockAllOpenOfUser(userId).stream()
+                .filter(session -> !session.getId().equals(sessionId))
+                .forEach(session -> session.end(reason, now));
     }
 
     /** The caller holds the lock on the user. */
@@ -228,6 +334,7 @@ public class SessionService {
         log.warn("A refresh token of user {} was used twice", userId);
         // Without an actor: it was the user or the thief, and we cannot know which.
         securityEvents.record(SecurityEventKind.TOKEN_REUSED, null, userId, null, null);
+        user.ifPresent(accountMails::writeTokenReused);
         session.end(SessionEndReason.TOKEN_REUSED, now);
         if (user.filter(SessionService::isCustomer).isEmpty()) {
             endAll(userId, SessionEndReason.TOKEN_REUSED, now);
@@ -247,6 +354,14 @@ public class SessionService {
      * not keep the long session of a customer.
      */
     private Instant endOf(UserSession session, User user) {
+        Instant end = endOfWhole(session, user);
+        return session.isHalfOpen()
+                ? earlier(end, session.getCreatedAt().plus(sessionProperties.halfOpenLifetime()))
+                : end;
+    }
+
+    /** The end that the session has as soon as it is no longer half open. */
+    private Instant endOfWhole(UserSession session, User user) {
         Instant end = isCustomer(user)
                 ? session.getLastUsedAt().plus(sessionProperties.customerIdleTime())
                 : session.getCreatedAt().plus(sessionProperties.adminLifetime());
@@ -261,16 +376,22 @@ public class SessionService {
         var stored = new RefreshToken();
         stored.setSession(session);
         stored.setTokenHash(CryptoUtil.sha256(refreshToken));
-        stored.setExpiresAt(sessionEnd);
+        // Already now, because showing the code gives no new token.
+        stored.setExpiresAt(endOfWhole(session, user));
         refreshTokenRepository.save(stored);
 
         Instant accessEnd = earlier(now.plus(jwtProperties.accessTokenTtl()), sessionEnd);
         String accessToken = jwtService.generateToken(user.getId(), session.getId(), now, accessEnd);
-        return new AuthResponse(accessToken, refreshToken, Duration.between(now, accessEnd));
+        return new AuthResponse(
+                accessToken,
+                refreshToken,
+                Duration.between(now, accessEnd),
+                session.isHalfOpen(),
+                user.getPasswordLeakedAt() != null);
     }
 
     private Optional<User> findActiveUser(UUID userId) {
-        return userRepository.findById(userId).filter(user -> !user.isDisabled());
+        return userRepository.findById(userId).filter(User::mayLogIn);
     }
 
     private static boolean isCustomer(User user) {

@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -22,14 +23,14 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     Optional<UserSession> findWithUser(@Param("id") UUID id, @Param("userId") UUID userId);
 
     /**
-     * Newest first.
+     * Newest first. Without those that still wait for the code of the app.
      *
      * @param usedAfter sessions that were not used since then are over
      * @param openedAfter sessions that are older than that are over
      */
     @Query("""
             SELECT s FROM UserSession s
-            WHERE fk(s.user) = :userId AND s.revokedAt IS NULL AND s.expiresAt > :now
+            WHERE fk(s.user) = :userId AND s.revokedAt IS NULL AND s.halfOpen = FALSE AND s.expiresAt > :now
                 AND s.lastUsedAt > :usedAfter AND s.createdAt > :openedAfter AND s.id < :before
             ORDER BY s.id DESC
             """)
@@ -40,6 +41,16 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
             @Param("openedAfter") Instant openedAfter,
             @Param("before") UUID before,
             Limit limit);
+
+    @Query("SELECT COUNT(s) > 0 FROM UserSession s WHERE fk(s.user) = :userId")
+    boolean existsAnyOfUser(@Param("userId") UUID userId);
+
+    /** Also in sessions that are over. A client that says nothing about itself counts as one device. */
+    @Query("""
+            SELECT COUNT(s) > 0 FROM UserSession s
+            WHERE fk(s.user) = :userId AND s.device IS NOT DISTINCT FROM :device
+            """)
+    boolean existsWithDevice(@Param("userId") UUID userId, @Param("device") @Nullable String device);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM UserSession s WHERE s.id = :id")

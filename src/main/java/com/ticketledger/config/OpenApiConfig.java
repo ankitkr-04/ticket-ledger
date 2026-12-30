@@ -35,7 +35,10 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
                         title = "TicketLedger API",
                         version = "v1",
                         description = "Errors follow RFC 9457 and add a machine-readable code. Each answer names its "
-                                + "request in the header X-Request-ID."))
+                                + "request in the header X-Request-ID. Everything below /admin and /owner needs a "
+                                + "second factor, see there: without an app the answer is 403 "
+                                + "SECOND_FACTOR_SETUP_REQUIRED. Refunds and changes below /owner need a code of the last "
+                                + "five minutes. If it is missing, the answer is 403 SECOND_FACTOR_REQUIRED."))
 @SecurityScheme(name = OpenApiConfig.BEARER, type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 public class OpenApiConfig {
 

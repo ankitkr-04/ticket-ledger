@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -19,8 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.LoginProperties;
+import com.ticketledger.config.LoginProperties.Allowance;
+import com.ticketledger.config.LoginProperties.CodeRequests;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
+import com.ticketledger.config.SecondFactorProperties;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.repository.UserRepository;
@@ -31,16 +35,22 @@ import com.ticketledger.util.CryptoUtil;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Slows down everybody who guesses passwords. There are three counters, because a stranger must not be able to lock
+ * Slows down everybody who guesses passwords or codes, or lets us send mails. For passwords there are three counters, because a stranger must not be able to lock
  * the owner of an account out, and because many people can share one address.
  */
 @Service
 @RequiredArgsConstructor
 public class LoginLimits {
 
+    /** The parts of an IPv6 address that providers give to one customer: at least a /64, at most a /48. */
+    private static final int NETWORK_BYTES = 8;
+
+    private static final int WIDE_NETWORK_BYTES = 6;
+
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final LoginProperties properties;
+    private final SecondFactorProperties secondFactorProperties;
     private final UserRepository userRepository;
     private final SecurityEvents securityEvents;
 
@@ -75,15 +85,95 @@ public class LoginLimits {
         return result;
     }
 
-    /** Counts every registration, also one that is refused later. */
-    public void countRegistration(String address) {
-        Duration window = properties.registrations().window();
-        count(List.of(new Counter(
-                Kind.REGISTRATION,
-                CryptoUtil.sha256(network(address)),
-                properties.registrations().count(),
-                window,
-                (attempts, windowStart, now) -> windowStart.plus(window))));
+    /**
+     * Counts everybody who asks for a code by mail, also if the request is refused later. An email without an account
+     * counts the same, or the pause would tell who has one.
+     *
+     * @param email null if nobody knows which one is meant
+     */
+    public void countCodeRequest(@Nullable String email, String address) {
+        CodeRequests rules = properties.codeRequests();
+        var counters = new ArrayList<Counter>();
+        counters.add(allowance(Kind.CODE_ADDRESS, network(address), rules.address()));
+        counters.add(allowance(Kind.CODE_WIDE_NETWORK, network(address, WIDE_NETWORK_BYTES), rules.wideNetwork()));
+        if (email != null) {
+            counters.add(
+                    allowance(Kind.CODE_EMAIL_AND_ADDRESS, email + "\n" + network(address), rules.emailAndAddress()));
+            counters.add(allowance(Kind.CODE_EMAIL, email, rules.email()));
+        }
+        count(counters);
+    }
+
+    public void countNonceRequest(String address, Allowance rule) {
+        count(List.of(allowance(Kind.NONCE_ADDRESS, network(address), rule)));
+    }
+
+    /**
+     * Runs the check of a code from a mail, unless this address has a pause. A try that fails counts like a wrong
+     * password from this address.
+     *
+     * @param check empty if the code is wrong
+     */
+    public <T> T guardCode(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.CODE_INVALID, check);
+    }
+
+    /**
+     * The same for a token of another provider.
+     *
+     * @param check empty if the token is refused
+     */
+    public <T> T guardGoogleToken(String address, Supplier<Optional<T>> check) {
+        return guardAddress(address, ErrorCode.GOOGLE_LOGIN_FAILED, check);
+    }
+
+    private <T> T guardAddress(String address, ErrorCode refusal, Supplier<Optional<T>> check) {
+        Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
+        List<Counter> paused = count(List.of(ofAddress));
+
+        T result;
+        try {
+            result = check.get().orElseThrow(() -> new ApplicationException(refusal));
+        } catch (RuntimeException failure) {
+            rememberPauses(paused, (UUID) null);
+            throw failure;
+        }
+        takeBack(List.of(ofAddress));
+        return result;
+    }
+
+    /**
+     * Runs the check of a code from the app, or of a recovery code, unless this user has a pause. Counts for the user and
+     * not for the address: whoever gets here knows the password already.
+     *
+     * @param check empty if the code is wrong
+     */
+    public <T> T guardSecondFactor(UUID userId, Supplier<Optional<T>> check) {
+        Counter ofUser =
+                growing(Kind.SECOND_FACTOR, CryptoUtil.sha256(userId.toString()), secondFactorProperties.wrongCodes());
+        List<Counter> paused = count(List.of(ofUser));
+
+        Optional<T> result;
+        try {
+            result = check.get();
+        } catch (RuntimeException failure) {
+            takeBack(List.of(ofUser));
+            throw failure;
+        }
+        if (result.isEmpty()) {
+            rememberPauses(paused, userId);
+            throw new ApplicationException(ErrorCode.SECOND_FACTOR_INVALID);
+        }
+        transactionTemplate.executeWithoutResult(status -> forget(ofUser));
+        return result.get();
+    }
+
+    /**
+     * Whoever forgot the password has mostly tried too many wrong ones just before, and may log in with the new one at
+     * once. The counters of the whole account and of the whole address stay, because others may have caused them.
+     */
+    public void endPauseAfterReset(String email, String address) {
+        forget(accountAndAddress(email, address));
     }
 
     /** May run twice at the same time. */
@@ -98,10 +188,16 @@ public class LoginLimits {
     }
 
     private Counter accountAndAddress(String email, String address) {
-        GrowingPause rule = properties.accountAndAddress();
-        return new Counter(
+        return growing(
                 Kind.ACCOUNT_AND_ADDRESS,
                 CryptoUtil.sha256(email + "\n" + network(address)),
+                properties.accountAndAddress());
+    }
+
+    private static Counter growing(Kind kind, String keyHash, GrowingPause rule) {
+        return new Counter(
+                kind,
+                keyHash,
                 rule.failures(),
                 null,
                 (attempts, windowStart, now) -> now.plus(growingPause(rule, attempts)));
@@ -114,6 +210,15 @@ public class LoginLimits {
                 rule.failures(),
                 rule.window(),
                 (attempts, windowStart, now) -> now.plus(rule.pause()));
+    }
+
+    private static Counter allowance(Kind kind, String value, Allowance rule) {
+        return new Counter(
+                kind,
+                CryptoUtil.sha256(value),
+                rule.count(),
+                rule.window(),
+                (attempts, windowStart, now) -> windowStart.plus(rule.window()));
     }
 
     private static Duration growingPause(GrowingPause rule, int attempts) {
@@ -199,11 +304,18 @@ public class LoginLimits {
     }
 
     /** Only after the password was found wrong, because a right one ends the pause before it began. */
-    private void rememberPauses(List<Counter> paused, String email) {
-        if (paused.isEmpty()) {
-            return;
+    private void rememberPauses(List<Counter> paused, @Nullable String email) {
+        if (!paused.isEmpty()) {
+            rememberPauses(
+                    paused,
+                    Optional.ofNullable(email)
+                            .flatMap(userRepository::findByEmail)
+                            .map(User::getId)
+                            .orElse(null));
         }
-        UUID userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+    }
+
+    private void rememberPauses(List<Counter> paused, @Nullable UUID userId) {
         transactionTemplate.executeWithoutResult(status -> paused.forEach(counter -> securityEvents.record(
                 SecurityEventKind.LOGIN_PAUSED,
                 null,
@@ -214,14 +326,19 @@ public class LoginLimits {
 
     /**
      * A customer of a provider gets at least a /64 network of IPv6, and could otherwise use another address for each
-     * try. An address that is none counts as it is.
+     * try.
      */
     private static String network(String address) {
+        return network(address, NETWORK_BYTES);
+    }
+
+    /** An address that is none counts as it is. */
+    private static String network(String address, int bytes) {
         int zone = address.indexOf('%');
         try {
             InetAddress parsed = InetAddress.ofLiteral(zone < 0 ? address : address.substring(0, zone));
             return parsed instanceof Inet6Address
-                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, 8) + "/64"
+                    ? HexFormat.of().formatHex(parsed.getAddress(), 0, bytes) + "/" + 8 * bytes
                     : parsed.getHostAddress();
         } catch (IllegalArgumentException e) {
             return address;
@@ -250,7 +367,12 @@ public class LoginLimits {
         ACCOUNT_AND_ADDRESS,
         ACCOUNT,
         ADDRESS,
-        REGISTRATION
+        CODE_ADDRESS,
+        CODE_EMAIL_AND_ADDRESS,
+        CODE_EMAIL,
+        SECOND_FACTOR,
+        CODE_WIDE_NETWORK,
+        NONCE_ADDRESS
     }
 
     /**

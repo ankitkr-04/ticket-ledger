@@ -10,10 +10,18 @@ PostgreSQL 19. Flyway owns the schema, Hibernate only checks it (`ddl-auto: vali
 erDiagram
     users ||--o{ sessions : "logs in with"
     sessions ||--o{ refresh_tokens : has
+    users ||--o| authenticators : "proves with"
+    users ||--o{ recovery_codes : "proves without a phone"
+    users ||--o{ external_logins : "logs in through"
+    users ||--o{ one_time_codes : "gets by mail"
+    one_time_codes ||--o| registrations : confirms
+    one_time_codes ||--o| external_login_requests : confirms
     users ||--o{ idempotency_keys : sent
     users ||--o{ bookings : makes
     users ||--o{ admin_theater_access : "is granted"
     theaters ||--o{ admin_theater_access : "is managed through"
+    admin_invitations ||--o{ admin_invitation_theaters : names
+    theaters ||--o{ admin_invitation_theaters : "is offered in"
     theaters ||--o{ screens : has
     screens ||--o{ showtimes : shows
     movies ||--o{ showtimes : "is shown in"
@@ -38,10 +46,21 @@ erDiagram
 | `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
 | `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
-| `users` | `disabled_at` stops a user from logging in and ends every use of a session. `email_verified_at` says that the email is confirmed, and nothing else; no code sets it yet. |
-| `sessions` | One login on one device. `expires_at` never moves. `revoked_at` and `end_reason` say when and why it ended early. |
+| `users` | `disabled_at` stops a user from logging in and ends every use of a session. `email_verified_at` says when the email was confirmed; without it nobody can log in. `password_hash` is empty for an account that only uses Google. |
+| `sessions` | One login on one device. `expires_at` never moves. `revoked_at` and `end_reason` say when and why it ended early. `device` is what the client calls itself. `second_factor_at` is when a code of the app was last shown, and `half_open` a login that still waits for one. |
 | `refresh_tokens` | Only a SHA-256 hash of the token. `used_at` is set when it is exchanged. If it comes again while the session is open, it counts as stolen. |
-| `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`. |
+| `one_time_codes` | One row for each time that somebody asks for a code by mail, also for an email without an account. Only a hash that needs the key of the application. Deleted after a day. |
+| `registrations` | What somebody typed who has not confirmed the email yet. The user is created with the right code. |
+| `external_logins` | An account at Google that opens an account here. `subject` is the ID there, never the email. |
+| `external_login_requests`, `google_nonces` | Logins with Google that are not finished |
+| `authenticators` | The app of a user, at most one. `secret` is encrypted and tied to the user. `last_step` makes each code work once. |
+| `authenticator_setups` | A new app that has not shown a code yet. The old one works until then. |
+| `recovery_codes` | Hashes of the ten codes that replace the app |
+| `login_attempts` | Counters of wrong passwords and codes, and of mails that somebody asked for. The key is a hash of the email, the address or the user ID. |
+| `security_events` | Who changed rights, and what looks like an attack. Rows are only added, together with the change. Never an email, code, password or address. |
+| `mails` | One row for each mail, saved with the change that it tells about. `body` is empty if the text holds a code; `secret_id` then says which one. Deleted 30 days after it was sent, or after one day if it was about a code. |
+| `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`, so the history stays. |
+| `admin_invitations`, `admin_invitation_theaters` | How a customer becomes an admin, and where. Only a hash of the code. |
 | `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. |
 | `shedlock` | Lets one server at a time run a job. |
 
@@ -60,6 +79,9 @@ These hold even if the Java code has a bug:
 | A message of a payment provider is worked on once | Unique on `webhook_events.provider` and `event_id` |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
 | One active account per email, in upper or lower case | Unique index on `lower(email)` that ignores deleted users. Search with `lower(email)` too, or the index is not used. |
+| An admin has one active access per theatre | Unique index `uq_admin_theater_active` on rows without `revoked_at` |
+| An account at Google opens one account here | Unique on `external_logins.provider` and `subject` |
+| No code for a registration if the email has an account, and none for a new password if it has none | Check constraint `chk_code_reader` |
 | A payment and a refund are more than zero | Check constraints |
 | An audit entry names what it is about | Check constraint: booking, showtime or theatre |
 
@@ -69,7 +91,7 @@ These hold even if the Java code has a bug:
 - **Deleting:** users, theatres, screens, movies, seat tiers and showtimes get a `deleted_at`. Entities hide those rows with `@SQLRestriction`. Bookings, payments and audit entries are never deleted.
 - **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
 - **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
-- **States** are PostgreSQL enums, except in `refunds`, `webhook_events`, `payment_attempts` and `admin_audit_log`, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **States** are PostgreSQL enums, except in `refunds`, `webhook_events`, `payment_attempts`, `admin_audit_log` and the tables about accounts, access and mails, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
 - **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
 
 ## Adding a migration
@@ -78,4 +100,4 @@ These hold even if the Java code has a bug:
 2. A new enum value cannot be used in the transaction that adds it. Add it in one migration and use it in the next.
 3. Change the entity in the same commit. The application refuses to start if the two do not match.
 
-Users that the migrations create: V3 adds the *system* user that signs automatic audit entries. It cannot sign in: V14 disabled it, and its password hash is not a hash. V6 adds an *owner* account, see [operations](operations.md#before-the-first-deployment).
+Users that the migrations create: V3 adds the *system* user that signs automatic audit entries. It cannot sign in: V14 disabled it, and its password hash is not a hash. V6 added an *owner* account whose password hash is public, so V16 disabled it. The real one comes from [the configuration](operations.md#before-the-first-deployment).

@@ -2,18 +2,21 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,10 +30,13 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.InvitationService;
+import com.ticketledger.service.scheduler.MailScheduler;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
+import com.ticketledger.support.MailCodes;
+import com.ticketledger.support.MailServer.Mailbox;
 
 import tools.jackson.databind.JsonNode;
 
@@ -60,6 +66,15 @@ class InvitationIntegrationTest {
     @Autowired
     private InvitationService invitations;
 
+    @Autowired
+    private MailCodes mailCodes;
+
+    @Autowired
+    private Mailbox mailbox;
+
+    @Autowired
+    private MailScheduler mailScheduler;
+
     private ApiCalls api;
     private String owner;
 
@@ -68,6 +83,11 @@ class InvitationIntegrationTest {
         api = new ApiCalls(client);
         jdbc.update("INSERT INTO users (email, password_hash, role) VALUES ('owner@x.io', 'unused', 'OWNER')");
         owner = logins.tokenOf("owner@x.io");
+    }
+
+    @AfterEach
+    void mailServerWorks() {
+        mailbox.comeBack();
     }
 
     @Test
@@ -94,6 +114,47 @@ class InvitationIntegrationTest {
                 .hasSizeGreaterThan(2)
                 .noneMatch(row -> row.contains(code) || row.contains("@") || row.contains("127.0.0.1"));
         assertThat(output).doesNotContain(code);
+    }
+
+    /** Whoever brings the code gets the rights, also with another email than the invited one. */
+    @Test
+    void codeGoesByMailAndTheOwnerNeverSeesIt() {
+        String email = "meera-" + UUID.randomUUID() + "@cinema.test";
+
+        Answer created = inviteByMail(" " + email.toUpperCase(Locale.ROOT));
+
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.body().propertyNames()).containsExactlyInAnyOrder("id", "expiresAt");
+        String code = mailCodes.of(UUID.fromString(created.body().path("id").asString()));
+        assertThat(code).hasSize(43);
+        assertThat(jdbc.queryForObject("SELECT recipient FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class))
+                .isEqualTo(email);
+        assertThat(accept(logins.tokenOf(CUSTOMER_EMAIL), code).status()).isEqualTo(204);
+        assertThat(theatersOf(CUSTOMER)).containsExactly(THEATER_A);
+    }
+
+    @Test
+    void mailOfARevokedInvitationIsNotSent() {
+        mailbox.goAway();
+        String email = "meera-" + UUID.randomUUID() + "@cinema.test";
+        Answer created = inviteByMail(email);
+        await().until(() ->
+                jdbc.queryForObject("SELECT last_error FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class)
+                        != null);
+        api.delete(owner, INVITATIONS + "/" + created.body().path("id").asString());
+        jdbc.update("UPDATE mails SET next_attempt_at = now()");
+
+        mailbox.comeBack();
+        mailScheduler.sendDueMails();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM mails WHERE kind = 'ADMIN_INVITATION'", String.class))
+                .isEqualTo("SKIPPED");
+        assertThat(mailbox.mailsTo(email)).isEmpty();
+    }
+
+    @Test
+    void invitationNeedsARealEmailOrNone() {
+        assertThat(inviteByMail("no email").code()).isEqualTo("INVALID_REQUEST");
     }
 
     @Test
@@ -245,6 +306,10 @@ class InvitationIntegrationTest {
         Map<String, Object> body =
                 note == null ? Map.of("theaterIds", theaters) : Map.of("theaterIds", theaters, "note", note);
         return api.post(owner, INVITATIONS, body);
+    }
+
+    private Answer inviteByMail(String email) {
+        return api.post(owner, INVITATIONS, Map.of("theaterIds", List.of(THEATER_A), "email", email));
     }
 
     private String code(String... theaters) {

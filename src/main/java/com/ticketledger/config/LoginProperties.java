@@ -2,8 +2,10 @@ package com.ticketledger.config;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.stream.Stream;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
@@ -17,7 +19,8 @@ import org.springframework.validation.annotation.Validated;
  * @param accountAndAddress failed logins on one account from one address
  * @param account failed logins on one account from all addresses
  * @param address failed logins from one address on all accounts
- * @param registrations all registrations from one address. The pause lasts until the window is over.
+ * @param codeRequests how often somebody may ask for a code by mail
+ * @param accountMails how many mails of one kind people may cause in their own account by using it
  * @param forgetAfter how long a counter is kept after its last change
  */
 @Validated
@@ -28,7 +31,8 @@ public record LoginProperties(
         @NotNull @Valid GrowingPause accountAndAddress,
         @NotNull @Valid FixedPause account,
         @NotNull @Valid FixedPause address,
-        @NotNull @Valid Registrations registrations,
+        @NotNull @Valid CodeRequests codeRequests,
+        @NotNull @Valid AccountMails accountMails,
         @NotNull @DurationMin(hours = 1) Duration forgetAfter,
         @NotNull @Valid Cleanup cleanup,
         @NotNull @Valid LeakedPasswords leakedPasswords) {
@@ -49,8 +53,28 @@ public record LoginProperties(
             @NotNull @DurationMin(seconds = 1) Duration window,
             @NotNull @DurationMin(seconds = 1) Duration pause) {}
 
-    /** @param count allowed within the window */
-    public record Registrations(
+    /**
+     * @param address from one address
+     * @param emailAndAddress for one email from one address
+     * @param email for one email from all addresses
+     * @param wideNetwork from one address or, with IPv6, from one /48
+     */
+    public record CodeRequests(
+            @NotNull @Valid Allowance address,
+            @NotNull @Valid Allowance emailAndAddress,
+            @NotNull @Valid Allowance email,
+            @NotNull @Valid Allowance wideNetwork) {}
+
+    /**
+     * @param customer for the account of a customer
+     * @param privileged for an admin or the owner, who hear about every login
+     */
+    public record AccountMails(
+            @NotNull @Valid Allowance customer,
+            @NotNull @Valid Allowance privileged) {}
+
+    /** @param count allowed within the window. The pause lasts until the window is over. */
+    public record Allowance(
             @Positive int count,
             @NotNull @DurationMin(seconds = 1) Duration window) {}
 
@@ -73,4 +97,19 @@ public record LoginProperties(
             boolean enabled,
             @NotNull URI url,
             @NotNull @DurationMin(millis = 1) Duration timeout) {}
+
+    @AssertTrue(
+            message = "forget-after must be at least as long as every window, or counting would start again too early")
+    boolean isKeptForTheLongestWindow() {
+        return Stream.of(
+                        account.window(),
+                        address.window(),
+                        codeRequests.address().window(),
+                        codeRequests.emailAndAddress().window(),
+                        codeRequests.email().window(),
+                        codeRequests.wideNetwork().window(),
+                        accountMails.customer().window(),
+                        accountMails.privileged().window())
+                .allMatch(window -> window.compareTo(forgetAfter) <= 0);
+    }
 }

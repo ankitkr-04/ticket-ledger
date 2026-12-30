@@ -1,5 +1,7 @@
 package com.ticketledger.security;
 
+import java.util.Optional;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsPasswordService;
@@ -24,7 +26,9 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
     public UserDetails loadUserByUsername(String email) {
         return userRepository
                 .findByEmail(email)
-                .map(CustomUserDetailsService::toAccount)
+                // Without a password it is like no account: Spring then checks one that never fits, which takes as
+                // long.
+                .flatMap(CustomUserDetailsService::toAccount)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
@@ -41,7 +45,8 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
         return new Account(checked.getId(), checked.getUsername(), newHash, checked.isEnabled());
     }
 
-    private static Account toAccount(User user) {
-        return new Account(user.getId(), user.getEmail(), user.getPasswordHash(), !user.isDisabled());
+    private static Optional<Account> toAccount(User user) {
+        return Optional.ofNullable(user.getPasswordHash())
+                .map(hash -> new Account(user.getId(), user.getEmail(), hash, user.mayLogIn()));
     }
 }

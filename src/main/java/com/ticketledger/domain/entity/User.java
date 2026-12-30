@@ -29,14 +29,16 @@ public class User extends SoftDeletableEntity {
     @Column(nullable = false, length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
-    private String passwordHash;
+    /** Null: only a login with Google works. */
+    @Column(name = "password_hash", length = 255)
+    private @Nullable String passwordHash;
 
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "user_role")
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role = UserRole.CUSTOMER;
 
+    /** When the user proved to read this mailbox. Null: may not log in yet. */
     @Column(name = "email_verified_at")
     private @Nullable Instant emailVerifiedAt;
 
@@ -44,13 +46,36 @@ public class User extends SoftDeletableEntity {
     @Column(name = "disabled_at")
     private @Nullable Instant disabledAt;
 
+    /** When a login last looked for the password in the list of leaked ones. */
+    @Column(name = "password_checked_at")
+    private @Nullable Instant passwordCheckedAt;
+
+    /** Set: the password is on that list, and the user got a mail about it. */
+    @Column(name = "password_leaked_at")
+    private @Nullable Instant passwordLeakedAt;
+
     @Column(name = "full_name", length = 255)
     private @Nullable String fullName;
 
     @Column(name = "profile_image_url", columnDefinition = "TEXT")
     private @Nullable String profileImageUrl;
 
+    /** Whether the user wants a mail about a new login. An owner gets it anyway. */
+    @Column(name = "login_mails", nullable = false)
+    private boolean loginMails = true;
+
+    /** What we know about the old password says nothing about the new one. Null takes the password away. */
+    public void replacePassword(@Nullable String newHash) {
+        passwordHash = newHash;
+        passwordCheckedAt = null;
+        passwordLeakedAt = null;
+    }
+
     public boolean isDisabled() {
         return disabledAt != null;
+    }
+
+    public boolean mayLogIn() {
+        return !isDisabled() && emailVerifiedAt != null;
     }
 }

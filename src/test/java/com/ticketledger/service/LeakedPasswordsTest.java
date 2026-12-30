@@ -23,6 +23,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.ticketledger.config.LoginProperties;
 import com.ticketledger.config.LoginProperties.FixedPause;
 import com.ticketledger.config.LoginProperties.GrowingPause;
+import com.ticketledger.service.LeakedPasswords.Finding;
 
 /** The server here stands in for Have I Been Pwned. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -112,9 +113,24 @@ class LeakedPasswordsTest {
         assertThat(requests).isEmpty();
     }
 
+    /** For a login it matters whether nobody answered: then we ask again. */
+    @Test
+    void noAnswerIsNotTheSameAsNotListed() {
+        answer = REST + ":9";
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.LEAKED);
+        assertThat(leakedPasswords(false).look(PASSWORD)).isEqualTo(Finding.UNKNOWN);
+
+        answer = "";
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.NOT_LISTED);
+
+        status = 503;
+        assertThat(leakedPasswords(true).look(PASSWORD)).isEqualTo(Finding.UNKNOWN);
+    }
+
     private LeakedPasswords leakedPasswords(boolean enabled) {
         Duration any = Duration.ofHours(1);
         var pause = new FixedPause(1, any, any);
+        var allowance = new LoginProperties.Allowance(1, any);
         var url = URI.create("http://localhost:" + server.getAddress().getPort() + "/range/");
         return new LeakedPasswords(new LoginProperties(
                 1,
@@ -122,7 +138,8 @@ class LeakedPasswordsTest {
                 new GrowingPause(1, any, any),
                 pause,
                 pause,
-                new LoginProperties.Registrations(1, any),
+                new LoginProperties.CodeRequests(allowance, allowance, allowance, allowance),
+                new LoginProperties.AccountMails(allowance, allowance),
                 any,
                 new LoginProperties.Cleanup(any, any, any),
                 new LoginProperties.LeakedPasswords(enabled, url, Duration.ofMillis(300))));

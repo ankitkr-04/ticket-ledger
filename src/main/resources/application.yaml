@@ -66,6 +66,17 @@ ticketledger:
     customer-lifetime: ${SESSION_CUSTOMER_LIFETIME:30d}
     customer-idle-time: ${SESSION_CUSTOMER_IDLE_TIME:7d}
     admin-lifetime: ${SESSION_ADMIN_LIFETIME:12h} # Also for the role OWNER.
+    half-open-lifetime: 5m # After the password, until the code of the app comes.
+
+  second-factor: # The code of an authenticator app, or a recovery code.
+    key: ${SECOND_FACTOR_KEY:} # Empty is refused at the start, with a text that says what to do.
+    fresh-for: 5m # Refunds, rights and new passwords need one that is not older.
+    setup-for: 15m
+    recovery-codes: 10 # So many an account gets at once.
+    wrong-codes: # For each user, from all addresses.
+      failures: 5
+      first-pause: 1m
+      longest-pause: 15m
 
   owner: # The first one. Only used at a start while there is no active owner.
     email: ${OWNER_EMAIL:}
@@ -87,10 +98,27 @@ ticketledger:
       failures: 100
       window: 15m
       pause: 15m
-    registrations:
-      count: 20
-      window: 1h
-    forget-after: 24h
+    code-requests: # Registering, a new code for it, and a forgotten password. Also for emails without an account.
+      address:
+        count: 20
+        window: 1h
+      email-and-address:
+        count: 3
+        window: 1h
+      email:
+        count: 6
+        window: 1h
+      wide-network: # IPv6: a /48, of which one customer can have all addresses. IPv4: the same as address.
+        count: 40
+        window: 24h
+    account-mails: # Of one kind, that people cause by using their own account. Not alerts, bookings or refunds.
+      customer:
+        count: 5
+        window: 24h
+      privileged: # Admins and owners get a mail about every login.
+        count: 20
+        window: 24h
+    forget-after: 24h # At least the longest window above.
     cleanup:
       interval: 1h
       lock-at-least-for: 30s
@@ -99,6 +127,33 @@ ticketledger:
       enabled: ${LEAKED_PASSWORDS_ENABLED:true}
       url: https://api.pwnedpasswords.com/range/
       timeout: 2s
+      at-login: # Again after a right password, because it can leak later. In the background.
+        enabled: true
+        every: 30d # For each account.
+        parallel: 20 # Each can wait for the timeout above.
+
+  one-time-code: # Sent by mail to prove who reads the mailbox.
+    lifetime: 15m # From the moment when the mail goes out.
+    max-attempts: 5
+    keep-for: 24h # Also the longest time that a registration waits.
+    cleanup:
+      interval: 1h
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
+
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:} # Empty: nobody can log in with Google.
+    keys-url: https://www.googleapis.com/oauth2/v3/certs
+    keep-keys-for: 1h
+    use-old-keys-for: 12h # If Google does not answer.
+    ask-for-keys-twice-in: 30s # At most, also if many tokens name unknown keys.
+    connect-timeout: 3s
+    read-timeout: 3s
+    clock-difference: 1m # So wrong our clock or Google's may be.
+    nonce-lifetime: 10m
+    nonce-requests: # From one address, which many people can share.
+      count: 100
+      window: 15m
 
   request:
     max-size: 64KB
@@ -137,6 +192,42 @@ ticketledger:
   admin:
     system-user-id: 00000000-0000-0000-0000-000000000000 # Created by migration V3
     alert-email: ${ADMIN_ALERT_EMAIL}
+
+  mail:
+    delivery: ${MAIL_DELIVERY:local} # local or real. real sends to real people.
+    from: ${MAIL_FROM:}
+    support: ${MAIL_SUPPORT:}
+    local: # Mailpit from docker-compose.yaml. Never the values below, also if they are set.
+      host: localhost
+      port: 1025
+    real:
+      host: ${MAIL_HOST:}
+      port: ${MAIL_PORT:}
+      username: ${MAIL_USERNAME:}
+      password: ${MAIL_PASSWORD:}
+    connect-timeout: 10s
+    read-timeout: 10s
+    write-timeout: 10s
+    interval: 1m
+    batch-size: 50
+    time-budget: 1m # All jobs share one thread. What is left stays due for the next run.
+    lease: 5m # Longer than one attempt with all its waits.
+    first-pause: 1m
+    longest-pause: 1h
+    try-for: 48h
+    try-codes-for: 15m # Somebody waits for these. Later they ask for a new one.
+    daily-limit: 100 # Of the mail service. Its day ends at 00:00 UTC. Only counted with delivery real.
+    daily-limit-for-codes: 80 # A forgotten password or a new app. The rest stays for bookings, alerts and warnings.
+    daily-limit-for-new-people: 60 # Registering, and a first login with Google. Strangers can cause these.
+    lock-at-least-for: 30s
+    lock-at-most-for: 10m
+    cleanup:
+      interval: 1h
+      keep-sent: 30d # Also mails that were skipped.
+      keep-given-up: 90d
+      keep-codes: 1d # Mails with a code and "you already have an account". They name people who may have no account.
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
 
   refund:
     interval: 1m

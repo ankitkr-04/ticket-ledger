@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.service.scheduler.LoginAttemptScheduler;
 import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
 import com.zaxxer.hikari.HikariDataSource;
 
 import tools.jackson.databind.JsonNode;
@@ -47,6 +48,9 @@ class LoginProtectionIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private Logins logins;
+
+    @Autowired
     private DataSource dataSource;
 
     @Autowired
@@ -62,13 +66,13 @@ class LoginProtectionIntegrationTest {
     void setUp() throws Exception {
         eve = clientAt("127.0.0.1");
         anna = clientAt("127.0.0.2");
-        assertThat(status(send(anna, "register", ANNA, PASSWORD))).isEqualTo(201);
+        logins.register(ANNA, PASSWORD, null);
     }
 
     @Test
     void fiveWrongPasswordsMakeAPauseAlsoForTheRightOne() {
         for (int i = 0; i < 5; i++) {
-            assertProblem(login(eve, ANNA, WRONG), 401, "UNAUTHORIZED");
+            assertProblem(login(eve, ANNA, WRONG), 401, "LOGIN_FAILED");
         }
 
         var paused = login(eve, ANNA, PASSWORD);
@@ -212,16 +216,16 @@ class LoginProtectionIntegrationTest {
 
     @Test
     void registrationsOfOneAddressAreLimited() {
-        assertThat(status(send(eve, "register", "one@example.com", PASSWORD))).isEqualTo(201);
-        jdbc.update("UPDATE login_attempts SET attempts = 19 WHERE kind = 'REGISTRATION'");
-        assertThat(status(send(eve, "register", "two@example.com", PASSWORD))).isEqualTo(201);
+        assertThat(status(send(eve, "register", "one@example.com", PASSWORD))).isEqualTo(202);
+        jdbc.update("UPDATE login_attempts SET attempts = 19 WHERE kind = 'CODE_ADDRESS'");
+        assertThat(status(send(eve, "register", "two@example.com", PASSWORD))).isEqualTo(202);
 
         var refused = send(eve, "register", "three@example.com", PASSWORD);
 
         assertProblem(refused, 429, "TOO_MANY_ATTEMPTS");
         assertThat(retryAfter(refused)).isBetween(3500, 3600);
         assertThat(status(send(clientAt("127.0.0.3"), "register", "three@example.com", PASSWORD)))
-                .isEqualTo(201);
+                .isEqualTo(202);
     }
 
     @Test
@@ -276,8 +280,7 @@ class LoginProtectionIntegrationTest {
         assertThat(retryAfter(refused)).isPositive();
         assertThat(looks).isGreaterThan(50);
         assertThat(busy).isLessThan(looks / 4);
-        assertThat(jdbc.queryForObject(
-                        "SELECT sum(attempts) FROM login_attempts WHERE kind <> 'REGISTRATION'", int.class))
+        assertThat(jdbc.queryForObject("SELECT sum(attempts) FROM login_attempts", int.class))
                 .as("nobody has looked at the password")
                 .isZero();
     }

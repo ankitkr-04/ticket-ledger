@@ -43,6 +43,14 @@ public class UserSession extends BaseEntity {
     @Column(updatable = false)
     private @Nullable String device;
 
+    /** When the user last showed a code of the app in this session. */
+    @Column(name = "second_factor_at")
+    private @Nullable Instant secondFactorAt;
+
+    /** The password was right, and the code of the app is still missing. Until then the session may do nothing. */
+    @Column(name = "half_open", nullable = false)
+    private boolean halfOpen;
+
     @Column(name = "revoked_at")
     private @Nullable Instant revokedAt;
 

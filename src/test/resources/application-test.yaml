@@ -10,6 +10,11 @@ management:
 ticketledger:
   jwt:
     secret: test-only-secret-that-is-longer-than-32-characters
+  second-factor:
+    key: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+  google:
+    client-id: test-client.apps.googleusercontent.com
+    keys-url: http://localhost:1/ # Nobody answers there. GoogleStandIn sets a better one.
   owner:
     email: ""
     password: ""
@@ -18,6 +23,10 @@ ticketledger:
       lock-at-least-for: 0s
     leaked-passwords:
       url: http://localhost:1/ # Nobody answers there. LeakedPasswordsStandIn sets a better one.
+  one-time-code:
+    cleanup:
+      interval: 24h
+      lock-at-least-for: 0s
   cors:
     allowed-origins: http://localhost:3000
   booking:
@@ -31,6 +40,18 @@ ticketledger:
       lock-at-least-for: 0s
   admin:
     alert-email: admin@ticketledger.test
+  mail: # MailServer sets the port of the local mailbox.
+    delivery: local
+    real: # Filled in like on the owner's computer. Whatever arrives in a test proves that these are not used.
+      host: real-mail-service.invalid
+      port: "587"
+      username: real-user
+      password: real-password
+    interval: 1h
+    lock-at-least-for: 0s
+    cleanup:
+      interval: 24h
+      lock-at-least-for: 0s
   refund:
     interval: 1h
     lock-at-least-for: 0s
