@@ -185,10 +185,17 @@ ticketledger:
       time-budget: 1m # All jobs share one thread. What is left waits for the next run.
       lock-at-least-for: 30s
       lock-at-most-for: 10m
+    completion: # The job that ends the bookings of shows that are over.
+      interval: 1m
+      batch-size: 200 # Bookings.
+      time-budget: 1m # All jobs share one thread. What is left waits for the next run.
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
 
   cinema: # What counts where a cinema has not decided itself.
     max-seats-per-customer: 10 # In one show, held and paid ones together. A cinema can choose up to 20.
     cancel-before: 3h
+    check-in-opens: 60m # Before the start. The door closes at the end of the show.
     break-after-show: 20m # For cleaning and advertising. Whole minutes.
     max-seats-per-screen: 1000
     max-price-lines: 500 # In the price list of one cinema.
@@ -244,7 +251,7 @@ ticketledger:
     try-for: 48h
     try-codes-for: 15m # Somebody waits for these. Later they ask for a new one.
     daily-limit: 100 # Of the mail service. Its day ends at 00:00 UTC. Only counted with delivery real.
-    daily-limit-for-codes: 80 # A forgotten password or a new app. The rest stays for bookings, alerts and warnings.
+    daily-limit-for-codes: 80 # For people with an account: a forgotten password, a new app or email. The rest stays for bookings, alerts and warnings.
     daily-limit-for-new-people: 60 # Registering, and a first login with Google. Strangers can cause these.
     lock-at-least-for: 30s
     lock-at-most-for: 10m

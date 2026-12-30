@@ -23,6 +23,7 @@ import com.ticketledger.domain.entity.Theater;
  *
  * @param maxSeatsPerCustomer seats that one customer can have in one show, held and paid ones together
  * @param cancelBefore customers can cancel until so long before the start
+ * @param checkInOpens people can come in from so long before the start until the end
  * @param breakAfterShow time between the end of a show and the start of the next one in the same screen
  * @param maxSeatsPerScreen most seats that a seat plan can have
  * @param maxPriceLines most lines that the price list of a cinema can have
@@ -35,6 +36,7 @@ import com.ticketledger.domain.entity.Theater;
 public record CinemaProperties(
         @Min(1) @Max(HIGHEST_SEATS_PER_CUSTOMER) int maxSeatsPerCustomer,
         @NotNull @DurationMin Duration cancelBefore,
+        @NotNull @DurationMin Duration checkInOpens,
 
         @NotNull @DurationMin @DurationMax(minutes = LONGEST_BREAK_MINUTES)
         Duration breakAfterShow,
