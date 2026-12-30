@@ -281,13 +281,14 @@ class ShowCancellationIntegrationTest {
 
     /** The lock of the job does not help here: the listener after the cancel runs without it. */
     @Test
-    void twoServersAtOnceEndEachBookingOnce() throws Exception {
+    void twoServersAtOnceEndEachBookingOnce(CapturedOutput output) throws Exception {
         List<Ticket> tickets = tickets(12);
         cancelInTheTableOnly();
 
         AtOnce.run(List.of(this::endWaitingBookings, this::endWaitingBookings, this::endWaitingBookings));
 
         assertEachIsPaidBackOnce(tickets);
+        assertThat(output).doesNotContain("was not ended");
     }
 
     /** The money is on its way already, but nobody has told the customer to stay at home. */
