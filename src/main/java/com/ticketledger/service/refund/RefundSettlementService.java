@@ -1,15 +1,15 @@
 package com.ticketledger.service.refund;
 
-import java.util.Optional;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
-import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.dto.Money;
 import com.ticketledger.dto.SettledRefundResponse;
 import com.ticketledger.dto.SettledRefundResponse.Result;
@@ -17,8 +17,6 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.ProviderRefund;
-import com.ticketledger.service.gateway.RefundAnswer;
-import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.refund.RefundLedger.Claim;
 
@@ -35,39 +33,60 @@ import lombok.extern.slf4j.Slf4j;
 public class RefundSettlementService {
 
     private final RefundLedger refundLedger;
-    private final RefundRepository refundRepository;
     private final PaymentGateways gateways;
 
-    /** @param reference names the payment of that person, or null */
-    public SettledRefundResponse settle(UUID refundId, SettlementMethod how, @Nullable String reference, UUID ownerId) {
+    /**
+     * @param reference names the payment of that person, or null
+     * @param understood the person has read that the provider has paid a part already
+     */
+    public SettledRefundResponse settle(
+            UUID refundId, SettlementMethod how, @Nullable String reference, boolean understood, UUID ownerId) {
         Claim claim = refundLedger.lookAtOpenForSettling(refundId);
-        Optional<RefundAnswer> found = ask(claim);
-        if (found.isEmpty() || hasStatus(found.get(), GatewayStatus.FAILED)) {
-            refundLedger.settle(refundId, how, reference, ownerId);
-            return answer(claim, Result.SETTLED);
+        List<ProviderRefund> found = ask(claim);
+        List<ProviderRefund> paid = found.stream()
+                .filter(refund -> refund.status() == GatewayStatus.SUCCEEDED)
+                .toList();
+        BigDecimal alreadyPaid = paid.stream().map(ProviderRefund::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal rest = claim.order().amount().subtract(alreadyPaid);
+
+        if (rest.signum() <= 0) {
+            refundLedger.recordPaidByProvider(refundId, paid);
+            return answer(claim, Result.ALREADY_PAID);
         }
-        if (hasStatus(found.get(), GatewayStatus.SUCCEEDED)) {
-            refundLedger.record(refundId, found.get());
-            // The ledger does not believe every report, for example not one over less money.
-            if (refundRepository.findById(refundId).orElseThrow().getStatus() == RefundStatus.SUCCEEDED) {
-                return answer(claim, Result.ALREADY_PAID);
-            }
+        if (paid.size() < found.size()) {
+            log.warn("Refund {} was not settled, because the provider may still pay it: {}", refundId, found);
+            throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
         }
-        log.warn("Refund {} was not settled, because the provider may still pay it: {}", refundId, found.get());
-        throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
+        if (!paid.isEmpty() && !understood) {
+            throw partIsPaid(alreadyPaid, rest, claim.order().currency());
+        }
+        refundLedger.settle(refundId, how, reference, ownerId);
+        return answer(claim, Result.SETTLED);
     }
 
-    private Optional<RefundAnswer> ask(Claim claim) {
+    private List<ProviderRefund> ask(Claim claim) {
+        RefundOrder order = claim.order();
         try {
-            return gateways.of(claim.provider()).findRefund(claim.order());
+            return gateways.of(claim.provider())
+                    .findAllRefunds(order.providerTransactionId())
+                    .orElseThrow(() -> new IllegalStateException("The provider gave no clear answer"));
         } catch (RuntimeException e) {
-            log.error("Refund {} got no answer", claim.order().refundId(), e);
+            log.error("Refund {} got no answer", order.refundId(), e);
             throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
         }
     }
 
-    private static boolean hasStatus(RefundAnswer answer, GatewayStatus status) {
-        return answer instanceof Accepted(ProviderRefund refund) && refund.status() == status;
+    private static ApplicationException partIsPaid(BigDecimal alreadyPaid, BigDecimal rest, String currency) {
+        return new ApplicationException(
+                ErrorCode.WARNING_NOT_CONFIRMED,
+                Map.of(
+                        "warning",
+                        "The payment provider has paid back %s %s already. Pay only the rest, %s %s."
+                                .formatted(alreadyPaid, currency, rest, currency),
+                        "alreadyPaid",
+                        new Money(alreadyPaid, currency),
+                        "rest",
+                        new Money(rest, currency)));
     }
 
     private static SettledRefundResponse answer(Claim claim, Result result) {

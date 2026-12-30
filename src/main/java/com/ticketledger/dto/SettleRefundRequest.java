@@ -18,7 +18,12 @@ public record SettleRefundRequest(
                 description = "Names your payment, for example the number of the bank transfer. Required for "
                         + "PROVIDER_DASHBOARD: the ID of the refund there")
         @Size(max = 255, message = "Reference must have at most 255 characters") @NoControlCharacters
-        @Nullable String reference) {
+        @Nullable String reference,
+
+        @Schema(
+                description =
+                        "Only after a refusal with WARNING_NOT_CONFIRMED: true says that you have read the warning")
+        @Nullable Boolean understood) {
 
     public SettleRefundRequest {
         reference = reference == null || reference.isBlank() ? null : reference.strip();

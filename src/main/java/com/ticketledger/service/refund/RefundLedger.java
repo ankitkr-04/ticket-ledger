@@ -1,8 +1,11 @@
 package com.ticketledger.service.refund;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -218,6 +221,23 @@ public class RefundLedger {
         closeAsPaid(refund, null);
     }
 
+    /**
+     * The provider has paid it after all, perhaps in several parts.
+     *
+     * @throws ApplicationException if the refund does not wait for a person any more, or a message has told us in the
+     *     meantime that one of them failed; then nothing is changed
+     */
+    @Transactional
+    public void recordPaidByProvider(UUID refundId, List<ProviderRefund> paid) {
+        Refund refund = lockWithOwners(refundId);
+        requireOpenForSettling(refund);
+        if (paid.stream().anyMatch(found -> refund.hasFailed(found.providerRefundId()))) {
+            throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
+        }
+        ProviderRefund biggest = Collections.max(paid, Comparator.comparing(ProviderRefund::amount));
+        finish(refund, biggest.providerRefundId());
+    }
+
     private static void requireOpenForSettling(Refund refund) {
         if (refund.getStatus() != RefundStatus.NEEDS_PERSON) {
             throw new ApplicationException(
@@ -305,7 +325,20 @@ public class RefundLedger {
             log.info("Refund {}: ignoring an old message about {}", refund.getId(), found.providerRefundId());
         } else if (found.amount().compareTo(refund.getAmount()) < 0) {
             log.warn("Refund {}: {} pays only {}", refund.getId(), found.providerRefundId(), found.amount());
-            repeatLater(refund, "Stripe has a refund over only " + found.amount());
+            if (refund.getStatus() == RefundStatus.NEEDS_PERSON) {
+                alert(
+                        refund,
+                        "Only a part of a refund was paid at the provider",
+                        "%s pays %s of %s %s as %s. Pay only the rest."
+                                .formatted(
+                                        found.providerRefundId(),
+                                        found.amount(),
+                                        refund.getAmount(),
+                                        refund.getCurrency(),
+                                        found.status()));
+            } else {
+                repeatLater(refund, "Stripe has a refund over only " + found.amount());
+            }
         } else if (refund.getStatus() == RefundStatus.REFUSED) {
             alert(
                     refund,
@@ -324,10 +357,19 @@ public class RefundLedger {
     private void reportAfterSettling(Refund refund, ProviderRefund found) {
         String providerRefundId = found.providerRefundId();
         boolean failed = found.status() == GatewayStatus.FAILED;
-        boolean isKnown = refund.hasFailed(providerRefundId)
-                || (!failed && providerRefundId.equals(refund.getSettledReference()));
+        boolean isNamed = !failed && providerRefundId.equals(refund.getSettledReference());
+        BigDecimal missing = refund.getAmount().subtract(found.amount());
+        boolean isKnown = refund.hasFailed(providerRefundId) || (isNamed && missing.signum() == 0);
         if (isKnown) {
             log.info("Refund {}: {} is known, and it was settled by hand", refund.getId(), providerRefundId);
+            return;
+        }
+        if (isNamed && missing.signum() > 0) {
+            alert(
+                    refund,
+                    "A customer may have too little: the refund that settled it pays only a part",
+                    "%s pays %s, so %s %s are missing, unless you have paid them in another way."
+                            .formatted(providerRefundId, found.amount(), missing, refund.getCurrency()));
             return;
         }
         if (failed) {
@@ -374,6 +416,8 @@ public class RefundLedger {
             case SUCCEEDED -> {
                 if (isCurrent) {
                     takeBackSuccess(refund, reason);
+                } else if (isNews && found.amount().compareTo(refund.getAmount()) < 0) {
+                    alert(refund, "A part of a refund failed that may count as paid", reason);
                 }
             }
             case NEEDS_PERSON -> {

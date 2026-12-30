@@ -1,6 +1,8 @@
 package com.ticketledger.service.gateway.impl.stripe;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -180,6 +182,26 @@ public class StripePaymentGateway implements PaymentGateway {
         } catch (StripeException e) {
             log.warn("Stripe did not list the refunds for {}: {}", order.refundId(), e.getMessage());
             return Optional.of(new Unclear(describe(e)));
+        }
+    }
+
+    @Override
+    public Optional<List<ProviderRefund>> findAllRefunds(String providerTransactionId) {
+        try {
+            RefundListParams params = RefundListParams.builder()
+                    .setPaymentIntent(providerTransactionId)
+                    .setLimit(100L)
+                    .build();
+            List<ProviderRefund> found = new ArrayList<>();
+            for (Refund refund : Refund.list(params).autoPagingIterable()) {
+                found.add(StripeRefunds.read(refund));
+            }
+            found.removeIf(refund -> refund.status() == GatewayStatus.FAILED);
+            return Optional.of(found);
+        } catch (StripeException | RuntimeException e) {
+            // The library wraps an error of a later page into a RuntimeException.
+            log.warn("Stripe did not list all refunds of payment {}: {}", providerTransactionId, e.getMessage());
+            return Optional.empty();
         }
     }
 
