@@ -86,8 +86,13 @@ class ShowtimeRaceIntegrationTest {
 
             Answer booked = answers.getFirst();
             Answer moved = answers.getLast();
-            assertThat(booked.status()).as("%s", booked.body()).isEqualTo(201);
-            if (moved.status() == 200) {
+            if (booked.status() != 201) {
+                assertThat(booked.code())
+                        .as("the customer has seen the old time")
+                        .isEqualTo("SHOW_CHANGED");
+                assertThat(moved.status()).isEqualTo(200);
+                assertThat(cinema.seatsThatAreNotFree(show)).isEmpty();
+            } else if (moved.status() == 200) {
                 assertThat(jdbc.queryForObject("""
                                 SELECT b.created_at >= s.updated_at FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
                                 WHERE s.id = ?::uuid
@@ -131,8 +136,16 @@ class ShowtimeRaceIntegrationTest {
             List<Answer> answers = AtOnce.run(
                     List.of(() -> cinema.book(show, "A1", "A2", "A3"), () -> cinema.reprice(show, version, "300.00")));
 
-            assertThat(answers.getFirst().status()).isEqualTo(201);
             assertThat(answers.getLast().status()).isEqualTo(200);
+            if (answers.getFirst().status() != 201) {
+                assertThat(answers.getFirst().code())
+                        .as("the customer has seen the old price")
+                        .isEqualTo("PRICE_CHANGED");
+                assertThat(answers.getFirst().body().at("/context/total/amount").asString())
+                        .isEqualTo("900.00");
+                assertThat(cinema.seatsThatAreNotFree(show)).isEmpty();
+                continue;
+            }
             assertThat(answers.getFirst().body().at("/total/amount").asString()).isIn("600.00", "900.00");
             assertThat(jdbc.queryForObject("SELECT count(DISTINCT price_at_booking) FROM booking_seats", Integer.class))
                     .isEqualTo(1);
