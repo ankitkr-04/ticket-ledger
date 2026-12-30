@@ -36,6 +36,12 @@ spring:
       "[hibernate.order_inserts]": true
       "[hibernate.order_updates]": true
 
+server:
+  compression: # A seat plan gets about seven times smaller. Tomcat leaves out answers with a strong ETag.
+    enabled: true
+    mime-types: application/json, application/problem+json
+    min-response-size: 1KB # Counts only if the length is known, and Spring does not tell it for JSON.
+
 springdoc: # Documentation is switched on in the dev profile only.
   default-produces-media-type: application/json
   api-docs:
