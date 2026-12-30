@@ -78,7 +78,7 @@ public interface AdminScreenApi {
                             + "break of the theatre comes on top before the next show.")
     @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)
     @ApiError(value = ErrorCode.MOVIE_NOT_FOUND, when = "the movie is unknown")
-    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; context names the limits")
+    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; errors names the limits")
     @ApiError(value = ErrorCode.INVALID_START_TIME, when = "a start is in the past or more than a year ahead")
     @ApiError(value = ErrorCode.SCREEN_WITHOUT_SEATS, when = "the screen has no seat plan")
     @ApiError(

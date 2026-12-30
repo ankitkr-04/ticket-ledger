@@ -50,6 +50,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<Object> handleApplicationException(ApplicationException ex) {
         log.warn("Request {} refused with {}: {}", requestContext.getRequestId(), ex.getErrorCode(), ex.getMessage());
+        FieldProblem fieldProblem = ex.getFieldProblem();
+        if (fieldProblem != null) {
+            return answer(List.of(fieldProblem));
+        }
         ResponseEntity<Object> answer = answer(ex.getErrorCode(), ex.getContext());
         Duration retryAfter = ex.getRetryAfter();
         if (retryAfter == null) {
@@ -114,9 +118,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(error -> new FieldProblem(error.getField(), String.valueOf(error.getDefaultMessage())))
                 .sorted(Comparator.comparing(FieldProblem::field).thenComparing(FieldProblem::message))
                 .toList();
-        ProblemDetail problem = Problem.of(ErrorCode.INVALID_REQUEST, requestContext.getRequestId());
-        problem.setProperty("errors", errors);
-        return ResponseEntity.of(problem).build();
+        return answer(errors);
     }
 
     @Override
@@ -162,5 +164,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(code.getStatus()).body(Problem.of(code, requestContext.getRequestId(), context));
     }
 
-    record FieldProblem(String field, String message) {}
+    private ResponseEntity<Object> answer(List<FieldProblem> errors) {
+        ProblemDetail problem = Problem.of(ErrorCode.INVALID_REQUEST, requestContext.getRequestId());
+        problem.setProperty("errors", errors);
+        return ResponseEntity.of(problem).build();
+    }
 }

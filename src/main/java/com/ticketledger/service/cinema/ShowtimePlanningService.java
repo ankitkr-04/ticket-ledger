@@ -277,9 +277,9 @@ public class ShowtimePlanningService {
         Duration shortest = bookingProperties.shortestHold();
         Duration longest = bookingProperties.longestHold();
         if (hold.compareTo(shortest) < 0 || hold.compareTo(longest) > 0) {
-            throw new ApplicationException(
-                    ErrorCode.INVALID_REQUEST,
-                    Map.of("holdMinutes", minutes, "minimum", shortest.toMinutes(), "maximum", longest.toMinutes()));
+            throw ApplicationException.wrongField(
+                    "holdMinutes",
+                    "Hold time must be %d to %d minutes".formatted(shortest.toMinutes(), longest.toMinutes()));
         }
     }
 

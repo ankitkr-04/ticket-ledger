@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminBookingApi;
 import com.ticketledger.domain.enums.TheaterAction;
+import com.ticketledger.dto.AdminBookingResponse;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.booking.BookingRefundService;
+import com.ticketledger.service.report.BookingReports;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,13 @@ public class AdminBookingController implements AdminBookingApi {
 
     private final BookingRefundService bookingRefundService;
     private final AdminAuthorizationService adminAuthorizationService;
+    private final BookingReports bookingReports;
+
+    @Override
+    public ResponseEntity<AdminBookingResponse> getBooking(UUID bookingId) {
+        adminAuthorizationService.requireForBooking(TheaterAction.READ_BOOKINGS, bookingId);
+        return ResponseEntity.ok(bookingReports.find(bookingId));
+    }
 
     @Override
     public ResponseEntity<RefundResponse> refundBooking(
