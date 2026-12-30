@@ -67,6 +67,8 @@ class UnsavableInputIntegrationTest {
                 "startTimes",
                 List.of(Cinema.inDays(5).toString()));
         Map<String, Object> version = Map.of("version", 0);
+        Map<String, Object> pause = Map.of("status", "PAUSED");
+        Map<String, Object> registration = Map.of("email", "new@x.io", "password", "Secure Pass 12345");
         String[] ofTheater = {"name", "city", "address"};
         String[] ofMovie = {"title", "ageRating", "description", "thumbnailUrl", "genre", "language"};
         return Stream.of(
@@ -79,7 +81,9 @@ class UnsavableInputIntegrationTest {
                         cases(HttpMethod.POST, "/admin/movies", movie, ofMovie),
                         cases(HttpMethod.PATCH, "/owner/movies/" + Cinema.MOVIE, version, ofMovie),
                         cases(HttpMethod.POST, "/admin/screens/" + Cinema.SCREEN + "/showtimes", show, "language"),
-                        cases(HttpMethod.PATCH, "/admin/showtimes/" + SHOW, version, "language"))
+                        cases(HttpMethod.PATCH, "/admin/showtimes/" + SHOW, version, "language"),
+                        cases(HttpMethod.PATCH, "/admin/showtimes/" + SHOW + "/status", pause, "reason"),
+                        cases(HttpMethod.POST, "/auth/register", registration, "fullName"))
                 .flatMap(Function.identity());
     }
 

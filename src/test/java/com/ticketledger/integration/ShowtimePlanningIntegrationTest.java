@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -192,7 +193,8 @@ class ShowtimePlanningIntegrationTest {
         Answer refused = cinema.startSale(show);
         assertThat(refused.status()).isEqualTo(409);
         assertThat(refused.code()).isEqualTo("PRICE_MISSING");
-        assertThat(refused.body().path("context").toString()).isEqualTo("{\"seatTypes\":[\"Standard\"]}");
+        assertThat(refused.body().path("context").toString())
+                .isEqualTo("{\"seatTypes\":[{\"id\":\"" + Cinema.STANDARD + "\",\"name\":\"Standard\"}]}");
         assertThat(cinema.book(show, "A1").code()).as("a draft").isEqualTo("SHOWTIME_NOT_FOUND");
 
         assertThat(cinema.reprice(show, 0, "180.00").status()).isEqualTo(200);
@@ -307,6 +309,74 @@ class ShowtimePlanningIntegrationTest {
         assertThat(cinema.delete(show).code()).isEqualTo("SHOWTIME_HAS_BOOKINGS");
     }
 
+    /** It says nothing about the show that somebody has booked. */
+    @Test
+    void holdTimeOfAShowChangesAlsoAfterABookingAndCountsForNewHolds() {
+        String show = cinema.onSale(inDays(2));
+        String first = Cinema.require(201, cinema.book(show, "A1"))
+                .body()
+                .path("bookingId")
+                .asString();
+
+        Answer changed = cinema.patch(show, Map.of("version", cinema.read(show).version(), "holdMinutes", 5));
+
+        assertThat(changed.status()).isEqualTo(200);
+        assertThat(changed.body().path("holdMinutes").asInt()).isEqualTo(5);
+        assertThat(cinema.read(show).body().path("holdMinutes").asInt()).isEqualTo(5);
+        assertThat(jdbc.queryForObject(
+                        "SELECT details -> 'after' ->> 'holdMinutes' FROM admin_audit_log WHERE action = 'CHANGE_SHOWTIME'",
+                        String.class))
+                .isEqualTo("5");
+        Answer second = Cinema.require(201, cinema.bookAs(cinema.otherCustomer(), show, "A2"));
+        assertThat(Instant.parse(second.body().path("expiresAt").asString()))
+                .isBetween(Instant.now().plusSeconds(4 * 60), Instant.now().plusSeconds(5 * 60));
+        assertThat(jdbc.queryForObject(
+                        "SELECT locked_until > now() + interval '6 minutes' FROM bookings WHERE id = ?::uuid",
+                        Boolean.class,
+                        first))
+                .isTrue();
+
+        Map<String, Object> toTheDefault = new HashMap<>();
+        toTheDefault.put("version", changed.version());
+        toTheDefault.put("holdMinutes", null);
+        Answer emptied = Cinema.require(200, cinema.patch(show, toTheDefault));
+        assertThat(emptied.body().has("holdMinutes")).isFalse();
+
+        Answer withTheLanguage =
+                cinema.patch(show, Map.of("version", emptied.version(), "holdMinutes", 6, "language", "Tamil"));
+        assertThat(withTheLanguage.code()).isEqualTo("SHOWTIME_HAS_BOOKINGS");
+        assertThat(cinema.read(show).body().has("holdMinutes")).isFalse();
+    }
+
+    @Test
+    void holdTimeIsPlannedWithTheShowAndHasLimits() {
+        Map<String, Object> plan = new HashMap<>(Map.of(
+                "movieId",
+                Cinema.MOVIE,
+                "language",
+                "Hindi",
+                "format",
+                "TWO_D",
+                "startTimes",
+                List.of(inDays(2).toString())));
+        String path = "/api/v1/admin/screens/" + Cinema.SCREEN + "/showtimes";
+        for (int minutes : List.of(4, 16, -1)) {
+            plan.put("holdMinutes", minutes);
+            Answer refused = api().post(adminToken(), path, plan);
+            assertThat(refused.code()).isEqualTo("INVALID_REQUEST");
+            assertThat(refused.body().at("/context/minimum").asInt()).isEqualTo(5);
+            assertThat(refused.body().at("/context/maximum").asInt()).isEqualTo(15);
+        }
+        plan.put("holdMinutes", 15);
+
+        Answer created = Cinema.require(201, api().post(adminToken(), path, plan));
+
+        assertThat(created.body().at("/items/0/holdMinutes").asInt()).isEqualTo(15);
+        String show = created.body().at("/items/0/id").asString();
+        assertThat(cinema.patch(show, Map.of("version", 0, "holdMinutes", 16)).code())
+                .isEqualTo("INVALID_REQUEST");
+    }
+
     @Test
     void deletedShowIsGoneAndItsScreenIsFree() {
         Instant start = inDays(2);
@@ -396,7 +466,7 @@ class ShowtimePlanningIntegrationTest {
         assertThat(wrong.code()).isEqualTo("INVALID_PRICES");
         assertThat(wrong.body().path("context").toString())
                 .contains(
-                        "\"missing\":[\"Standard\"]",
+                        "\"missing\":[{\"id\":\"" + Cinema.STANDARD + "\",\"name\":\"Standard\"}]",
                         "\"unknownId\":[\"prices[0]\"]",
                         "\"priceNotAllowed\":[\"prices[0]\"]");
 

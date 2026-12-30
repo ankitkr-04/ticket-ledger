@@ -25,11 +25,11 @@ import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.dto.BookingResponse;
-import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.LoginRequest;
 import com.ticketledger.dto.RefreshTokenRequest;
 import com.ticketledger.dto.RegisterRequest;
 import com.ticketledger.dto.RegistrationResponse;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
@@ -69,8 +69,6 @@ class BookingFlowIntegrationTest {
     // IDs from seed_test_data.sql
     private static final String THEATER_ID = "01937b5c-a000-7000-8000-000000000001";
     private static final UUID SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
-    private static final UUID SEAT_1_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
-    private static final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
 
     @Test
     @Sql("/sql/seed_test_data.sql")
@@ -131,7 +129,7 @@ class BookingFlowIntegrationTest {
 
         assertThat(accessToken).isNotBlank();
         assertThat(refreshToken).isNotBlank();
-        CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID, SEAT_2_ID));
+        var bookingRequest = BookingRequests.now(jdbcTemplate, SHOWTIME_ID, "A1", "A2");
 
         UUID idempotencyKey = UUID.randomUUID();
 
@@ -228,7 +226,7 @@ class BookingFlowIntegrationTest {
     @Test
     @Sql("/sql/seed_test_data.sql")
     void shouldPreventUnauthorizedBooking_WithoutToken() {
-        CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
+        var bookingRequest = BookingRequests.now(jdbcTemplate, SHOWTIME_ID, "A1");
         restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -243,7 +241,7 @@ class BookingFlowIntegrationTest {
     @Test
     @Sql("/sql/seed_test_data.sql")
     void shouldRejectBooking_WithInvalidToken() {
-        CreateBookingRequest bookingRequest = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
+        var bookingRequest = BookingRequests.now(jdbcTemplate, SHOWTIME_ID, "A1");
         restClient
                 .post()
                 .uri("/api/v1/bookings")

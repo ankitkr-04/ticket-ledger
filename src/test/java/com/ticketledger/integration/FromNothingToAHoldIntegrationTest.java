@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.SeatPlans;
@@ -96,8 +97,7 @@ class FromNothingToAHoldIntegrationTest {
                         .status())
                 .isEqualTo(200);
 
-        String seat = jdbc.queryForObject("SELECT id::text FROM seats WHERE seat_number = 12", String.class);
-        Answer booking = api.post(customer, "/api/v1/bookings", Map.of("showtimeId", show, "seatIds", List.of(seat)));
+        Answer booking = api.post(customer, "/api/v1/bookings", BookingRequests.with(show, "250.00", start, "F12"));
 
         assertThat(booking.status()).isEqualTo(201);
         assertThat(booking.body().path("status").asString()).isEqualTo("HELD");

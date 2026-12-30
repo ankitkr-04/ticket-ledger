@@ -129,8 +129,7 @@ public final class Cinema {
     }
 
     public Answer bookAs(String token, String show, String... seats) {
-        List<String> ids = Arrays.stream(seats).map(seat -> seatId(show, seat)).toList();
-        return api.post(token, "/api/v1/bookings", Map.of("showtimeId", show, "seatIds", ids));
+        return api.post(token, "/api/v1/bookings", BookingRequests.now(jdbc, show, seats));
     }
 
     /** @return the token of a new customer */

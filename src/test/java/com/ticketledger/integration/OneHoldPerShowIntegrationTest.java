@@ -42,12 +42,14 @@ class OneHoldPerShowIntegrationTest {
     @Test
     void secondHoldInTheSameShowIsRefusedAndReservesNothing() {
         String show = cinema.onSale(inDays(2));
-        Cinema.require(201, cinema.book(show, "A1"));
+        Answer first = Cinema.require(201, cinema.book(show, "A1"));
 
         Answer second = cinema.book(show, "A2");
 
         assertThat(second.status()).isEqualTo(409);
         assertThat(second.code()).isEqualTo("UNPAID_BOOKING_EXISTS");
+        assertThat(second.body().at("/context/bookingId"))
+                .isEqualTo(first.body().path("bookingId"));
         assertThat(cinema.seatsThatAreNotFree(show)).containsExactly("A1 HELD");
     }
 
@@ -72,6 +74,11 @@ class OneHoldPerShowIntegrationTest {
 
             assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(201, 409);
             assertThat(answers).extracting(Answer::code).contains("UNPAID_BOOKING_EXISTS");
+            assertThat(answers)
+                    .as("the second request has waited and knows the first booking")
+                    .anySatisfy(answer -> assertThat(
+                                    answer.body().at("/context/bookingId").asString())
+                            .isNotEmpty());
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM bookings WHERE showtime_id = ?::uuid", Integer.class, show))
                     .isEqualTo(1);

@@ -13,8 +13,8 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -50,6 +50,7 @@ import com.ticketledger.service.gateway.RefundAnswer;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 
@@ -192,7 +193,7 @@ class SeatOwnershipIntegrationTest {
             });
 
             assertThat(answer.getStatus().value()).isEqualTo(400);
-            assertThat(answer.getResponseBody().path("code").asString()).isEqualTo("INVALID_SHOWTIME_SEATS");
+            assertThat(answer.getResponseBody().path("code").asString()).isEqualTo("SEATS_NOT_FOUND");
         }
     }
 
@@ -372,10 +373,17 @@ class SeatOwnershipIntegrationTest {
                 .uri("/api/v1/bookings")
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
-                .body(Map.of("showtimeId", SHOWTIME, "seatIds", List.of(seats)))
+                .body(BookingRequests.now(jdbc, SHOWTIME, names(seats)))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();
+    }
+
+    private String[] names(UUID... seats) {
+        return Arrays.stream(seats)
+                .map(seat -> jdbc.queryForObject(
+                        "SELECT seat_row || seat_number FROM seats WHERE id = ?", String.class, seat))
+                .toArray(String[]::new);
     }
 
     private String register(String name) {

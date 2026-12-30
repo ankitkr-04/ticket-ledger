@@ -43,6 +43,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import com.ticketledger.dto.AuthResponse;
 import com.ticketledger.security.CustomUserDetailsService;
 import com.ticketledger.service.SessionService;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
@@ -248,11 +249,7 @@ class SessionIntegrationTest {
                     .uri("/api/v1/bookings")
                     .header("Authorization", "Bearer " + tokens.access())
                     .header("Idempotency-Key", UUID.randomUUID().toString())
-                    .body(Map.of(
-                            "showtimeId",
-                            "01937b5c-a444-7000-8000-444444444444",
-                            "seatIds",
-                            List.of("01937b5c-a555-7000-8000-555555555551")))
+                    .body(BookingRequests.now(jdbc, "01937b5c-a444-7000-8000-444444444444", "A1"))
                     .exchange()
                     .returnResult(Void.class)
                     .getStatus()
