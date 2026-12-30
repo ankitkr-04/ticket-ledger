@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You don't have permission to access this resource"),
+    ACCOUNT_STILL_NEEDED(HttpStatus.CONFLICT, "Your account cannot be deleted yet, because something still needs it"),
+    ALREADY_CHECKED_IN(HttpStatus.CONFLICT, "Somebody has already come in with this ticket"),
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
     AUTHENTICATOR_SETUP_OVER(
             HttpStatus.CONFLICT, "There is no set-up to finish. Please start again with a new code by mail."),
@@ -21,6 +23,7 @@ public enum ErrorCode {
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
     CANNOT_BE_SWITCHED_OFF(HttpStatus.CONFLICT, "This cannot be switched off for your account"),
+    CHECK_IN_CLOSED(HttpStatus.CONFLICT, "Nobody can come in to this show at this time"),
     CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
@@ -41,6 +44,8 @@ public enum ErrorCode {
     INVALID_START_TIME(HttpStatus.BAD_REQUEST, "A show must begin in the future, and not too far ahead"),
     INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status ACTIVE or PAUSED can be set"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),
+    LAST_WAY_TO_LOG_IN(
+            HttpStatus.CONFLICT, "This is the only way to log in to your account. Please set a password first."),
     LOGIN_FAILED(
             HttpStatus.UNAUTHORIZED,
             "Email or password is wrong, or the email is not confirmed yet. 'Forgot password' also confirms it."),
@@ -52,6 +57,7 @@ public enum ErrorCode {
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
     NO_MORE_MAILS_TODAY(
             HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
+    NO_VALID_TICKET(HttpStatus.CONFLICT, "This booking has no valid ticket"),
     OWNER_CANNOT_ACCEPT_INVITATION(HttpStatus.CONFLICT, "The owner cannot accept an invitation"),
     PASSWORD_LEAKED(
             HttpStatus.BAD_REQUEST,
@@ -63,6 +69,7 @@ public enum ErrorCode {
             "The payment provider gives no clear answer. Nothing has changed, so please try again."),
     PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
+    PROOF_REQUIRED(HttpStatus.FORBIDDEN, "Please prove first that this is your account"),
     REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "Refund not found"),
     REFUND_NOT_OPEN_FOR_SETTLING(
             HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),
@@ -97,6 +104,7 @@ public enum ErrorCode {
             HttpStatus.CONFLICT,
             "The start of the show has changed, so nothing was reserved. Please check the new time."),
     THEATER_NOT_FOUND(HttpStatus.NOT_FOUND, "Theatre not found"),
+    TICKET_NOT_FOUND(HttpStatus.NOT_FOUND, "Ticket not found"),
     TOO_LATE_TO_CANCEL(HttpStatus.CONFLICT, "It is too late to cancel this booking"),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please wait before you try again."),
     TOO_MANY_SEATS(HttpStatus.CONFLICT, "You cannot have so many seats in one show"),
