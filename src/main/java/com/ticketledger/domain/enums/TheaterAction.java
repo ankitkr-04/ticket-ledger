@@ -14,5 +14,7 @@ public enum TheaterAction {
     READ_BOOKINGS,
     READ_REFUNDS,
     /** What admins did in this theatre. */
-    READ_LOG
+    READ_LOG,
+    /** Daily work at the door, so it needs no fresh code of the app. */
+    CHECK_IN
 }

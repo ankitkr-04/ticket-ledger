@@ -30,8 +30,14 @@ public enum SecurityEventKind {
     RECOVERY_CODES_REPLACED,
     /** An account that existed can now be opened with Google too. */
     EXTERNAL_LOGIN_ADDED,
-    /** By a reset of the password. */
+    /** By the user, or by a reset of the password. */
     EXTERNAL_LOGIN_REMOVED,
     /** The password is on a public list. Found at a login. */
-    PASSWORD_LEAKED
+    PASSWORD_LEAKED,
+    EMAIL_CHANGED,
+    /** By the user. */
+    ACCOUNT_DELETED,
+    /** By the owner, like the next one. */
+    ACCOUNT_DISABLED,
+    ACCOUNT_ENABLED
 }

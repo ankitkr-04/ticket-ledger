@@ -61,6 +61,7 @@ public class BookingPaymentService {
     private final ShowtimeRepository showtimeRepository;
     private final UserRepository userRepository;
     private final SeatOwnershipService seatOwnershipService;
+    private final TicketCodes ticketCodes;
     private final RefundLedger refundLedger;
     private final PaymentAttemptService attemptService;
     private final PaymentProperties properties;
@@ -329,6 +330,7 @@ public class BookingPaymentService {
         bookingRepository.save(booking);
 
         seatOwnershipService.markSold(booking.getId());
+        ticketCodes.giveTo(booking.getId());
 
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 booking.getId(),

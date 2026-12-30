@@ -38,4 +38,11 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Bookin
     @Modifying
     @Query("UPDATE BookingSeat bs SET bs.releasedAt = NULL WHERE bs.booking.id = :bookingId")
     void takeBack(@Param("bookingId") UUID bookingId);
+
+    @Modifying
+    @Query("""
+            UPDATE BookingSeat bs SET bs.ticketCode = :code
+            WHERE bs.booking.id = :bookingId AND bs.seat.id = :seatId AND bs.ticketCode IS NULL
+            """)
+    void setTicketCode(@Param("bookingId") UUID bookingId, @Param("seatId") UUID seatId, @Param("code") String code);
 }

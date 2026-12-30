@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.ticketledger.service.booking.TicketCodes;
+
 /**
  * Writes bookings and their payments with SQL, so that a test starts in the state it is about. Every booking gets a
  * seat of its own. Needs seed_test_data.sql.
@@ -42,7 +44,7 @@ public class PaidBookings {
     /** A valid ticket: paid, and the seat is sold to it. */
     public Ticket ticket() {
         Ticket ticket = insert("CONFIRMED", "SUCCESS", "SOLD");
-        jdbc.update("INSERT INTO booking_seats VALUES (?, ?, 250, now())", ticket.bookingId(), ticket.seatId());
+        giveSeat(ticket);
         return ticket;
     }
 
@@ -103,7 +105,7 @@ public class PaidBookings {
     public Ticket sellSeatOf(Ticket former) {
         Ticket next = insertBooking("CONFIRMED", "SUCCESS", former.seatId());
         jdbc.update("UPDATE seats SET status = 'SOLD' WHERE id = ?", former.seatId());
-        jdbc.update("INSERT INTO booking_seats VALUES (?, ?, 250, now())", next.bookingId(), next.seatId());
+        giveSeat(next);
         return next;
     }
 
@@ -141,6 +143,14 @@ public class PaidBookings {
 
     public String text(String sql, Object... arguments) {
         return jdbc.queryForObject(sql, String.class, arguments);
+    }
+
+    private void giveSeat(Ticket ticket) {
+        jdbc.update(
+                "INSERT INTO booking_seats (booking_id, seat_id, price_at_booking, ticket_code) VALUES (?, ?, 250, ?)",
+                ticket.bookingId(),
+                ticket.seatId(),
+                TicketCodes.newCode());
     }
 
     private Ticket insert(String bookingStatus, String paymentStatus, String seatStatus) {

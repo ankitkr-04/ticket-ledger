@@ -22,5 +22,10 @@ public enum SessionEndReason {
     /** The owner removed the authenticator app of the user. */
     APP_REMOVED,
     /** Somebody proved with Google that the email is theirs, and a stranger may have set the password before. */
-    PASSWORD_REMOVED
+    PASSWORD_REMOVED,
+    /** The user changed the email on another device. */
+    EMAIL_CHANGED,
+    ACCOUNT_DELETED,
+    /** By the owner. */
+    ACCOUNT_DISABLED
 }

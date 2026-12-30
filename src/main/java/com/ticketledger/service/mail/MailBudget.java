@@ -73,7 +73,7 @@ public class MailBudget {
     private int limitFor(CodePurpose purpose) {
         return switch (purpose) {
             case REGISTRATION, GOOGLE_LOGIN -> properties.dailyLimitForNewPeople();
-            case PASSWORD_RESET, AUTHENTICATOR_SETUP -> properties.dailyLimitForCodes();
+            case PASSWORD_RESET, AUTHENTICATOR_SETUP, EMAIL_CHANGE, ACCOUNT_PROOF -> properties.dailyLimitForCodes();
         };
     }
 }

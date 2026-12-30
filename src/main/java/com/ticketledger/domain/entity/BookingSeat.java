@@ -2,6 +2,7 @@ package com.ticketledger.domain.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.*;
 
@@ -41,6 +42,21 @@ public class BookingSeat {
     /** Null while the booking has the seat. The database allows only one such row for each seat. */
     @Column(name = "released_at")
     private @Nullable Instant releasedAt;
+
+    /**
+     * Opens the door for this seat, so it belongs in no log, mail or answer to an admin. Null: the booking was never
+     * confirmed. Whether the ticket is valid says the status of the booking.
+     */
+    @Column(name = "ticket_code", length = 40)
+    private @Nullable String ticketCode;
+
+    /** When somebody came in with this ticket. */
+    @Column(name = "checked_in_at")
+    private @Nullable Instant checkedInAt;
+
+    /** The admin at the door. Null as long as {@link #checkedInAt}. */
+    @Column(name = "checked_in_by")
+    private @Nullable UUID checkedInBy;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
