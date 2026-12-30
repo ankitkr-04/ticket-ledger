@@ -204,7 +204,7 @@ This project is in development and has not run in production.
 - **No real money yet.** Paying and refunding were tried in Stripe's test mode, by hand. The automatic tests use a stand-in, there is no frontend to pay with, and cards are the only payment method.
 - **No endpoints yet** to browse films, showtimes and seats, to list or cancel bookings, or to create theatres and showtimes.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
-- **Mails are plain text**, and only tried with a mailbox on the same computer. Signing in with Google was tried by automatic tests only.
+- **Mails are plain text.** Sending real ones and signing in with Google were tried by hand only once, with one mail service and one account.
 
 The [roadmap](docs/roadmap.md) has the order of work and the known gaps.
 
