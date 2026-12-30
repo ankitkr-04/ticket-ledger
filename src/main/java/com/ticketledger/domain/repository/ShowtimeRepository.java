@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -128,4 +130,66 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
             long held,
             long sold,
             long blocked) {}
+
+    /**
+     * The only place that decides which shows customers may know. A query that uses it calls the show s, its movie m,
+     * its screen c and its theatre t.
+     */
+    String KNOWN_TO_CUSTOMERS = """
+             s.status <> 'DRAFT' AND s.deletedAt IS NULL
+            AND m.deletedAt IS NULL AND c.deletedAt IS NULL AND t.deletedAt IS NULL
+            """;
+
+    /** The same as {@link Showtime#isBookable}, for a query with the parameter now. */
+    String ON_SALE = KNOWN_TO_CUSTOMERS + " AND s.status = 'ACTIVE' AND s.startTime >= :now ";
+
+    /** Also a paused show, and one that has begun. */
+    @Query("""
+            SELECT s FROM Showtime s JOIN FETCH s.movie m JOIN FETCH s.screen c JOIN FETCH c.theater t
+            WHERE s.id = :id AND
+            """ + KNOWN_TO_CUSTOMERS)
+    Optional<Showtime> findKnownToCustomers(@Param("id") UUID id);
+
+    /**
+     * By start and ID, after the last one of the page before.
+     *
+     * @param movieId null for all
+     * @param theaterId null for all
+     * @param city in any case, empty for all
+     */
+    @Query("""
+            SELECT s FROM Showtime s JOIN FETCH s.movie m JOIN FETCH s.screen c JOIN FETCH c.theater t
+            WHERE (:movieId IS NULL OR m.id = :movieId) AND (:theaterId IS NULL OR t.id = :theaterId)
+              AND (:city = '' OR LOWER(t.city) = LOWER(:city))
+              AND s.startTime >= :from AND s.startTime < :to
+              AND (s.startTime > :lastStart OR (s.startTime = :lastStart AND s.id > :lastId))
+              AND
+            """ + ON_SALE + " ORDER BY s.startTime, s.id")
+    List<Showtime> findPageOnSale(
+            @Param("movieId") @Nullable UUID movieId,
+            @Param("theaterId") @Nullable UUID theaterId,
+            @Param("city") String city,
+            @Param("now") Instant now,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            @Param("lastStart") Instant lastStart,
+            @Param("lastId") UUID lastId,
+            Limit limit);
+
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.ShowtimeRepository$Offer(
+                s.id,
+                (SELECT COUNT(f) FROM Seat f WHERE f.showtime.id = s.id AND f.status = 'AVAILABLE'),
+                (SELECT MIN(l.amount) FROM ShowtimePrice l WHERE l.showtime.id = s.id),
+                (SELECT MAX(h.amount) FROM ShowtimePrice h WHERE h.showtime.id = s.id))
+            FROM Showtime s WHERE s.id IN :ids
+            """)
+    List<Offer> findOffers(@Param("ids") Collection<UUID> ids);
+
+    /** What is left of a show and what it costs. Without a price only if its seats have none. */
+    record Offer(
+            UUID showtimeId,
+            long freeSeats,
+            @Nullable BigDecimal lowestPrice,
+            @Nullable BigDecimal highestPrice) {}
 }

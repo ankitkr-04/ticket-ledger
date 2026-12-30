@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -86,4 +87,22 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
             ORDER BY t.name
             """)
     List<String> findTypeNamesWithoutPrice(@Param("showtimeId") UUID showtimeId);
+
+    /**
+     * In one query, so that all seats are of the same moment. Rows as people count them: B comes before AA.
+     *
+     * @return nothing if customers may not know the show, and a row without a seat if all seats are free
+     */
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.SeatRepository$TakenSeat(x.seatRow, x.seatNumber, x.status)
+            FROM Showtime s JOIN s.movie m JOIN s.screen c JOIN c.theater t
+              LEFT JOIN Seat x ON x.showtime.id = s.id AND x.status IN ('HELD', 'SOLD', 'BLOCKED')
+            WHERE s.id = :showtimeId AND
+            """ + ShowtimeRepository.KNOWN_TO_CUSTOMERS + " ORDER BY LENGTH(x.seatRow), x.seatRow, x.seatNumber")
+    List<TakenSeat> findTaken(@Param("showtimeId") UUID showtimeId);
+
+    record TakenSeat(
+            @Nullable String row,
+            @Nullable Integer number,
+            @Nullable SeatStatus status) {}
 }

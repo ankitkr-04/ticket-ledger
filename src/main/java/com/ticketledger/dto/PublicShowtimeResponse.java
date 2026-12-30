@@ -1,0 +1,17 @@
+package com.ticketledger.dto;
+
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.ticketledger.dto.ShowtimeDetailsResponse.PricedSeatType;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/** One show as customers see it. */
+public record PublicShowtimeResponse(
+        @JsonUnwrapped ShowSummary show,
+        List<PricedSeatType> seatTypes,
+        long freeSeats,
+
+        @Schema(description = "False if the sale is paused or the show has begun")
+        boolean onSale) {}
