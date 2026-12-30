@@ -16,6 +16,9 @@ public record PublicShowtimeResponse(
         @Schema(description = "False if the sale is paused, or the show has begun or is cancelled")
         boolean onSale,
 
+        @Schema(description = "True if the cinema has cancelled the show for good. A paused sale can go on again.")
+        boolean cancelled,
+
         @Schema(description = "Seats that one customer can have in this show, held and paid ones together")
         int maxSeatsPerCustomer,
 
