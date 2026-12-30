@@ -26,7 +26,14 @@ erDiagram
     screens ||--o{ showtimes : shows
     movies ||--o{ showtimes : "is shown in"
     showtimes ||--o{ seats : sells
-    seat_tiers ||--o{ seats : prices
+    theaters ||--o{ seat_types : has
+    screens ||--o{ screen_seats : "is planned with"
+    seat_types ||--o{ screen_seats : "is the kind of"
+    seat_types ||--o{ seats : "is the kind of"
+    theaters ||--o{ price_list_lines : charges
+    seat_types ||--o{ price_list_lines : "is priced by"
+    showtimes ||--o{ showtime_prices : costs
+    seat_types ||--o{ showtime_prices : "is priced by"
     bookings ||--o{ booking_seats : contains
     seats ||--o{ booking_seats : "is part of"
     bookings ||--o{ payments : "is paid by"
@@ -38,9 +45,15 @@ erDiagram
 
 | Table | What to know |
 |---|---|
-| `seats` | One row per seat **per showtime**, not per room. This is the row that gets locked. |
+| `theaters` | `time_zone` is a region such as `Asia/Kolkata` and decides on which weekday a show begins. `break_minutes`, `max_seats_per_customer` and `cancel_before` are empty as long as the setting of the platform counts. |
+| `seat_types` | Kinds of seats of one theatre. The price is not here. |
+| `screen_seats` | The seat plan of a room. `x` and `y` are places in the picture. |
+| `price_list_lines` | What a theatre charges. An empty `movie_id`, `screen_id` or `weekdays` means all. |
+| `showtimes` | `free_at` is the end and the break, so the next show may begin then. `hold_minutes` is empty as long as the setting counts. |
+| `seats` | One row per seat **per showtime**, copied from `screen_seats` when the show is created. This is the row that gets locked. |
+| `showtime_prices` | What a seat type costs in one show, taken from the price list when the show is created. New holds read it from here. |
 | `bookings` | Never deleted. `locked_until` is the end of the hold. |
-| `booking_seats` | `price_at_booking` keeps the price of that day. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
+| `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. |
 | `payment_attempts` | One row for each time that a customer tried to pay: the provider's code, and whose fault it was. No card and no customer data. |
 | `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
@@ -61,7 +74,7 @@ erDiagram
 | `mails` | One row for each mail, saved with the change that it tells about. `body` is empty if the text holds a code; `secret_id` then says which one. Deleted 30 days after it was sent, or after one day if it was about a code. |
 | `admin_theater_access` | Which admin manages which theatre. Taken away by setting `revoked_at`, so the history stays. |
 | `admin_invitations`, `admin_invitation_theaters` | How a customer becomes an admin, and where. Only a hash of the code. |
-| `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. |
+| `admin_audit_log` | What admins and the system did. An entry is saved together with the change that it describes. `details` has the state before and after. |
 | `shedlock` | Lets one server at a time run a job. |
 
 ## Rules that the database enforces
@@ -70,9 +83,12 @@ These hold even if the Java code has a bug:
 
 | Rule | How |
 |---|---|
-| Two showtimes on one screen cannot overlap | Exclusion constraint `no_screen_overlap` |
+| Two showtimes on one screen cannot overlap, the break included | Exclusion constraint `no_screen_overlap`, from `start_time` to `free_at` |
+| A customer has one unpaid booking in a show | Unique index `uq_bookings_one_hold` on bookings that are `HELD` |
 | A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
-| A seat exists once per showtime | Unique on showtime, row and number |
+| A seat exists once per showtime and once per seat plan | Unique on row and number; in the plan also on the place |
+| A seat name can be read in one way | Check constraints: one or two capital letters, then 1 to 999 |
+| A seat type has one price in a show | Unique on showtime and seat type |
 | A payment at a provider belongs to one row | Unique on `payments.provider` and `provider_transaction_id` |
 | A try to pay is stored once | Unique on `payment_attempts.provider` and `provider_attempt_id` |
 | A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
@@ -82,16 +98,16 @@ These hold even if the Java code has a bug:
 | An admin has one active access per theatre | Unique index `uq_admin_theater_active` on rows without `revoked_at` |
 | An account at Google opens one account here | Unique on `external_logins.provider` and `subject` |
 | No code for a registration if the email has an account, and none for a new password if it has none | Check constraint `chk_code_reader` |
-| A payment and a refund are more than zero | Check constraints |
-| An audit entry names what it is about | Check constraint: booking, showtime or theatre |
+| A price, a payment and a refund are more than zero | Check constraints |
+| An audit entry names what it is about | Check constraint: booking, showtime, theatre or movie |
 
 ## Conventions
 
 - **IDs** are UUIDv7, made by the application. They grow with time, so new rows land together in the index. One consequence: an ID reveals when a row was created.
-- **Deleting:** users, theatres, screens, movies, seat tiers and showtimes get a `deleted_at`. Entities hide those rows with `@SQLRestriction`. Bookings, payments and audit entries are never deleted.
+- **Deleting:** users, theatres, screens, movies, seat types and showtimes get a `deleted_at`. Only `User` hides those rows by itself, with `@SQLRestriction`. For all others the query decides: one that shows or sells leaves them out, and one about money or an old ticket must find them. Bookings, payments and audit entries are never deleted.
 - **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
 - **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
-- **States** are PostgreSQL enums, except in `refunds`, `webhook_events`, `payment_attempts`, `admin_audit_log` and the tables about accounts, access and mails, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **States** are PostgreSQL enums, except in `showtimes.format`, `refunds`, `webhook_events`, `payment_attempts`, `admin_audit_log` and the tables about accounts, access and mails, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
 - **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
 
 ## Adding a migration
@@ -99,5 +115,7 @@ These hold even if the Java code has a bug:
 1. Create `V<next number>__<what_it_does>.sql`. Never change an applied file.
 2. A new enum value cannot be used in the transaction that adds it. Add it in one migration and use it in the next.
 3. Change the entity in the same commit. The application refuses to start if the two do not match.
+
+V23 [deleted data](operations.md#updating-a-database). `CinemaMigrationIntegrationTest` runs it on a filled database.
 
 Users that the migrations create: V3 adds the *system* user that signs automatic audit entries. It cannot sign in: V14 disabled it, and its password hash is not a hash. V6 added an *owner* account whose password hash is public, so V16 disabled it. The real one comes from [the configuration](operations.md#before-the-first-deployment).

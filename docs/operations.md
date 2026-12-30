@@ -6,7 +6,7 @@ For whoever deploys TicketLedger, watches it, or repairs a booking.
 
 This has not run in production yet. Settle these points first:
 
-- [ ] **Create the owner.** Set `OWNER_EMAIL` and `OWNER_PASSWORD` for the first start, with a password of your own: the one in `.env.example` is public. Remove both variables afterwards, and [connect an authenticator app](getting-started.md#work-as-the-owner) at once. Set-up needs a code by mail, so the mail service has to work.
+- [ ] **Create the owner.** Set `OWNER_EMAIL` and `OWNER_PASSWORD` for the first start, with a password of your own: the one in `.env.example` is public. Remove both variables afterwards, and [connect an authenticator app](getting-started.md#1-log-in-as-the-owner) at once. Set-up needs a code by mail, so the mail service has to work.
 - [ ] **Keep `SECOND_FACTOR_KEY` in a safe place**, apart from the database. Whoever has both can read the secrets of the authenticator apps. If it is lost, everybody has to set up the app again.
 - [ ] **Prove your domain to the mail service**, with the DNS records that it asks for, and read the mailbox behind `MAIL_SUPPORT`.
 - [ ] **Behind a proxy:** set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, and let only the proxy, at a private address, reach the application. Without the setting, all users share the address of the proxy, and [one of them can pause the logins of all](api.md#too-many-attempts). If others can reach the application, they can invent an address for each try.
@@ -49,9 +49,21 @@ Settings of payments are under `ticketledger.payment`. `provider` is who gets ea
 
 Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80), so that strangers cannot use up the mails for forgotten passwords, bookings and alerts. A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
-Business settings such as hold time, base price and currency are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
+Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others are limits for all: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer.
+
+A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`).
+
+Answers in JSON are compressed for clients that ask for it (`server.compression`). This makes a seat plan about seven times smaller.
+
+All business settings are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
+
+### Updating a database
+
+**Migration V23 deletes** all shows, seats, bookings, payments, refunds, stored answers for idempotency keys, and the entries of the admin log about bookings and shows. Accounts, rights, theatres, screens, movies, mails and `webhook_events` stay. It was written while there were only test data. If your database is older than V23 and holds something that you need, save it first. Afterwards each screen needs a seat plan and each theatre a price list. The time zone of theatres from before is set to `Asia/Kolkata`; the owner can change it.
+
+### Stripe
 
 At Stripe, send only these events to `/api/v1/webhooks/stripe`: `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.created`, `refund.updated` and `refund.failed`. Without `refund.failed` nobody notices that a refund came back after it had worked. Set the endpoint's API version to the one of the `stripe-java` library in use; events of another version are usually still read, and if not, you get an alert.
 
@@ -82,7 +94,7 @@ Metrics of our own, next to the usual ones of Spring Boot:
 
 | Metric | Tags | Look at it because |
 |---|---|---|
-| `business.booking.attempt` | `status`, `reason`, `theater_id` | `reason` is the error code. Many `SEAT_ALREADY_BOOKED` are normal in a rush; `INTERNAL_ERROR` never is. |
+| `business.booking.attempt` | `status`, `reason`, `theater_id` | `reason` is the error code. Many `SEAT_ALREADY_BOOKED` are normal in a rush; many `PRICE_CHANGED` mean that an app shows old prices; `INTERNAL_ERROR` never is. |
 | `business.booking.attempt.latency` | `status`, `theater_id` | Rises when customers wait for locks |
 | `business.refund.open` | `status` | Refunds that customers do not have yet. `needs_person` above zero: [somebody has to act](#who-is-still-owed-money). `open` that keeps growing: Stripe does not answer. Every server reports the same number, so do not add them up. |
 | `business.mail.waiting` | | Mails that are not sent yet. If it keeps growing, [the mail service does not take them](#mails-do-not-arrive). Every server reports the same number. |
