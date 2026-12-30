@@ -144,8 +144,10 @@ class ShowtimeRaceIntegrationTest {
         for (int round = 1; round <= ROUNDS; round++) {
             String show = cinema.onSale(inDays(round));
 
-            List<Answer> answers =
-                    AtOnce.run(List.of(() -> cinema.book(show, "A1", "A2"), () -> cinema.block(show, "A2", "A3")));
+            long version = cinema.read(show).version();
+
+            List<Answer> answers = AtOnce.run(
+                    List.of(() -> cinema.book(show, "A1", "A2"), () -> cinema.blockAt(version, show, "A2", "A3")));
 
             assertThat(answers.stream().map(Answer::status))
                     .containsExactlyInAnyOrder(answers.getFirst().status() == 201 ? 201 : 200, 409);

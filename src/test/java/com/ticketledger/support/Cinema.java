@@ -101,8 +101,16 @@ public final class Cinema {
         return api.delete(admin, "/api/v1/admin/showtimes/" + show);
     }
 
+    /** With the version of this moment. */
     public Answer block(String show, String... seats) {
-        return api.put(admin, "/api/v1/admin/showtimes/" + show + "/blocked-seats", Map.of("seats", List.of(seats)));
+        return blockAt(read(show).version(), show, seats);
+    }
+
+    public Answer blockAt(long version, String show, String... seats) {
+        return api.put(
+                admin,
+                "/api/v1/admin/showtimes/" + show + "/blocked-seats",
+                Map.of("version", version, "seats", List.of(seats)));
     }
 
     public Answer reprice(String show, long version, String amount) {

@@ -188,9 +188,7 @@ public class ShowtimePlanningService {
             UUID showtimeId, ChangeBlockedSeatsRequest request, UUID adminId) {
         // A shared lock would be enough against bookings, but two admins must not mix their lists.
         Showtime showtime = locks.showtime(showtimeId);
-        if (request.version() != null) {
-            showtime.requireVersion(request.version());
-        }
+        showtime.requireVersion(request.version());
         List<NamedSeat> seats = seatRepository.findNames(showtimeId);
         Map<String, UUID> ids = seats.stream().collect(Collectors.toMap(NamedSeat::name, NamedSeat::id));
         List<String> unknown =

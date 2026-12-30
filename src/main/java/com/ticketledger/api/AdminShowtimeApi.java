@@ -114,7 +114,7 @@ public interface AdminShowtimeApi {
             description = "The whole list of seats that are not for sale. A blocked seat that is not in it is on sale "
                     + "again.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
-    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = "a version was sent, and " + AdminTheaterApi.OUTDATED)
+    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(value = ErrorCode.SEATS_NOT_FOUND, when = "a seat is unknown; context names it")
     @ApiError(value = ErrorCode.SEAT_ALREADY_BOOKED, when = "a seat is held or sold; context names it")
     @PutMapping("/{showtimeId}/blocked-seats")

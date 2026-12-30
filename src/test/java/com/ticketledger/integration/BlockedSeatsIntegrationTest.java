@@ -4,6 +4,8 @@ import static com.ticketledger.support.Cinema.inDays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +16,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.Cinema;
 import com.ticketledger.support.IntegrationTest;
@@ -86,6 +89,27 @@ class BlockedSeatsIntegrationTest {
         assertThat(cinema.block(show, "A01").code()).isEqualTo("INVALID_REQUEST");
         assertThat(cinema.block(show, "A1", "A1").code()).isEqualTo("INVALID_REQUEST");
         assertThat(cinema.seatsThatAreNotFree(show)).containsExactly("A1 BLOCKED", "A2 HELD");
+    }
+
+    /** Otherwise the second admin, whose page is older, would put the broken seat back on sale. */
+    @Test
+    void olderPageChangesNothing() {
+        String show = cinema.onSale(inDays(2));
+        long page = cinema.read(show).version();
+        assertThat(cinema.blockAt(page, show, "A1").status()).isEqualTo(200);
+
+        Answer older = cinema.blockAt(page, show, "A3");
+        Answer without = new ApiCalls(client)
+                .put(
+                        logins.tokenOf("admina@example.com"),
+                        "/api/v1/admin/showtimes/" + show + "/blocked-seats",
+                        Map.of("seats", List.of("A3")));
+
+        assertThat(older.status()).isEqualTo(409);
+        assertThat(older.code()).isEqualTo("VERSION_OUTDATED");
+        assertThat(without.status()).isEqualTo(400);
+        assertThat(without.body().at("/errors/0/field").asString()).isEqualTo("version");
+        assertThat(cinema.seatsThatAreNotFree(show)).containsExactly("A1 BLOCKED");
     }
 
     @Test
