@@ -1,11 +1,14 @@
 package com.ticketledger.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +16,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.enums.MovieFormat;
+import com.ticketledger.domain.enums.ShowtimeStatus;
 
 public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
 
@@ -52,4 +57,68 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
               AND s.screen.id IN (SELECT c.id FROM Screen c WHERE c.theater.id = :theaterId)
             """)
     void hideDraftsOfTheater(@Param("theaterId") UUID theaterId, @Param("now") Instant now);
+
+    /** Coming or still running, drafts too. */
+    @Query("""
+            SELECT COUNT(s) > 0 FROM Showtime s
+            WHERE s.movie.id = :movieId AND s.endTime > :now AND s.deletedAt IS NULL
+            """)
+    boolean existsComingWithMovie(@Param("movieId") UUID movieId, @Param("now") Instant now);
+
+    @Query("SELECT s.screen.id FROM Showtime s WHERE s.id = :id")
+    UUID findScreenId(@Param("id") UUID id);
+
+    /** By start and ID, after the last one of the page before. */
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.ShowtimeRepository$Summary(
+                s.id, s.version, c.id, c.name, m.id, m.title, s.language, s.format, s.startTime, s.endTime, s.freeAt,
+                s.status,
+                (SELECT COUNT(f) FROM Seat f WHERE f.showtime.id = s.id AND f.status = 'AVAILABLE'),
+                (SELECT COUNT(h) FROM Seat h WHERE h.showtime.id = s.id AND h.status = 'HELD'),
+                (SELECT COUNT(o) FROM Seat o WHERE o.showtime.id = s.id AND o.status = 'SOLD'),
+                (SELECT COUNT(b) FROM Seat b WHERE b.showtime.id = s.id AND b.status = 'BLOCKED'))
+            FROM Showtime s JOIN s.screen c JOIN s.movie m
+            WHERE c.theater.id = :theaterId AND s.deletedAt IS NULL AND s.startTime >= :from AND s.startTime < :to
+              AND (s.startTime > :lastStart OR (s.startTime = :lastStart AND s.id > :lastId))
+            ORDER BY s.startTime, s.id
+            """)
+    List<Summary> findPage(
+            @Param("theaterId") UUID theaterId,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            @Param("lastStart") Instant lastStart,
+            @Param("lastId") UUID lastId,
+            Limit limit);
+
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.ShowtimeRepository$Summary(
+                s.id, s.version, c.id, c.name, m.id, m.title, s.language, s.format, s.startTime, s.endTime, s.freeAt,
+                s.status,
+                (SELECT COUNT(f) FROM Seat f WHERE f.showtime.id = s.id AND f.status = 'AVAILABLE'),
+                (SELECT COUNT(h) FROM Seat h WHERE h.showtime.id = s.id AND h.status = 'HELD'),
+                (SELECT COUNT(o) FROM Seat o WHERE o.showtime.id = s.id AND o.status = 'SOLD'),
+                (SELECT COUNT(b) FROM Seat b WHERE b.showtime.id = s.id AND b.status = 'BLOCKED'))
+            FROM Showtime s JOIN s.screen c JOIN s.movie m
+            WHERE s.id IN :ids
+            ORDER BY s.startTime, s.id
+            """)
+    List<Summary> findSummaries(@Param("ids") Collection<UUID> ids);
+
+    record Summary(
+            UUID id,
+            Long version,
+            UUID screenId,
+            String screen,
+            UUID movieId,
+            String movie,
+            String language,
+            MovieFormat format,
+            Instant startTime,
+            Instant endTime,
+            Instant freeAt,
+            ShowtimeStatus status,
+            long free,
+            long held,
+            long sold,
+            long blocked) {}
 }

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.ScreenSeat;
+import com.ticketledger.domain.entity.SeatType;
 
 public interface ScreenSeatRepository extends JpaRepository<ScreenSeat, UUID> {
 
@@ -29,4 +30,7 @@ public interface ScreenSeatRepository extends JpaRepository<ScreenSeat, UUID> {
     List<SeatCount> countByScreen(@Param("screenIds") Collection<UUID> screenIds);
 
     record SeatCount(UUID screenId, long seats) {}
+
+    @Query("SELECT DISTINCT s.seatType FROM ScreenSeat s WHERE s.screen.id = :screenId")
+    List<SeatType> findTypes(@Param("screenId") UUID screenId);
 }

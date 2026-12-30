@@ -184,6 +184,7 @@ ticketledger:
     break-after-show: 20m # For cleaning and advertising. Whole minutes.
     max-seats-per-screen: 1000
     max-price-lines: 500 # In the price list of one cinema.
+    plan-ahead: 365d # No show begins later than this from now. Catches a wrong year.
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.

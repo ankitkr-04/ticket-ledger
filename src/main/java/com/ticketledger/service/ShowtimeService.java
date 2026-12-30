@@ -11,14 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.repository.BookingRepository;
+import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.SeatOwnershipService;
+import com.ticketledger.service.cinema.CinemaLocks;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,8 @@ public class ShowtimeService {
     private final AdminAuditLogService adminAuditLogService;
     private final IdempotencyService idempotencyService;
     private final JsonMapper jsonMapper;
+    private final SeatRepository seatRepository;
+    private final CinemaLocks cinemaLocks;
 
     /** Not REPEATABLE_READ: its view would be older than the lock and miss holds that were made while we waited. */
     @Transactional
@@ -54,6 +59,12 @@ public class ShowtimeService {
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
 
+        if (showtime.isHidden()) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId));
+        }
+        if (showtime.getStatus() == ShowtimeStatus.DRAFT) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_CLOSED, Map.of("currentStatus", showtime.getStatus()));
+        }
         if (showtime.getStatus() == ShowtimeStatus.PAUSED) {
             throw new ApplicationException(ErrorCode.SHOWTIME_ALREADY_PAUSED);
         }
@@ -80,6 +91,40 @@ public class ShowtimeService {
 
         ShowtimePauseResponse response =
                 new ShowtimePauseResponse(showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased);
+        idempotencyService.saveResponse(idempotencyKey, HttpStatus.OK.value(), jsonMapper.valueToTree(response));
+        return response;
+    }
+
+    /** From now on customers find it and can book. */
+    @Transactional
+    public ShowtimePauseResponse startSale(UUID showtimeId, UUID adminId, UUID idempotencyKey) {
+        String requestHash =
+                CryptoUtil.sha256(String.join("|", "start-sale", adminId.toString(), showtimeId.toString()));
+        if (!idempotencyService.lock(idempotencyKey, adminId, requestHash)) {
+            return storedResponse(idempotencyKey);
+        }
+
+        Showtime showtime = cinemaLocks.showtime(showtimeId);
+        if (showtime.getStatus() != ShowtimeStatus.DRAFT) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_NOT_DRAFT, Map.of("currentStatus", showtime.getStatus()));
+        }
+        if (showtime.hasStarted()) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_STARTED, Map.of("startTime", showtime.getStartTime()));
+        }
+        List<String> withoutPrice = seatRepository.findTypeNamesWithoutPrice(showtimeId);
+        if (!withoutPrice.isEmpty()) {
+            throw new ApplicationException(ErrorCode.PRICE_MISSING, Map.of("seatTypes", withoutPrice));
+        }
+
+        showtime.setStatus(ShowtimeStatus.ACTIVE);
+        adminAuditLogService.logShowtimeChange(
+                AdminLogAction.START_SALE,
+                showtime,
+                adminId,
+                Map.of("status", ShowtimeStatus.DRAFT),
+                Map.of("status", ShowtimeStatus.ACTIVE));
+
+        ShowtimePauseResponse response = new ShowtimePauseResponse(showtimeId, ShowtimeStatus.ACTIVE.name(), 0, 0);
         idempotencyService.saveResponse(idempotencyKey, HttpStatus.OK.value(), jsonMapper.valueToTree(response));
         return response;
     }

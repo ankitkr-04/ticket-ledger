@@ -13,4 +13,8 @@ public interface ShowtimePriceRepository extends JpaRepository<ShowtimePrice, UU
 
     @Query("SELECT p FROM ShowtimePrice p WHERE p.showtime.id = :showtimeId")
     List<ShowtimePrice> findOfShowtime(@Param("showtimeId") UUID showtimeId);
+
+    /** For an answer, with the names. */
+    @Query("SELECT p FROM ShowtimePrice p JOIN FETCH p.seatType WHERE p.showtime.id = :showtimeId")
+    List<ShowtimePrice> findWithTypeOfShowtime(@Param("showtimeId") UUID showtimeId);
 }

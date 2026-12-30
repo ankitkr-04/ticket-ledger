@@ -1,5 +1,6 @@
 package com.ticketledger.api;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.PriceListResponse;
 import com.ticketledger.dto.ScreenResponse;
 import com.ticketledger.dto.SeatTypeResponse;
+import com.ticketledger.dto.ShowtimeResponse;
 import com.ticketledger.dto.TheaterResponse;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
@@ -151,4 +153,21 @@ public interface AdminTheaterApi {
     @PutMapping("/{theaterId}/prices")
     ResponseEntity<PriceListResponse> replacePrices(
             @PathVariable UUID theaterId, @Valid @RequestBody ChangePriceListRequest request);
+
+    @Operation(
+            summary = "List the shows of a theatre",
+            description =
+                    "Drafts and paused ones too, by start time, at most 100 at a time, with the numbers of seats.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.API_ERROR, when = "from, to or the cursor cannot be read")
+    @GetMapping("/{theaterId}/showtimes")
+    ResponseEntity<ListResponse<ShowtimeResponse>> listShowtimes(
+            @PathVariable UUID theaterId,
+            @Parameter(description = "First start time, for example 2027-01-10T00:00:00Z. Missing: now.")
+                    @RequestParam(required = false)
+                    @Nullable Instant from,
+            @Parameter(description = "Shows that begin before this. Missing: no end.")
+                    @RequestParam(required = false)
+                    @Nullable Instant to,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
 }

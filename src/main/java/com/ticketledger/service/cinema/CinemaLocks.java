@@ -12,11 +12,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
+import com.ticketledger.domain.entity.Movie;
 import com.ticketledger.domain.entity.Screen;
 import com.ticketledger.domain.entity.SeatType;
+import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.Theater;
+import com.ticketledger.domain.repository.MovieRepository;
 import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.SeatTypeRepository;
+import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.TheaterRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -38,6 +42,8 @@ public class CinemaLocks {
     private final TheaterRepository theaterRepository;
     private final ScreenRepository screenRepository;
     private final SeatTypeRepository seatTypeRepository;
+    private final MovieRepository movieRepository;
+    private final ShowtimeRepository showtimeRepository;
 
     public Theater theater(UUID theaterId) {
         return visible(theaterRepository.findByIdWithLock(theaterId), ErrorCode.THEATER_NOT_FOUND, theaterId);
@@ -47,7 +53,7 @@ public class CinemaLocks {
         return visible(theaterRepository.findByIdWithSharedLock(theaterId), ErrorCode.THEATER_NOT_FOUND, theaterId);
     }
 
-    /** Shares the lock on its theatre too. */
+    /** Shares the lock on its theatre too. For the exclusive one, see also {@link #screenOf}. */
     public Screen screen(UUID screenId) {
         UUID theaterId = screenRepository
                 .findTheaterIdOfVisible(screenId)
@@ -71,6 +77,35 @@ public class CinemaLocks {
     public Map<UUID, SeatType> sharedSeatTypes(UUID theaterId, Collection<UUID> seatTypeIds) {
         return seatTypeRepository.shareVisible(theaterId, seatTypeIds).stream()
                 .collect(Collectors.toMap(SeatType::getId, Function.identity()));
+    }
+
+    public Movie movie(UUID movieId) {
+        return visible(movieRepository.findByIdWithLock(movieId), ErrorCode.MOVIE_NOT_FOUND, movieId);
+    }
+
+    public Movie sharedMovie(UUID movieId) {
+        return visible(movieRepository.findByIdWithSharedLock(movieId), ErrorCode.MOVIE_NOT_FOUND, movieId);
+    }
+
+    /**
+     * Shares the lock on its theatre and takes the one on its screen. Two changes on one screen come one after the
+     * other then: with several times each, they could wait for each other inside the constraint against overlaps.
+     */
+    public void screenOf(UUID showtimeId) {
+        shareTheaterOf(showtimeId);
+        screenRepository.findByIdWithLock(showtimeRepository.findScreenId(showtimeId));
+    }
+
+    /** Shares the lock on its theatre too. Waits for all bookings of this show that have begun, and stops new ones. */
+    public Showtime showtime(UUID showtimeId) {
+        shareTheaterOf(showtimeId);
+        return visible(showtimeRepository.findByIdWithLock(showtimeId), ErrorCode.SHOWTIME_NOT_FOUND, showtimeId);
+    }
+
+    private void shareTheaterOf(UUID showtimeId) {
+        sharedTheater(showtimeRepository
+                .findTheaterIdOfVisible(showtimeId)
+                .orElseThrow(() -> notFound(ErrorCode.SHOWTIME_NOT_FOUND, showtimeId)));
     }
 
     private static <T extends SoftDeletableEntity> T visible(Optional<T> found, ErrorCode code, UUID id) {

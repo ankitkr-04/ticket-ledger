@@ -23,6 +23,7 @@ import com.ticketledger.domain.entity.Theater;
  * @param breakAfterShow time between the end of a show and the start of the next one in the same screen
  * @param maxSeatsPerScreen most seats that a seat plan can have
  * @param maxPriceLines most lines that the price list of a cinema can have
+ * @param planAhead a new show begins at most so long from now
  */
 @Validated
 @ConfigurationProperties("ticketledger.cinema")
@@ -34,7 +35,8 @@ public record CinemaProperties(
         Duration breakAfterShow,
 
         @Positive int maxSeatsPerScreen,
-        @Positive int maxPriceLines) {
+        @Positive int maxPriceLines,
+        @NotNull @DurationMin(days = 1) Duration planAhead) {
 
     /** Decided by the owner. The database refuses more, too. */
     public static final int HIGHEST_SEATS_PER_BOOKING = 20;

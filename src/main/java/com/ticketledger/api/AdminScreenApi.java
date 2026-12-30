@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,8 +21,11 @@ import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.ChangeScreenRequest;
 import com.ticketledger.dto.ChangeSeatPlanRequest;
+import com.ticketledger.dto.CreateShowtimesRequest;
+import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.ScreenResponse;
 import com.ticketledger.dto.SeatPlanResponse;
+import com.ticketledger.dto.ShowtimeResponse;
 import com.ticketledger.exception.ErrorCode;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -64,6 +68,25 @@ public interface AdminScreenApi {
     @PutMapping("/{screenId}/seat-plan")
     ResponseEntity<SeatPlanResponse> replaceSeatPlan(
             @PathVariable UUID screenId, @Valid @RequestBody ChangeSeatPlanRequest request);
+
+    @Operation(
+            summary = "Create shows",
+            description =
+                    "One for each start time, or none if one is not possible. Each is a DRAFT with copies of the seat "
+                            + "plan and of the prices that fit best. Look at them with GET /admin/showtimes/{showtimeId}, then "
+                            + "put it on sale with the status ACTIVE. The end is the start and the duration of the movie; the "
+                            + "break of the theatre comes on top before the next show.")
+    @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.MOVIE_NOT_FOUND, when = "the movie is unknown")
+    @ApiError(value = ErrorCode.INVALID_START_TIME, when = "a start is in the past or more than a year ahead")
+    @ApiError(value = ErrorCode.SCREEN_WITHOUT_SEATS, when = "the screen has no seat plan")
+    @ApiError(
+            value = ErrorCode.SHOWTIMES_OVERLAP,
+            when = "the screen is not free, or two of the new shows overlap; context names the start time")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/{screenId}/showtimes")
+    ResponseEntity<ListResponse<ShowtimeResponse>> createShowtimes(
+            @PathVariable UUID screenId, @Valid @RequestBody CreateShowtimesRequest request);
 
     @Operation(summary = "Delete a screen", description = "Old shows and bookings stay.")
     @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)

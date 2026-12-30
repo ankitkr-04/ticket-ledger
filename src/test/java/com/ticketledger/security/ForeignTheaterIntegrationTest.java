@@ -3,6 +3,8 @@ package com.ticketledger.security;
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +40,7 @@ class ForeignTheaterIntegrationTest {
     private static final String ADMIN = "/api/v1/admin";
 
     /** About the caller or about all cinemas. */
-    private static final Set<String> WITHOUT_THEATER = Set.of("GET /theaters");
+    private static final Set<String> WITHOUT_THEATER = Set.of("GET /theaters", "GET /movies", "POST /movies");
 
     /** All of them belong to cinema B. */
     private static final Map<String, String> IDS_IN_B = Map.of(
@@ -59,6 +61,29 @@ class ForeignTheaterIntegrationTest {
             entry(
                     "PUT /screens/{screenId}/seat-plan",
                     SeatPlans.plan(0, "01937b5c-5555-7000-8000-00000000000b", "A:1")),
+            entry(
+                    "POST /screens/{screenId}/showtimes",
+                    Map.of(
+                            "movieId", "01937b5c-1111-7000-8000-111111111111",
+                            "language", "Hindi",
+                            "format", "TWO_D",
+                            "startTimes",
+                                    List.of(Instant.now()
+                                            .plus(Duration.ofDays(5))
+                                            .toString()))),
+            entry("PATCH /showtimes/{showtimeId}", Map.of("version", 0, "language", "Tamil")),
+            entry(
+                    "PUT /showtimes/{showtimeId}/prices",
+                    Map.of(
+                            "version",
+                            0,
+                            "prices",
+                            List.of(Map.of(
+                                    "seatTypeId",
+                                    "01937b5c-5555-7000-8000-00000000000b",
+                                    "price",
+                                    Map.of("amount", "200.00", "currency", "INR"))))),
+            entry("PUT /showtimes/{showtimeId}/blocked-seats", Map.of("seats", List.of("A1"))),
             entry("POST /theaters/{theaterId}/seat-types", Map.of("name", "Mine")),
             entry("PATCH /theaters/{theaterId}/seat-types/{seatTypeId}", Map.of("version", 0, "name", "Mine")));
 

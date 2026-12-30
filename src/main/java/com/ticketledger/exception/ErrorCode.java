@@ -37,7 +37,8 @@ public enum ErrorCode {
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Validation failed"),
     INVALID_SEAT_PLAN(HttpStatus.BAD_REQUEST, "The seat plan has mistakes. Nothing was saved."),
     INVALID_SHOWTIME_SEATS(HttpStatus.BAD_REQUEST, "Some seats belong to another showtime"),
-    INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status PAUSED can be set"),
+    INVALID_START_TIME(HttpStatus.BAD_REQUEST, "A show must begin in the future, and not too far ahead"),
+    INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status ACTIVE or PAUSED can be set"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),
     LOGIN_FAILED(
             HttpStatus.UNAUTHORIZED,
@@ -45,6 +46,7 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Invalid JSON format"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
+    MOVIE_NOT_FOUND(HttpStatus.NOT_FOUND, "Movie not found"),
     NAME_TAKEN(HttpStatus.CONFLICT, "This name is already in use"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
     NO_MORE_MAILS_TODAY(
@@ -58,9 +60,11 @@ public enum ErrorCode {
     PAYMENT_PROVIDER_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "The payment provider does not answer. Your seats stay held, so please try again."),
+    PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
     REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
+    SCREEN_WITHOUT_SEATS(HttpStatus.CONFLICT, "This screen has no seat plan yet"),
     SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
     SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
     SEAT_TYPE_IN_USE(HttpStatus.CONFLICT, "A seat plan or the price list still uses this seat type"),
@@ -74,10 +78,14 @@ public enum ErrorCode {
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
     SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),
     SHOWTIME_CLOSED(HttpStatus.CONFLICT, "Showtime is not active"),
+    SHOWTIME_HAS_BOOKINGS(
+            HttpStatus.CONFLICT, "Somebody has booked this showtime already, so it stays as it was announced"),
     SHOWTIME_HAS_SOLD_TICKETS(
             HttpStatus.CONFLICT, "Cannot pause showtime with active sold tickets. Refund them first."),
+    SHOWTIME_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft can be put on sale"),
     SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
     SHOWTIME_STARTED(HttpStatus.CONFLICT, "Showtime has already started"),
+    SHOWTIMES_OVERLAP(HttpStatus.CONFLICT, "Another showtime uses this screen at that time"),
     THEATER_NOT_FOUND(HttpStatus.NOT_FOUND, "Theatre not found"),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please wait before you try again."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication failed"),

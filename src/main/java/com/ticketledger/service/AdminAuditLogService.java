@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
+import com.ticketledger.domain.entity.Movie;
 import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.Theater;
@@ -59,6 +60,23 @@ public class AdminAuditLogService {
             AdminLogAction action, Theater theater, UUID actorId, @Nullable Object before, @Nullable Object after) {
         AdminAuditLog entry = newEntry(actorId, action, null);
         entry.setTheater(theater);
+        saveChange(entry, before, after);
+    }
+
+    /** Like {@link #logTheaterChange}. */
+    public void logShowtimeChange(
+            AdminLogAction action, Showtime showtime, UUID actorId, @Nullable Object before, @Nullable Object after) {
+        AdminAuditLog entry = newEntry(actorId, action, null);
+        entry.setShowtime(showtime);
+        entry.setTheater(showtime.getScreen().getTheater());
+        saveChange(entry, before, after);
+    }
+
+    /** Like {@link #logTheaterChange}. A movie belongs to no theatre. */
+    public void logMovieChange(
+            AdminLogAction action, Movie movie, UUID actorId, @Nullable Object before, @Nullable Object after) {
+        AdminAuditLog entry = newEntry(actorId, action, null);
+        entry.setMovie(movie);
         saveChange(entry, before, after);
     }
 

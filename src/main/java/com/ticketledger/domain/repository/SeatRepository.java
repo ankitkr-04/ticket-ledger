@@ -8,10 +8,13 @@ import jakarta.persistence.LockModeType;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Seat;
+import com.ticketledger.domain.entity.SeatType;
+import com.ticketledger.domain.enums.SeatStatus;
 
 public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
@@ -31,4 +34,56 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
     /** Loads the types of seats that are locked already, in one query instead of one for each tier. */
     @Query("SELECT s FROM Seat s JOIN FETCH s.seatType WHERE s.id IN :ids ORDER BY s.id")
     List<Seat> findWithType(@Param("ids") Collection<UUID> ids);
+
+    /** Gives a new show the seats of its screen, as they are now. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO seats (id, showtime_id, seat_type_id, seat_row, seat_number, x, y, wheelchair, status, version)
+            SELECT uuidv7(), :showtimeId, seat_type_id, seat_row, seat_number, x, y, wheelchair, 'AVAILABLE', 0
+            FROM screen_seats WHERE screen_id = :screenId
+            """, nativeQuery = true)
+    int copyFromScreen(@Param("showtimeId") UUID showtimeId, @Param("screenId") UUID screenId);
+
+    /** For an answer. */
+    @Query("SELECT s FROM Seat s JOIN FETCH s.seatType WHERE s.showtime.id = :showtimeId")
+    List<Seat> findOfShowtime(@Param("showtimeId") UUID showtimeId);
+
+    @Query("SELECT COUNT(s) > 0 FROM Seat s WHERE s.showtime.id = :showtimeId AND s.status IN ('HELD', 'SOLD')")
+    boolean existsTaken(@Param("showtimeId") UUID showtimeId);
+
+    @Query("SELECT DISTINCT s.seatType FROM Seat s WHERE s.showtime.id = :showtimeId")
+    List<SeatType> findTypes(@Param("showtimeId") UUID showtimeId);
+
+    /** No entities, because the seats are locked afterwards and must be read again then. */
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.SeatRepository$NamedSeat(
+                s.id, s.seatRow, s.seatNumber, s.status)
+            FROM Seat s WHERE s.showtime.id = :showtimeId
+            """)
+    List<NamedSeat> findNames(@Param("showtimeId") UUID showtimeId);
+
+    /** Those that are blocked now, and these ones. Ordered by ID like {@link #lockAll}. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s FROM Seat s
+            WHERE s.showtime.id = :showtimeId AND (s.status = 'BLOCKED' OR s.id IN :ids)
+            ORDER BY s.id
+            """)
+    List<Seat> lockBlockedAnd(@Param("showtimeId") UUID showtimeId, @Param("ids") Collection<UUID> ids);
+
+    record NamedSeat(UUID id, String row, int number, SeatStatus status) {
+
+        public String name() {
+            return row + number;
+        }
+    }
+
+    /** Seat types of this show that nobody could pay for, by name. */
+    @Query("""
+            SELECT DISTINCT t.name FROM Seat s JOIN s.seatType t
+            WHERE s.showtime.id = :showtimeId
+              AND NOT EXISTS (SELECT 1 FROM ShowtimePrice p WHERE p.showtime.id = :showtimeId AND p.seatType.id = t.id)
+            ORDER BY t.name
+            """)
+    List<String> findTypeNamesWithoutPrice(@Param("showtimeId") UUID showtimeId);
 }

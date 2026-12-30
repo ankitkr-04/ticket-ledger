@@ -1,5 +1,6 @@
 package com.ticketledger.api.controller;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -8,40 +9,77 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketledger.api.AdminShowtimeApi;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.enums.TheaterAction;
+import com.ticketledger.dto.ChangeBlockedSeatsRequest;
+import com.ticketledger.dto.ChangeShowtimePricesRequest;
+import com.ticketledger.dto.ChangeShowtimeRequest;
+import com.ticketledger.dto.ShowtimeDetailsResponse;
 import com.ticketledger.dto.ShowtimePauseResponse;
+import com.ticketledger.dto.ShowtimeResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.ShowtimeService;
+import com.ticketledger.service.cinema.ShowtimePlanningService;
+import com.ticketledger.service.cinema.ShowtimeQueryService;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @RestController
 @RequiredArgsConstructor
-@Slf4j
 public class AdminShowtimeController implements AdminShowtimeApi {
 
     private final ShowtimeService showtimeService;
-    private final AdminAuthorizationService adminAuthorizationService;
+    private final ShowtimePlanningService planningService;
+    private final ShowtimeQueryService queryService;
+    private final AdminAuthorizationService authorization;
 
     @Override
     public ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
             UUID showtimeId, UpdateShowtimeStatusRequest request, UUID idempotencyKey) {
+        TheaterAction action =
+                request.status() == ShowtimeStatus.PAUSED ? TheaterAction.PAUSE_SHOWTIME : TheaterAction.EDIT_SHOWS;
+        UUID adminId = authorization.requireForShowtime(action, showtimeId);
 
-        validateStatusRequest(request.status());
-        UUID adminId = adminAuthorizationService.requireForShowtime(TheaterAction.PAUSE_SHOWTIME, showtimeId);
-
-        ShowtimePauseResponse response =
-                showtimeService.pauseShowtime(showtimeId, request.reason(), adminId, idempotencyKey);
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(
+                switch (request.status()) {
+                    case ACTIVE -> showtimeService.startSale(showtimeId, adminId, idempotencyKey);
+                    case PAUSED ->
+                        showtimeService.pauseShowtime(
+                                showtimeId, Objects.requireNonNull(request.reason()), adminId, idempotencyKey);
+                    case DRAFT -> throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
+                });
     }
 
-    private static void validateStatusRequest(ShowtimeStatus requestedStatus) {
-        if (requestedStatus != ShowtimeStatus.PAUSED) {
-            throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
-        }
+    @Override
+    public ResponseEntity<ShowtimeDetailsResponse> getShowtime(UUID showtimeId) {
+        authorization.requireForShowtime(TheaterAction.READ_THEATER, showtimeId);
+        return ResponseEntity.ok(queryService.find(showtimeId));
+    }
+
+    @Override
+    public ResponseEntity<ShowtimeResponse> changeShowtime(UUID showtimeId, ChangeShowtimeRequest request) {
+        UUID adminId = authorization.requireForShowtime(TheaterAction.EDIT_SHOWS, showtimeId);
+        return ResponseEntity.ok(planningService.change(showtimeId, request, adminId));
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteShowtime(UUID showtimeId) {
+        UUID adminId = authorization.requireForShowtime(TheaterAction.EDIT_SHOWS, showtimeId);
+        planningService.hide(showtimeId, adminId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<ShowtimeDetailsResponse> changePrices(UUID showtimeId, ChangeShowtimePricesRequest request) {
+        UUID adminId = authorization.requireForShowtime(TheaterAction.EDIT_PRICES, showtimeId);
+        return ResponseEntity.ok(planningService.changePrices(showtimeId, request, adminId));
+    }
+
+    @Override
+    public ResponseEntity<ShowtimeDetailsResponse> changeBlockedSeats(
+            UUID showtimeId, ChangeBlockedSeatsRequest request) {
+        UUID adminId = authorization.requireForShowtime(TheaterAction.EDIT_SHOWS, showtimeId);
+        return ResponseEntity.ok(planningService.changeBlockedSeats(showtimeId, request, adminId));
     }
 }

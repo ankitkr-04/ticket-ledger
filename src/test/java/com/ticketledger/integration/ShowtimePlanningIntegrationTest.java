@@ -1,0 +1,403 @@
+package com.ticketledger.integration;
+
+import static com.ticketledger.support.Cinema.inDays;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.TemporalAdjusters;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+import com.ticketledger.support.ApiCalls;
+import com.ticketledger.support.ApiCalls.Answer;
+import com.ticketledger.support.Cinema;
+import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
+
+import tools.jackson.databind.JsonNode;
+
+/** Shows from the draft to the sale. */
+@IntegrationTest
+@Sql("/sql/seed_admin_security.sql")
+class ShowtimePlanningIntegrationTest {
+
+    @Autowired
+    private RestTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private Logins logins;
+
+    private Cinema cinema;
+
+    @BeforeEach
+    void openCinema() {
+        cinema = new Cinema(client, jdbc, logins);
+    }
+
+    @Test
+    void draftHasCopiesOfSeatsAndPricesThatLaterChangesDoNotTouch() {
+        Instant start = inDays(3);
+        Answer created = cinema.create(start.atOffset(ZoneOffset.ofHoursMinutes(5, 30)));
+
+        assertThat(created.status()).isEqualTo(201);
+        JsonNode show = created.body().at("/items/0");
+        assertThat(show.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "screenId",
+                        "screen",
+                        "movieId",
+                        "movie",
+                        "language",
+                        "format",
+                        "startTime",
+                        "endTime",
+                        "freeAt",
+                        "status",
+                        "seats",
+                        "version");
+        assertThat(show.path("startTime").asString()).isEqualTo(start.toString());
+        assertThat(show.path("endTime").asString())
+                .isEqualTo(start.plus(Duration.ofHours(2)).toString());
+        assertThat(show.path("freeAt").asString())
+                .isEqualTo(start.plus(Duration.ofMinutes(140)).toString());
+        assertThat(show.path("status").asString()).isEqualTo("DRAFT");
+        String id = show.path("id").asString();
+        Answer before = cinema.read(id);
+        assertThat(before.body().path("seatTypes").toString())
+                .isEqualTo("[{\"id\":\"" + Cinema.STANDARD + "\",\"name\":\"Standard\","
+                        + "\"price\":{\"amount\":\"200.00\",\"currency\":\"INR\"}}]");
+        assertThat(before.body().path("rows").toString())
+                .isEqualTo(
+                        "[{\"name\":\"A\",\"y\":0,\"seats\":["
+                                + "{\"number\":1,\"x\":1,\"type\":0,\"status\":\"AVAILABLE\"},"
+                                + "{\"number\":2,\"x\":2,\"type\":0,\"status\":\"AVAILABLE\"},"
+                                + "{\"number\":3,\"x\":3,\"type\":0,\"status\":\"AVAILABLE\"}]},"
+                                + "{\"name\":\"B\",\"y\":1,\"seats\":[{\"number\":1,\"x\":1,\"type\":0,\"status\":\"AVAILABLE\"}]}]");
+
+        assertThat(cinema.savePlan(1, "Z:1").status()).isEqualTo(200);
+        cinema.savePrice("999.00");
+
+        assertThat(cinema.read(id).body()).isEqualTo(before.body());
+    }
+
+    @Test
+    void eachShowTakesThePriceOfItsDayInTheCinema() {
+        ZoneId india = ZoneId.of("Asia/Kolkata");
+        LocalDate saturday = LocalDate.now(india).plusDays(7).with(TemporalAdjusters.next(DayOfWeek.SATURDAY));
+        cinema.savePrices(List.of(
+                Map.of("seatTypeId", Cinema.STANDARD, "price", Cinema.inr("200.00")),
+                Map.of("seatTypeId", Cinema.STANDARD, "weekdays", List.of("SATURDAY"), "price", Cinema.inr("300.00"))));
+
+        // In UTC, it is Friday evening for both.
+        Instant fridayNight = saturday.atStartOfDay(india).minusHours(3).toInstant();
+        Instant saturdayNight = saturday.atStartOfDay(india).plusMinutes(15).toInstant();
+        Answer created = cinema.create(saturdayNight, fridayNight);
+
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(jdbc.queryForList(
+                        "SELECT p.amount::text FROM showtime_prices p JOIN showtimes s ON s.id = p.showtime_id ORDER BY s.start_time",
+                        String.class))
+                .containsExactly("200.00", "300.00");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, false", "139, false", "140, true", "-139, false", "-140, true"})
+    void nextShowBeginsAfterTheBreak(int minutesLater, boolean possible) {
+        Instant start = inDays(3);
+        cinema.draft(start);
+
+        Instant other = start.plus(Duration.ofMinutes(minutesLater));
+        Answer answer = cinema.create(inDays(9), other);
+
+        assertThat(answer.status()).isEqualTo(possible ? 201 : 409);
+        if (!possible) {
+            assertThat(answer.code()).isEqualTo("SHOWTIMES_OVERLAP");
+            assertThat(answer.body().at("/context/startTime").asString()).isEqualTo(other.toString());
+        }
+        assertThat(count("showtimes WHERE screen_id = '" + Cinema.SCREEN + "'"))
+                .as("all or none")
+                .isEqualTo(possible ? 3 : 1);
+    }
+
+    @Test
+    void startTimesOfOneRequestMayNotOverlapEither() {
+        Instant start = inDays(3);
+
+        Answer answer = cinema.create(start, start.plusSeconds(60));
+
+        assertThat(answer.code()).isEqualTo("SHOWTIMES_OVERLAP");
+        assertThat(answer.body().at("/context/startTime").asString())
+                .isEqualTo(start.plusSeconds(60).toString());
+        assertThat(count("seats")).isZero();
+    }
+
+    @Test
+    void startIsInTheFutureAndNotTooFarAhead() {
+        for (Instant start : List.of(Instant.now().minusSeconds(60), inDays(367))) {
+            Answer answer = cinema.create(inDays(2), start);
+            assertThat(answer.code()).isEqualTo("INVALID_START_TIME");
+            assertThat(answer.body().at("/context/startTimes").size()).isEqualTo(1);
+        }
+        assertThat(cinema.create("2027-01-10T18:30:00").code())
+                .as("without an offset")
+                .isEqualTo("MALFORMED_REQUEST");
+        assertThat(cinema.create().code()).isEqualTo("INVALID_REQUEST");
+        assertThat(cinema.create(Collections.nCopies(51, inDays(2)).toArray()).code())
+                .isEqualTo("INVALID_REQUEST");
+    }
+
+    @Test
+    void screenNeedsAPlanAndTheMovieMustExist() {
+        jdbc.update("DELETE FROM screen_seats");
+        assertThat(cinema.create(inDays(2)).code()).isEqualTo("SCREEN_WITHOUT_SEATS");
+
+        jdbc.update("UPDATE movies SET deleted_at = now()");
+        assertThat(cinema.create(inDays(2)).code()).isEqualTo("MOVIE_NOT_FOUND");
+    }
+
+    @Test
+    void draftGoesOnSaleOnlyWithAPriceForEachSeatType() {
+        cinema.savePrices(List.of());
+        String show = cinema.draft(inDays(2));
+        assertThat(cinema.read(show).body().at("/seatTypes/0").has("price")).isFalse();
+
+        Answer refused = cinema.startSale(show);
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.code()).isEqualTo("PRICE_MISSING");
+        assertThat(refused.body().path("context").toString()).isEqualTo("{\"seatTypes\":[\"Standard\"]}");
+        assertThat(cinema.book(show, "A1").code()).as("a draft").isEqualTo("SHOWTIME_NOT_FOUND");
+
+        assertThat(cinema.reprice(show, 0, "180.00").status()).isEqualTo(200);
+        assertThat(cinema.startSale(show).status()).isEqualTo(200);
+        assertThat(cinema.startSale(show).code()).isEqualTo("SHOWTIME_NOT_DRAFT");
+        assertThat(cinema.book(show, "A1").body().at("/total/amount").asString())
+                .isEqualTo("180.00");
+    }
+
+    @Test
+    void statusTakesOnlyTheStepsThatExist() {
+        String show = cinema.draft(inDays(2));
+        Map<String, String> pause = Map.of("status", "PAUSED", "reason", "Projector");
+
+        Answer pausedDraft = cinema.patch(show + "/status", pause);
+        assertThat(pausedDraft.status()).isEqualTo(409);
+        assertThat(pausedDraft.code()).isEqualTo("SHOWTIME_CLOSED");
+        assertThat(cinema.patch(show + "/status", Map.of("status", "DRAFT")).code())
+                .isEqualTo("INVALID_STATUS_TRANSITION");
+
+        assertThat(cinema.startSale(show).status()).isEqualTo(200);
+        Answer withoutReason = cinema.patch(show + "/status", Map.of("status", "PAUSED"));
+        assertThat(withoutReason.code()).isEqualTo("INVALID_REQUEST");
+        assertThat(withoutReason.body().path("errors").toString())
+                .isEqualTo("[{\"field\":\"reason\",\"message\":\"Reason is required\"}]");
+        assertThat(cinema.patch(show + "/status", pause).status()).isEqualTo(200);
+        assertThat(cinema.startSale(show).code()).as("resuming comes later").isEqualTo("SHOWTIME_NOT_DRAFT");
+    }
+
+    @Test
+    void draftThatHasBegunCannotGoOnSale() {
+        String show = cinema.draft(inDays(2));
+        jdbc.update("UPDATE showtimes SET start_time = now() - interval '1 minute' WHERE id = ?::uuid", show);
+
+        assertThat(cinema.startSale(show).code()).isEqualTo("SHOWTIME_STARTED");
+        assertThat(cinema.patch(show, Map.of("version", 0, "language", "Tamil")).code())
+                .isEqualTo("SHOWTIME_STARTED");
+    }
+
+    @Test
+    void showMovesWhileNobodyHasBookedAndKeepsItsPrices() {
+        String longMovie = jdbc.queryForObject(
+                "INSERT INTO movies (title, duration_minutes) VALUES ('Long', 200) RETURNING id::text", String.class);
+        String show = cinema.onSale(inDays(2));
+        long version = cinema.read(show).version();
+        cinema.savePrice("999.00");
+        Instant start = inDays(4);
+
+        Answer moved = cinema.patch(
+                show,
+                Map.of("version", version, "movieId", longMovie, "startTime", start.toString(), "format", "THREE_D"));
+
+        assertThat(moved.status()).isEqualTo(200);
+        assertThat(moved.body().path("endTime").asString())
+                .isEqualTo(start.plus(Duration.ofMinutes(200)).toString());
+        assertThat(moved.body().path("freeAt").asString())
+                .isEqualTo(start.plus(Duration.ofMinutes(220)).toString());
+        assertThat(moved.body().path("format").asString()).isEqualTo("THREE_D");
+        assertThat(moved.body().path("language").asString()).isEqualTo("Hindi");
+        assertThat(cinema.read(show).body().at("/seatTypes/0/price/amount").asString())
+                .isEqualTo("200.00");
+        assertThat(cinema.patch(show, Map.of("version", version, "language", "Tamil"))
+                        .code())
+                .isEqualTo("VERSION_OUTDATED");
+
+        cinema.draft(inDays(6));
+        Answer overlapping = cinema.patch(
+                show, Map.of("version", moved.version(), "startTime", inDays(6).toString()));
+        assertThat(overlapping.code()).isEqualTo("SHOWTIMES_OVERLAP");
+        assertThat(cinema.patch(
+                                show,
+                                Map.of(
+                                        "version",
+                                        moved.version(),
+                                        "startTime",
+                                        inDays(400).toString()))
+                        .code())
+                .isEqualTo("INVALID_START_TIME");
+    }
+
+    /** A hold that has ended was a promise too, and its late payment must find the same show. */
+    @ParameterizedTest
+    @ValueSource(strings = {"HELD", "EXPIRED", "CONFIRMED", "REFUNDED"})
+    void showWithABookingStaysAsItIs(String status) {
+        String show = cinema.onSale(inDays(2));
+        Cinema.require(201, cinema.book(show, "A1"));
+        jdbc.update("UPDATE bookings SET status = ?::booking_status", status);
+        if (!"HELD".equals(status)) {
+            jdbc.update("UPDATE seats SET status = 'AVAILABLE'");
+        }
+        long version = cinema.read(show).version();
+
+        Answer moved = cinema.patch(
+                show, Map.of("version", version, "startTime", inDays(4).toString()));
+
+        assertThat(moved.status()).isEqualTo(409);
+        assertThat(moved.code()).isEqualTo("SHOWTIME_HAS_BOOKINGS");
+        assertThat(cinema.delete(show).code()).isEqualTo("SHOWTIME_HAS_BOOKINGS");
+    }
+
+    @Test
+    void deletedShowIsGoneAndItsScreenIsFree() {
+        Instant start = inDays(2);
+        String show = cinema.onSale(start);
+
+        assertThat(cinema.delete(show).status()).isEqualTo(204);
+
+        assertThat(cinema.read(show).code()).isEqualTo("SHOWTIME_NOT_FOUND");
+        assertThat(cinema.delete(show).code()).isEqualTo("SHOWTIME_NOT_FOUND");
+        assertThat(cinema.create(start).status()).isEqualTo(201);
+    }
+
+    /** The price told is the price paid. */
+    @Test
+    void newPriceCountsForNewHoldsOnly() {
+        String show = cinema.onSale(inDays(2));
+        Answer before = Cinema.require(201, cinema.book(show, "A1"));
+
+        assertThat(cinema.reprice(show, cinema.read(show).version(), "350.00").status())
+                .isEqualTo(200);
+
+        Answer after = Cinema.require(201, cinema.book(show, "A2"));
+        assertThat(before.body().at("/total/amount").asString()).isEqualTo("200.00");
+        assertThat(after.body().at("/total/amount").asString()).isEqualTo("350.00");
+        assertThat(jdbc.queryForList("SELECT amount::text FROM payments ORDER BY id", String.class))
+                .containsExactly("200.00", "350.00");
+        assertThat(jdbc.queryForObject(
+                        "SELECT details::text FROM admin_audit_log WHERE action = 'CHANGE_SHOWTIME_PRICES'",
+                        String.class))
+                .contains("\"200.00\"", "\"350.00\"", "\"Standard\"");
+    }
+
+    @Test
+    void pricesNameExactlyTheSeatTypesOfTheShow() {
+        String show = cinema.draft(inDays(2));
+        String other = UUID.randomUUID().toString();
+        String path = show + "/prices";
+
+        Answer wrong = api().put(
+                        adminToken(),
+                        "/api/v1/admin/showtimes/" + path,
+                        Map.of(
+                                "version",
+                                0,
+                                "prices",
+                                List.of(Map.of("seatTypeId", other, "price", Cinema.inr("0.10")))));
+        assertThat(wrong.code()).isEqualTo("INVALID_PRICES");
+        assertThat(wrong.body().path("context").toString())
+                .contains(
+                        "\"missing\":[\"Standard\"]",
+                        "\"unknownId\":[\"prices[0]\"]",
+                        "\"priceNotAllowed\":[\"prices[0]\"]");
+
+        Answer twice = api().put(
+                        adminToken(),
+                        "/api/v1/admin/showtimes/" + path,
+                        Map.of(
+                                "version",
+                                0,
+                                "prices",
+                                List.of(
+                                        Map.of("seatTypeId", Cinema.STANDARD, "price", Cinema.inr("100")),
+                                        Map.of("seatTypeId", Cinema.STANDARD, "price", Cinema.inr("110")))));
+        assertThat(twice.body().path("context").toString()).isEqualTo("{\"twice\":[\"prices[1]\"]}");
+        assertThat(cinema.reprice(show, 7, "100").code()).isEqualTo("VERSION_OUTDATED");
+    }
+
+    @Test
+    void showsAreListedByStartInPagesWithTheNumbersOfSeats() {
+        String first = cinema.onSale(inDays(1));
+        cinema.book(first, "A1");
+        cinema.block(first, "B1", "A3");
+        jdbc.update("""
+                INSERT INTO showtimes (movie_id, screen_id, start_time, end_time, free_at, language, format, status)
+                SELECT ?::uuid, ?::uuid, t, t + interval '1 hour', t + interval '1 hour', 'Hindi', 'TWO_D', 'PAUSED'
+                FROM generate_series(now() + interval '5 days', now() + interval '105 days', interval '1 day') t
+                """, Cinema.MOVIE, Cinema.SCREEN);
+        String path = "/api/v1/admin/theaters/" + Cinema.THEATER + "/showtimes";
+
+        Answer page = api().get(adminToken(), path);
+        assertThat(page.body().path("items").size()).isEqualTo(100);
+        assertThat(page.body().at("/items/0/seats").toString())
+                .isEqualTo("{\"free\":1,\"held\":1,\"sold\":0,\"blocked\":2}");
+        Answer rest = api().get(
+                        adminToken(),
+                        path + "?cursor=" + page.body().path("nextCursor").asString());
+        assertThat(rest.body().path("items").size()).isEqualTo(2);
+        assertThat(rest.body().has("nextCursor")).isFalse();
+        List<String> starts = Stream.of(page, rest)
+                .flatMap(answer -> answer.body().path("items").valueStream())
+                .map(show -> show.path("startTime").asString())
+                .toList();
+        assertThat(starts).doesNotHaveDuplicates();
+        assertThat(starts.stream().map(Instant::parse)).isSorted();
+
+        Answer one = api().get(adminToken(), path + "?from=" + inDays(0) + "&to=" + inDays(2));
+        assertThat(one.body().path("items").size()).isEqualTo(1);
+        for (String wrong : List.of("?cursor=x", "?cursor=2027-01-10T00:00:00Z_x", "?from=today")) {
+            assertThat(api().get(adminToken(), path + wrong).status()).as(wrong).isEqualTo(400);
+        }
+    }
+
+    private ApiCalls api() {
+        return new ApiCalls(client);
+    }
+
+    private String adminToken() {
+        return logins.tokenOf("admina@example.com");
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+    }
+}
