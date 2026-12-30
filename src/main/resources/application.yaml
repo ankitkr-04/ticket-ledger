@@ -188,9 +188,9 @@ ticketledger:
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.
-    # For one seat, in booking.currency. Stripe refuses less than 0.50 INR (docs.stripe.com/currencies, 2026-12-30). An
-    # account that is paid out in another currency needs the minimum of that one after the exchange, for example 0.50 USD.
-    minimum-amount: 0.50
+    # For one seat, in booking.currency. An account paid out in another currency needs about 0.50 USD, some 45 INR.
+    # With less, Stripe refuses the payment, and nobody notices before a customer tries to pay.
+    minimum-amount: 50.00
     maximum-amount: 10000.00 # Stops a forgotten decimal point. 20 seats of it stay below the maximum of Stripe.
     follow-up:
       interval: 1m

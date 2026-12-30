@@ -87,7 +87,7 @@ class PriceListIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "0.49, INR, false", "0.50, INR, true", "10000.00, INR, true", "10000.01, INR, false", "250.005, INR, false",
+        "49.99, INR, false", "50.00, INR, true", "10000.00, INR, true", "10000.01, INR, false", "250.005, INR, false",
         "250.500, INR, true", "-1, INR, false", "0, INR, false", "250, USD, false", "250, inr, false",
         "1e999999999, INR, false"
     })
@@ -107,7 +107,7 @@ class PriceListIntegrationTest {
             assertThat(answer.code()).isEqualTo("INVALID_PRICES");
             assertThat(answer.body().path("context").toString())
                     .contains("\"priceNotAllowed\":[\"lines[0]\"]")
-                    .contains("\"minimum\":{\"amount\":\"0.50\",\"currency\":\"INR\"}");
+                    .contains("\"minimum\":{\"amount\":\"50.00\",\"currency\":\"INR\"}");
         }
     }
 

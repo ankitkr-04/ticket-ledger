@@ -17,7 +17,7 @@ import com.ticketledger.domain.enums.PaymentProvider;
 
 /**
  * @param provider gets each new payment; the ones before stay where they are
- * @param minimumAmount lowest price of a seat; the provider refuses to take less
+ * @param minimumAmount lowest price of a seat; high enough that the provider never refuses it as too small
  * @param maximumAmount highest price of a seat
  */
 @Validated
