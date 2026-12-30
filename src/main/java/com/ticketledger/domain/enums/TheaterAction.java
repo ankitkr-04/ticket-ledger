@@ -9,5 +9,10 @@ public enum TheaterAction {
     EDIT_PRICES,
     EDIT_SHOWS,
     PAUSE_SHOWTIME,
-    REFUND_BOOKING
+    CANCEL_SHOWTIME,
+    REFUND_BOOKING,
+    READ_BOOKINGS,
+    READ_REFUNDS,
+    /** What admins did in this theatre. */
+    READ_LOG
 }

@@ -204,6 +204,21 @@ class EndpointAccessIntegrationTest {
                 .allSatisfy(endpoint -> assertThat(status(endpoint, owner)).isNotIn(401, 403));
     }
 
+    /** By its path, because the rule must not wait for the endpoint. */
+    @Test
+    void cancellingAShowNeedsACodeOfTheLastFiveMinutes() {
+        var cancel = new Endpoint(HttpMethod.POST, "/api/v1/admin/showtimes/" + ID + "/cancel");
+        for (String role : List.of("ADMIN", "OWNER")) {
+            String token = logins.tokenOf(role);
+
+            jdbc.update("UPDATE sessions SET second_factor_at = now() - interval '301 seconds'");
+            assertThat(refusal(cancel, token)).isEqualTo("SECOND_FACTOR_REQUIRED");
+
+            jdbc.update("UPDATE sessions SET second_factor_at = now() - interval '280 seconds'");
+            assertThat(status(cancel, token)).isNotIn(401, 403);
+        }
+    }
+
     private String refusal(Endpoint endpoint, String token) {
         var answer = api.send(endpoint.method(), token, endpoint.path(), null);
         assertThat(answer.status()).isEqualTo(403);
