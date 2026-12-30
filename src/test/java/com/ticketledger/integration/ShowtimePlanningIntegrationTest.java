@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Collections;
 import java.util.List;
@@ -58,7 +59,8 @@ class ShowtimePlanningIntegrationTest {
     @Test
     void draftHasCopiesOfSeatsAndPricesThatLaterChangesDoNotTouch() {
         Instant start = inDays(3);
-        Answer created = cinema.create(start.atOffset(ZoneOffset.ofHoursMinutes(5, 30)));
+        Answer created = cinema.create(
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(start.atOffset(ZoneOffset.ofHoursMinutes(5, 30))));
 
         assertThat(created.status()).isEqualTo(201);
         JsonNode show = created.body().at("/items/0");
@@ -311,7 +313,10 @@ class ShowtimePlanningIntegrationTest {
         Answer after = Cinema.require(201, cinema.book(show, "A2"));
         assertThat(before.body().at("/total/amount").asString()).isEqualTo("200.00");
         assertThat(after.body().at("/total/amount").asString()).isEqualTo("350.00");
-        assertThat(jdbc.queryForList("SELECT amount::text FROM payments ORDER BY id", String.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT p.amount::text FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE b.showtime_id = ?::uuid ORDER BY p.id",
+                        String.class,
+                        show))
                 .containsExactly("200.00", "350.00");
         assertThat(jdbc.queryForObject(
                         "SELECT details::text FROM admin_audit_log WHERE action = 'CHANGE_SHOWTIME_PRICES'",

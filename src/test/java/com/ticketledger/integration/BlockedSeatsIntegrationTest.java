@@ -90,6 +90,12 @@ class BlockedSeatsIntegrationTest {
 
     @Test
     void latePaymentForASeatThatIsBlockedNowGoesBack() {
+        // The log names it for what nobody did by hand. This seed does not have it.
+        jdbc.update("""
+                INSERT INTO users (id, email, password_hash, role)
+                VALUES ('00000000-0000-0000-0000-000000000000', 'system@ticketledger.internal', 'disabled', 'ADMIN')
+                ON CONFLICT (id) DO NOTHING
+                """);
         String show = cinema.onSale(inDays(2));
         Answer booking = cinema.book(show, "A1");
         UUID bookingId = UUID.fromString(booking.body().path("bookingId").asString());
@@ -98,7 +104,7 @@ class BlockedSeatsIntegrationTest {
         jdbc.update("UPDATE seats SET status = 'AVAILABLE'");
         jdbc.update("UPDATE booking_seats SET released_at = now()");
         // The webhooks of the tests tell of 250.00.
-        jdbc.update("UPDATE payments SET provider_transaction_id = 'pi_late', amount = 250");
+        jdbc.update("UPDATE payments SET provider_transaction_id = 'pi_late', amount = 250 WHERE id = ?", paymentId);
         steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
         assertThat(cinema.block(show, "A1").status()).isEqualTo(200);
 
