@@ -178,7 +178,7 @@ There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli
    stripe payment_intents confirm <pi_...> --payment-method pm_card_visa
    ```
 
-The booking is now `CONFIRMED`: read it with `GET $A/bookings/$BOOKING`. The mail about the ticket is in the mailbox. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
+The booking is now `CONFIRMED`: read it with `GET $A/bookings/$BOOKING`. The mail about the ticket is in the mailbox. The same `cancel` as above now pays the money back, because the show is more than 3 hours away; read the booking again to see `REFUNDED`. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
 
 Stripe refuses very small amounts, about 0.50 USD for an account that is paid out in USD. That is why no price can be below 50.00 INR. If your account needs more, raise `ticketledger.payment.minimum-amount`.
 
@@ -221,7 +221,8 @@ src/main/java/com/ticketledger
 ├── service/          the rules
 │   ├── booking/      create, pay, cancel, expire, ask for a refund, who owns a seat
 │   ├── cinema/       theatres, seat plans, prices, movies, shows, and what customers see of them
-│   ├── refund/       pay money back and keep track of it
+│   ├── refund/       pay money back, keep track of it, settle it by hand
+│   ├── report/       what admins and the owner read: bookings, refunds, the log
 │   ├── scheduler/    background jobs
 │   ├── mail/         keep mails in a table and send them
 │   ├── notification/ the texts of the mails

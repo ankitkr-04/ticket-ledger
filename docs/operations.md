@@ -49,7 +49,7 @@ Settings of payments are under `ticketledger.payment`. `provider` is who gets ea
 
 Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80), so that strangers cannot use up the mails for forgotten passwords, bookings and alerts. A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
-Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others are limits for all: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer.
+Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others are limits for all: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer. `cancel-show` belongs to the job that ends the bookings of cancelled shows: `interval` (1 minute), `batch-size` (200 bookings in a run) and `time-budget` (1 minute).
 
 A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`).
 
@@ -75,6 +75,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 |---|---|---|
 | `BookingCleanupScheduler` | minute | Ends holds that ran out more than 30 seconds ago: asks Stripe, closes the payment, releases the seats |
 | `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
+| `CancelledShowScheduler` | minute | Ends held and paid bookings of cancelled shows, 200 at most and for about a minute. The refunds are sent by the next job |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 | `MailScheduler` | minute | Sends mails that are due, 50 at most and for about a minute |
 | | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up. Mails about codes go after a day |
@@ -115,40 +116,24 @@ The table `security_events` says who changed rights, and what looks like an atta
 
 ### Who is still owed money
 
-```sql
-SELECT r.id, r.status, r.kind, r.booking_id, r.amount, r.currency, p.provider_transaction_id, r.last_error, r.created_at
-FROM refunds r
-JOIN payments p ON p.id = r.payment_id
-WHERE r.status IN ('OPEN', 'PENDING', 'NEEDS_PERSON')
-ORDER BY r.status, r.created_at;
-```
-
-`OPEN` and `PENDING` go on by themselves. `NEEDS_PERSON` waits for you, and an alert was sent to the admin who asked for the refund, or to `ADMIN_ALERT_EMAIL`.
+`GET /api/v1/owner/refunds?needsPerson=true` lists the refunds that wait for you, with the IDs at the payment provider in `atProvider`. An alert was sent for each one, to the admin who asked for the refund or to `ADMIN_ALERT_EMAIL`. All others go on by themselves.
 
 To solve a case:
 
-1. Look up `provider_transaction_id` in Stripe's dashboard. **The refund may have worked without our knowing.**
+1. Look up `atProvider.paymentId` in Stripe's dashboard, and read `lastError` of the refund. **The refund may have worked without our knowing.** Then settle it as in step 3; we ask Stripe ourselves, and the answer is `ALREADY_PAID`.
 2. If there is no refund that worked, make one there over the full amount. Stripe tells us, and the refund, the booking and the seats are finished by themselves.
-3. If a refund did work there and our row still says `NEEDS_PERSON`, its message was lost. Open the event at Stripe and send it again; Stripe allows this for 15 days. After that, close the case by hand as below, with the name of the refund (`re_...`).
-4. If the customer's card cannot take the money, pay in another way. Stripe does not know about that, so close the case by hand. A second charge (`DUPLICATE_PAYMENT`) has a booking that may be a valid ticket, so the statements leave that booking and its seats alone:
+3. If the customer's card cannot take the money, pay in another way, and then settle the refund:
 
-```sql
-BEGIN;
-UPDATE payments SET status = 'REFUNDED', version = version + 1
-WHERE id = (SELECT payment_id FROM refunds WHERE id = '<refund>');
-UPDATE bookings SET status = 'REFUNDED', version = version + 1
-WHERE id = (SELECT booking_id FROM refunds WHERE id = '<refund>' AND kind <> 'DUPLICATE_PAYMENT');
-WITH given_back AS (
-    UPDATE booking_seats SET released_at = now()
-    WHERE released_at IS NULL
-      AND booking_id = (SELECT booking_id FROM refunds WHERE id = '<refund>' AND kind <> 'DUPLICATE_PAYMENT')
-    RETURNING seat_id
-)
-UPDATE seats SET status = 'AVAILABLE', version = version + 1 WHERE id IN (SELECT seat_id FROM given_back);
-UPDATE refunds SET status = 'SUCCEEDED', provider_refund_id = '<how it was paid>', finished_at = now(), version = version + 1
-WHERE id = '<refund>';
-COMMIT;
-```
+   ```sh
+   curl -X POST https://<your server>/api/v1/owner/refunds/<refund>/settle -H "Authorization: Bearer <accessToken>" -H "Content-Type: application/json" \
+     -d '{"how": "BANK_TRANSFER", "reference": "<number of the transfer>"}'
+   ```
+
+This needs a code of the authenticator app from the last 5 minutes. It ends the booking, frees seats that were still sold, writes to the customer that the money is paid back, and stands in the log as `SETTLE_REFUND`. After a second charge (`DUPLICATE_PAYMENT`), the booking and its seats stay as they are. All answers are in the [API guide](api.md#settling-a-refund-by-hand).
+
+- **Settle only after the customer has the full amount.** We believe you, and it cannot be undone.
+- **With `503`, do not pay.** Stripe still works on the refund, or gives no clear answer. Try again later.
+- If you get the alert "A customer may be paid twice", Stripe has paid a refund after you had settled it. Compare both payments.
 
 A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but sends an alert. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
 
@@ -213,6 +198,17 @@ UPDATE mails SET status = 'WAITING', first_attempt_at = NULL, next_attempt_at = 
 `SENT` means that the mail service has taken it. Whether it arrived is only known there. `SKIPPED` was never sent on purpose: nobody can have this address, or nobody may get this code.
 
 If the log says `Nobody gets a code by mail for ... before 00:00 UTC`, the part of the day for this kind of code is used up. Look for somebody who asks for many codes, or raise `daily-limit` and the two limits below it if your mail service allows more.
+
+### A big show is cancelled
+
+Each customer with a ticket gets two mails: that the show is cancelled, and later that the money is paid back. With a mail service that takes 100 mails a day, a show with more than 50 paid bookings does not fit into one day.
+
+- The rest waits and is tried again with growing pauses. **After 48 hours from its first try, a mail is given up** (`ticketledger.mail.try-for`).
+- Waiting mails count for today. So as long as many wait, nobody gets a code to register or for a forgotten password (`503 NO_MORE_MAILS_TODAY`).
+
+So raise the limit at your mail service and `daily-limit` with the two limits below it, before you cancel or soon after. For mails that were given up, use the statement [above](#mails-do-not-arrive). The money does not depend on the mails.
+
+The refunds go out 50 in a minute at most. Look at the balance at Stripe before you cancel: if it is too low, customers wait. If a booking cannot be ended, the log says `of a cancelled show was not ended`, and the job tries again each minute.
 
 ### The owner has lost the phone and the recovery codes
 
