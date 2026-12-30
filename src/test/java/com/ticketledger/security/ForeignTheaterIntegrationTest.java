@@ -1,5 +1,6 @@
 package com.ticketledger.security;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
+import com.ticketledger.support.SeatPlans;
 
 /**
  * Nothing in a cinema can be read or changed by an admin of another one. Finds all routes below /admin/ by itself. A new
@@ -47,14 +49,18 @@ class ForeignTheaterIntegrationTest {
             "bookingId", "01937b5c-8888-7000-8000-999999999999");
 
     /** Each would work for an admin of cinema B. A wrong one gets 400, and the test fails. */
-    private static final Map<String, Map<String, ?>> BODIES = Map.of(
-            "POST /bookings/{bookingId}/refund", Map.of("reason", "The projector is broken"),
-            "PATCH /showtimes/{showtimeId}/status", Map.of("status", "PAUSED", "reason", "Mine"),
-            "PATCH /theaters/{theaterId}", Map.of("version", 0, "breakMinutes", 5),
-            "POST /theaters/{theaterId}/screens", Map.of("name", "Mine"),
-            "PATCH /screens/{screenId}", Map.of("version", 0, "name", "Mine"),
-            "POST /theaters/{theaterId}/seat-types", Map.of("name", "Mine"),
-            "PATCH /theaters/{theaterId}/seat-types/{seatTypeId}", Map.of("version", 0, "name", "Mine"));
+    private static final Map<String, Map<String, ?>> BODIES = Map.ofEntries(
+            entry("POST /bookings/{bookingId}/refund", Map.of("reason", "The projector is broken")),
+            entry("PATCH /showtimes/{showtimeId}/status", Map.of("status", "PAUSED", "reason", "Mine")),
+            entry("PATCH /theaters/{theaterId}", Map.of("version", 0, "breakMinutes", 5)),
+            entry("PUT /theaters/{theaterId}/prices", Map.of("version", 0, "lines", List.of())),
+            entry("POST /theaters/{theaterId}/screens", Map.of("name", "Mine")),
+            entry("PATCH /screens/{screenId}", Map.of("version", 0, "name", "Mine")),
+            entry(
+                    "PUT /screens/{screenId}/seat-plan",
+                    SeatPlans.plan(0, "01937b5c-5555-7000-8000-00000000000b", "A:1")),
+            entry("POST /theaters/{theaterId}/seat-types", Map.of("name", "Mine")),
+            entry("PATCH /theaters/{theaterId}/seat-types/{seatTypeId}", Map.of("version", 0, "name", "Mine")));
 
     private static final Pattern VARIABLE = Pattern.compile("\\{(\\w+)}");
 

@@ -1,8 +1,11 @@
 package com.ticketledger.service.cinema;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -62,6 +65,12 @@ public class CinemaLocks {
                         .filter(found -> found.getTheater().getId().equals(theaterId)),
                 ErrorCode.SEAT_TYPE_NOT_FOUND,
                 seatTypeId);
+    }
+
+    /** For whoever has the theatre already. Seat types that are hidden or of another theatre are missing in the answer. */
+    public Map<UUID, SeatType> sharedSeatTypes(UUID theaterId, Collection<UUID> seatTypeIds) {
+        return seatTypeRepository.shareVisible(theaterId, seatTypeIds).stream()
+                .collect(Collectors.toMap(SeatType::getId, Function.identity()));
     }
 
     private static <T extends SoftDeletableEntity> T visible(Optional<T> found, ErrorCode code, UUID id) {

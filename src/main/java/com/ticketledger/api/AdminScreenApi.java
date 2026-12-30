@@ -7,8 +7,10 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -17,7 +19,9 @@ import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.ChangeScreenRequest;
+import com.ticketledger.dto.ChangeSeatPlanRequest;
 import com.ticketledger.dto.ScreenResponse;
+import com.ticketledger.dto.SeatPlanResponse;
 import com.ticketledger.exception.ErrorCode;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +42,28 @@ public interface AdminScreenApi {
     @PatchMapping("/{screenId}")
     ResponseEntity<ScreenResponse> changeScreen(
             @PathVariable UUID screenId, @Valid @RequestBody ChangeScreenRequest request);
+
+    @Operation(
+            summary = "Read the seat plan of a screen",
+            description = "Seat types once at the top, then the seats by row. A show answers in the same shape.")
+    @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)
+    @GetMapping("/{screenId}/seat-plan")
+    ResponseEntity<SeatPlanResponse> getSeatPlan(@PathVariable UUID screenId);
+
+    @Operation(
+            summary = "Save the seat plan of a screen",
+            description =
+                    "The whole plan at once, at most 1000 seats. Counts for new shows; those that exist keep their "
+                            + "seats. The version is the one of the screen. If something is wrong, context names the seats: "
+                            + "nameTwice, placeTwice, unknownType, and rowTwice names the rows.")
+    @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
+    @ApiError(
+            value = ErrorCode.INVALID_SEAT_PLAN,
+            when = "a row, a name or a place is there twice, a seat type is unknown, or there are too many seats")
+    @PutMapping("/{screenId}/seat-plan")
+    ResponseEntity<SeatPlanResponse> replaceSeatPlan(
+            @PathVariable UUID screenId, @Valid @RequestBody ChangeSeatPlanRequest request);
 
     @Operation(summary = "Delete a screen", description = "Old shows and bookings stay.")
     @ApiError(value = ErrorCode.SCREEN_NOT_FOUND, when = NO_ACCESS)

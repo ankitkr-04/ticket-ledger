@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,11 +21,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.dto.ChangePriceListRequest;
 import com.ticketledger.dto.ChangeSeatTypeRequest;
 import com.ticketledger.dto.ChangeTheaterRulesRequest;
 import com.ticketledger.dto.CreateScreenRequest;
 import com.ticketledger.dto.CreateSeatTypeRequest;
 import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.PriceListResponse;
 import com.ticketledger.dto.ScreenResponse;
 import com.ticketledger.dto.SeatTypeResponse;
 import com.ticketledger.dto.TheaterResponse;
@@ -121,4 +124,31 @@ public interface AdminTheaterApi {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @DeleteMapping("/{theaterId}/seat-types/{seatTypeId}")
     ResponseEntity<Void> deleteSeatType(@PathVariable UUID theaterId, @PathVariable UUID seatTypeId);
+
+    @Operation(
+            summary = "Read the price list of a theatre",
+            description = "What a seat of each type costs. A line can be for one movie, one screen or some weekdays; a "
+                    + "missing field means all.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @GetMapping("/{theaterId}/prices")
+    ResponseEntity<PriceListResponse> getPrices(@PathVariable UUID theaterId);
+
+    @Operation(
+            summary = "Save the price list of a theatre",
+            description =
+                    "The whole list at once, at most 500 lines. For a new show, each seat type takes the line that "
+                            + "fits best: one for the movie beats one for the screen, that beats one for the weekday, and that "
+                            + "beats the general one. The show keeps a copy, so a change counts for new shows only. The version "
+                            + "is the one of the theatre. If something is wrong, context names the lines: unknownId, sameDay, "
+                            + "priceNotAllowed.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = OUTDATED)
+    @ApiError(
+            value = ErrorCode.INVALID_PRICES,
+            when =
+                    "a seat type, movie or screen is unknown or deleted, two lines are for the same thing on the same day, "
+                            + "a price is not possible, or there are too many lines")
+    @PutMapping("/{theaterId}/prices")
+    ResponseEntity<PriceListResponse> replacePrices(
+            @PathVariable UUID theaterId, @Valid @RequestBody ChangePriceListRequest request);
 }

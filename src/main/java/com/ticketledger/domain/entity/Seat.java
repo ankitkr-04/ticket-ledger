@@ -7,6 +7,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import com.ticketledger.domain.base.BaseEntity;
+import com.ticketledger.domain.base.PlacedSeat;
 import com.ticketledger.domain.enums.SeatStatus;
 
 import lombok.Getter;
@@ -18,7 +19,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Seat extends BaseEntity {
+public class Seat extends BaseEntity implements PlacedSeat {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "showtime_id", nullable = false)

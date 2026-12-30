@@ -1,7 +1,9 @@
 package com.ticketledger.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
@@ -28,6 +30,12 @@ public interface ScreenRepository extends JpaRepository<Screen, UUID> {
             ORDER BY s.id DESC
             """)
     List<Screen> findPage(@Param("theaterId") UUID theaterId, @Param("before") UUID before, Limit limit);
+
+    @Query("""
+            SELECT s.id FROM Screen s
+            WHERE s.id IN :ids AND s.theater.id = :theaterId AND s.deletedAt IS NULL
+            """)
+    Set<UUID> findVisibleIds(@Param("theaterId") UUID theaterId, @Param("ids") Collection<UUID> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Screen s WHERE s.id = :id")

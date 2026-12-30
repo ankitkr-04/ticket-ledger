@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,15 @@ public interface SeatTypeRepository extends JpaRepository<SeatType, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM SeatType s WHERE s.id = :id")
     Optional<SeatType> findByIdWithLock(@Param("id") UUID id);
+
+    /** Those of this theatre that are not hidden. Nobody can delete them until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            SELECT s FROM SeatType s
+            WHERE s.id IN :ids AND s.theater.id = :theaterId AND s.deletedAt IS NULL
+            ORDER BY s.id
+            """)
+    List<SeatType> shareVisible(@Param("theaterId") UUID theaterId, @Param("ids") Collection<UUID> ids);
 
     /** Whether a screen that is not hidden has such a seat, or the price list a price for one. */
     @Query(value = """

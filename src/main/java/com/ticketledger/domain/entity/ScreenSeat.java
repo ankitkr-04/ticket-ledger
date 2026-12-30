@@ -3,6 +3,7 @@ package com.ticketledger.domain.entity;
 import jakarta.persistence.*;
 
 import com.ticketledger.domain.base.BaseEntity;
+import com.ticketledger.domain.base.PlacedSeat;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -14,7 +15,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class ScreenSeat extends BaseEntity {
+public class ScreenSeat extends BaseEntity implements PlacedSeat {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "screen_id", nullable = false)

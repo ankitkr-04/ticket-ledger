@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
@@ -40,7 +41,10 @@ class PaymentJobsTimeBudgetTest {
     private final BookingPaymentService paymentService = mock(BookingPaymentService.class);
     private final BookingExpirationService expirationService = mock(BookingExpirationService.class);
     private final PaymentProperties paymentProperties = new PaymentProperties(
-            PaymentProvider.STRIPE, new PaymentProperties.FollowUp(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY));
+            PaymentProvider.STRIPE,
+            BigDecimal.ONE,
+            BigDecimal.TEN,
+            new PaymentProperties.FollowUp(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY));
     private final PaymentGateways gateways = new PaymentGateways(Map.of("STRIPE", gateway), paymentProperties);
 
     @BeforeEach

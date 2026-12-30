@@ -157,6 +157,7 @@ ticketledger:
 
   request:
     max-size: 64KB
+    max-admin-size: 256KB # Below /admin/: a whole seat plan or price list in one request.
     max-webhook-size: 512KB
 
   cors:
@@ -181,9 +182,15 @@ ticketledger:
     max-seats-per-booking: 10 # A cinema can choose up to 20.
     cancel-before: 3h
     break-after-show: 20m # For cleaning and advertising. Whole minutes.
+    max-seats-per-screen: 1000
+    max-price-lines: 500 # In the price list of one cinema.
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.
+    # For one seat, in booking.currency. Stripe refuses less than 0.50 INR (docs.stripe.com/currencies, 2026-12-30). An
+    # account that is paid out in another currency needs the minimum of that one after the exchange, for example 0.50 USD.
+    minimum-amount: 0.50
+    maximum-amount: 10000.00 # Stops a forgotten decimal point. 20 seats of it stay below the maximum of Stripe.
     follow-up:
       interval: 1m
       batch-size: 50

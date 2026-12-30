@@ -6,6 +6,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -20,6 +21,8 @@ import com.ticketledger.domain.entity.Theater;
  * @param maxSeatsPerBooking most seats that one booking can have
  * @param cancelBefore customers can cancel until so long before the start
  * @param breakAfterShow time between the end of a show and the start of the next one in the same screen
+ * @param maxSeatsPerScreen most seats that a seat plan can have
+ * @param maxPriceLines most lines that the price list of a cinema can have
  */
 @Validated
 @ConfigurationProperties("ticketledger.cinema")
@@ -28,7 +31,10 @@ public record CinemaProperties(
         @NotNull @DurationMin Duration cancelBefore,
 
         @NotNull @DurationMin @DurationMax(minutes = LONGEST_BREAK_MINUTES)
-        Duration breakAfterShow) {
+        Duration breakAfterShow,
+
+        @Positive int maxSeatsPerScreen,
+        @Positive int maxPriceLines) {
 
     /** Decided by the owner. The database refuses more, too. */
     public static final int HIGHEST_SEATS_PER_BOOKING = 20;

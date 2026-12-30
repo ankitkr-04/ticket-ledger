@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +14,13 @@ import com.ticketledger.domain.entity.ScreenSeat;
 public interface ScreenSeatRepository extends JpaRepository<ScreenSeat, UUID> {
 
     long countByScreenId(UUID screenId);
+
+    @Query("SELECT s FROM ScreenSeat s JOIN FETCH s.seatType WHERE s.screen.id = :screenId")
+    List<ScreenSeat> findOfScreen(@Param("screenId") UUID screenId);
+
+    @Modifying
+    @Query("DELETE FROM ScreenSeat s WHERE s.screen.id = :screenId")
+    void deleteOfScreen(@Param("screenId") UUID screenId);
 
     @Query("""
             SELECT new com.ticketledger.domain.repository.ScreenSeatRepository$SeatCount(s.screen.id, COUNT(s))

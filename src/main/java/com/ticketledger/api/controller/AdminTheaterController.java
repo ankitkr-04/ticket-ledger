@@ -10,16 +10,19 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminTheaterApi;
 import com.ticketledger.domain.enums.TheaterAction;
+import com.ticketledger.dto.ChangePriceListRequest;
 import com.ticketledger.dto.ChangeSeatTypeRequest;
 import com.ticketledger.dto.ChangeTheaterRulesRequest;
 import com.ticketledger.dto.CreateScreenRequest;
 import com.ticketledger.dto.CreateSeatTypeRequest;
 import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.PriceListResponse;
 import com.ticketledger.dto.ScreenResponse;
 import com.ticketledger.dto.SeatTypeResponse;
 import com.ticketledger.dto.TheaterResponse;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AdminAuthorizationService;
+import com.ticketledger.service.cinema.PriceListService;
 import com.ticketledger.service.cinema.ScreenService;
 import com.ticketledger.service.cinema.SeatTypeService;
 import com.ticketledger.service.cinema.TheaterService;
@@ -34,6 +37,7 @@ public class AdminTheaterController implements AdminTheaterApi {
     private final TheaterService theaterService;
     private final ScreenService screenService;
     private final SeatTypeService seatTypeService;
+    private final PriceListService priceListService;
 
     @Override
     public ResponseEntity<ListResponse<TheaterResponse>> listTheaters(
@@ -89,5 +93,17 @@ public class AdminTheaterController implements AdminTheaterApi {
         UUID adminId = authorization.requireForTheater(TheaterAction.EDIT_SCREENS, theaterId);
         seatTypeService.hide(theaterId, seatTypeId, adminId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<PriceListResponse> getPrices(UUID theaterId) {
+        authorization.requireForTheater(TheaterAction.READ_THEATER, theaterId);
+        return ResponseEntity.ok(priceListService.find(theaterId));
+    }
+
+    @Override
+    public ResponseEntity<PriceListResponse> replacePrices(UUID theaterId, ChangePriceListRequest request) {
+        UUID adminId = authorization.requireForTheater(TheaterAction.EDIT_PRICES, theaterId);
+        return ResponseEntity.ok(priceListService.replace(theaterId, request, adminId));
     }
 }
