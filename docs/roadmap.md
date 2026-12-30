@@ -35,7 +35,7 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 
 **Mails**
 
-- All people share the mails of a day. Somebody with many networks can still use up the part for codes, and then nobody can register until 00:00 UTC.
+- All people share the mails of a day. Somebody with two networks, or with about five accounts, can still use up most of them. Then nobody can register or reset a password until 00:00 UTC, and confirmations wait for the next day.
 - We do not learn whether a mail arrived. A mail that comes back is only seen at the mail service.
 
 **Housekeeping**
