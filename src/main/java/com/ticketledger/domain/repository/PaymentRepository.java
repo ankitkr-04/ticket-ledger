@@ -1,6 +1,7 @@
 package com.ticketledger.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Payment;
+import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
@@ -50,6 +52,26 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             ORDER BY b.id DESC
             """)
     List<Payment> findPageWithBookingsOf(@Param("userId") UUID userId, @Param("before") UUID before, Limit limit);
+
+    /** Like {@link #findWithBookingOf}, for admins. */
+    @Query("""
+            SELECT p FROM Payment p JOIN FETCH p.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.movie JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE b.id = :bookingId AND p.attemptNumber = 1
+            """)
+    Optional<Payment> findWithBooking(@Param("bookingId") UUID bookingId);
+
+    /** The newest booking first. */
+    @Query("""
+            SELECT p FROM Payment p JOIN FETCH p.booking b
+            WHERE b.showtime.id = :showtimeId AND b.status IN :statuses AND b.id < :before AND p.attemptNumber = 1
+            ORDER BY b.id DESC
+            """)
+    List<Payment> findPageWithBookingsOfShowtime(
+            @Param("showtimeId") UUID showtimeId,
+            @Param("statuses") Collection<BookingStatus> statuses,
+            @Param("before") UUID before,
+            Limit limit);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")

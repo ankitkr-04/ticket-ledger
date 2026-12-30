@@ -5,5 +5,7 @@ public enum ShowtimeStatus {
     DRAFT,
     /** On sale. */
     ACTIVE,
-    PAUSED
+    PAUSED,
+    /** Final. It does not take place, and its customers get their money back. */
+    CANCELLED
 }

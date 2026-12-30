@@ -221,7 +221,42 @@ class ShowtimePlanningIntegrationTest {
         assertThat(withoutReason.body().path("errors").toString())
                 .isEqualTo("[{\"field\":\"reason\",\"message\":\"Reason is required\"}]");
         assertThat(cinema.patch(show + "/status", pause).status()).isEqualTo(200);
-        assertThat(cinema.startSale(show).code()).as("resuming comes later").isEqualTo("SHOWTIME_NOT_DRAFT");
+        assertThat(cinema.startSale(show).status()).as("a pause can end").isEqualTo(200);
+        assertThat(cinema.startSale(show).code()).isEqualTo("SHOWTIME_NOT_DRAFT");
+    }
+
+    @Test
+    void pausedShowGoesOnWithTheChecksOfANewOne() {
+        String show = cinema.onSale(inDays(2));
+        cinema.book(show, "A1");
+        assertThat(cinema.patch(show + "/status", Map.of("status", "PAUSED", "reason", "Projector"))
+                        .status())
+                .isEqualTo(200);
+        jdbc.update("DELETE FROM showtime_prices WHERE showtime_id = ?::uuid", show);
+
+        assertThat(cinema.startSale(show).code()).isEqualTo("PRICE_MISSING");
+        assertThat(cinema.reprice(show, cinema.read(show).version(), "180.00").status())
+                .isEqualTo(200);
+        assertThat(cinema.book(show, "A1").code()).isEqualTo("SHOWTIME_CLOSED");
+        assertThat(cinema.startSale(show).body().path("status").asString()).isEqualTo("ACTIVE");
+
+        assertThat(cinema.book(show, "A1").status()).isEqualTo(201);
+        assertThat(jdbc.queryForList("""
+                        SELECT concat_ws(' ', action, details #>> '{before,status}', details #>> '{after,status}')
+                        FROM admin_audit_log WHERE showtime_id = ?::uuid AND action IN ('START_SALE', 'RESUME_SHOWTIME')
+                        ORDER BY id
+                        """, String.class, show))
+                .containsExactly("START_SALE DRAFT ACTIVE", "RESUME_SHOWTIME PAUSED ACTIVE");
+    }
+
+    @Test
+    void pausedShowThatHasBegunStaysPaused() {
+        String show = cinema.onSale(inDays(2));
+        cinema.patch(show + "/status", Map.of("status", "PAUSED", "reason", "Projector"));
+        jdbc.update("UPDATE showtimes SET start_time = now() - interval '1 minute' WHERE id = ?::uuid", show);
+
+        assertThat(cinema.startSale(show).code()).isEqualTo("SHOWTIME_STARTED");
+        assertThat(cinema.read(show).body().path("status").asString()).isEqualTo("PAUSED");
     }
 
     /** The first answer was lost on its way. */
@@ -364,8 +399,9 @@ class ShowtimePlanningIntegrationTest {
             plan.put("holdMinutes", minutes);
             Answer refused = api().post(adminToken(), path, plan);
             assertThat(refused.code()).isEqualTo("INVALID_REQUEST");
-            assertThat(refused.body().at("/context/minimum").asInt()).isEqualTo(5);
-            assertThat(refused.body().at("/context/maximum").asInt()).isEqualTo(15);
+            assertThat(refused.body().at("/errors/0/field").asString()).isEqualTo("holdMinutes");
+            assertThat(refused.body().at("/errors/0/message").asString()).contains("5 to 15 minutes");
+            assertThat(refused.body().has("context")).isFalse();
         }
         plan.put("holdMinutes", 15);
 

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.dto.CancelShowtimeRequest;
+import com.ticketledger.dto.CancelledShowtimeResponse;
 import com.ticketledger.dto.ChangeBlockedSeatsRequest;
 import com.ticketledger.dto.ChangeShowtimePricesRequest;
 import com.ticketledger.dto.ChangeShowtimeRequest;
@@ -43,23 +46,43 @@ public interface AdminShowtimeApi {
     @Operation(
             summary = "Start or pause the sale of a showtime",
             description =
-                    "ACTIVE puts a draft on sale and needs no reason. PAUSED stops the sale, releases seats that are "
-                            + "only held, and needs a reason. A paused showtime cannot go on sale again yet. A repeat with the "
-                            + "same key returns the first answer.")
+                    "ACTIVE puts a draft on sale, or a paused showtime again, and needs no reason. PAUSED stops the sale, "
+                            + "releases seats that are only held, and needs a reason. A repeat with the same key returns "
+                            + "the first answer.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "a cancelled showtime should be paused")
     @ApiError(value = ErrorCode.SHOWTIME_HAS_SOLD_TICKETS, when = "tickets were sold, or a refund is not finished")
     @ApiError(value = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
     @ApiError(value = ErrorCode.SHOWTIME_CLOSED, when = "a draft should be paused")
-    @ApiError(value = ErrorCode.SHOWTIME_NOT_DRAFT, when = "it is on sale already, or was paused")
-    @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "a draft should go on sale after its start")
+    @ApiError(value = ErrorCode.SHOWTIME_NOT_DRAFT, when = "it is on sale already, or was cancelled")
+    @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "it should go on sale after its start")
     @ApiError(value = ErrorCode.PRICE_MISSING, when = "a seat type has no price; context names it with its ID")
-    @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "the status DRAFT was asked for")
+    @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "the status DRAFT or CANCELLED was asked for")
     @PatchMapping("/{showtimeId}/status")
     ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
             @PathVariable UUID showtimeId,
             @Valid @RequestBody UpdateShowtimeStatusRequest request,
             @Parameter(description = "Choose a new UUID for each change and repeat it when you retry.")
+                    @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER)
+                    UUID idempotencyKey);
+
+    @Operation(
+            summary = "Cancel a showtime",
+            description = "For good, on sale or paused, until its end. Customers read the reason in their mail. All of "
+                    + "them get the full amount back: a job ends the bookings one by one, also held ones, and the "
+                    + "answer does not wait for it. The screen is free for another showtime. Needs a code of the "
+                    + "authenticator app from the last minutes. A repeat with the same key returns the first answer.")
+    @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled already")
+    @ApiError(value = ErrorCode.SHOWTIME_IS_OVER, when = "it has ended; refund single bookings instead")
+    @ApiError(value = ErrorCode.SHOWTIME_CLOSED, when = "it is a draft; delete it instead")
+    @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
+    @PostMapping("/{showtimeId}/cancel")
+    ResponseEntity<CancelledShowtimeResponse> cancelShowtime(
+            @PathVariable UUID showtimeId,
+            @Valid @RequestBody CancelShowtimeRequest request,
+            @Parameter(description = "Choose a new UUID and repeat it when you retry.")
                     @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER)
                     UUID idempotencyKey);
 
@@ -79,11 +102,12 @@ public interface AdminShowtimeApi {
                             + "price list says something else for the new day: look at them. For another screen, delete it and "
                             + "create a new one.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled")
     @ApiError(value = ErrorCode.MOVIE_NOT_FOUND, when = "the new movie is unknown")
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(value = ErrorCode.SHOWTIME_HAS_BOOKINGS, when = "somebody has booked, also if the hold has ended since")
     @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "it has begun")
-    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; context names the limits")
+    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; errors names the limits")
     @ApiError(value = ErrorCode.INVALID_START_TIME, when = "the new start is in the past or more than a year ahead")
     @ApiError(value = ErrorCode.SHOWTIMES_OVERLAP, when = "the screen is not free then")
     @PatchMapping("/{showtimeId}")
@@ -92,6 +116,7 @@ public interface AdminShowtimeApi {
 
     @Operation(summary = "Delete a showtime", description = "Only while nobody has booked. The screen is free again.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled")
     @ApiError(value = ErrorCode.SHOWTIME_HAS_BOOKINGS, when = "somebody has booked, also if the hold has ended since")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @DeleteMapping("/{showtimeId}")
@@ -103,6 +128,7 @@ public interface AdminShowtimeApi {
                     + "price, bookings that exist keep theirs. If something is wrong, context names the entries: missing, "
                     + "unknownId, twice, priceNotAllowed.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled")
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(
             value = ErrorCode.INVALID_PRICES,
@@ -116,6 +142,7 @@ public interface AdminShowtimeApi {
             description = "The whole list of seats that are not for sale. A blocked seat that is not in it is on sale "
                     + "again.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled")
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(value = ErrorCode.SEATS_NOT_FOUND, when = "a seat is unknown; context names it")
     @ApiError(value = ErrorCode.SEAT_ALREADY_BOOKED, when = "a seat is held or sold; context names it")

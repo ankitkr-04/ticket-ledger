@@ -19,6 +19,7 @@ public class ApplicationException extends RuntimeException {
     private final ErrorCode errorCode;
     private final transient Map<String, Object> context;
     private final @Nullable Duration retryAfter;
+    private final transient @Nullable FieldProblem fieldProblem;
 
     public ApplicationException(ErrorCode errorCode) {
         this(errorCode, Map.of());
@@ -30,6 +31,7 @@ public class ApplicationException extends RuntimeException {
         this.errorCode = errorCode;
         this.context = context;
         this.retryAfter = null;
+        this.fieldProblem = null;
     }
 
     /** @param retryAfter told to the client as {@code Retry-After} */
@@ -38,6 +40,7 @@ public class ApplicationException extends RuntimeException {
         this.errorCode = errorCode;
         this.context = Map.of();
         this.retryAfter = retryAfter;
+        this.fieldProblem = null;
     }
 
     /** @param internalDetail never shown to the client */
@@ -46,5 +49,24 @@ public class ApplicationException extends RuntimeException {
         this.errorCode = errorCode;
         this.context = Map.of();
         this.retryAfter = null;
+        this.fieldProblem = null;
+    }
+
+    private ApplicationException(FieldProblem fieldProblem) {
+        super(fieldProblem.field() + ": " + fieldProblem.message());
+        this.errorCode = ErrorCode.INVALID_REQUEST;
+        this.context = Map.of();
+        this.retryAfter = null;
+        this.fieldProblem = fieldProblem;
+    }
+
+    /**
+     * For a rule that depends on our settings, so that no annotation can check it. The client gets the same answer as
+     * for a broken annotation.
+     *
+     * @param message for the client
+     */
+    public static ApplicationException wrongField(String field, String message) {
+        return new ApplicationException(new FieldProblem(field, message));
     }
 }

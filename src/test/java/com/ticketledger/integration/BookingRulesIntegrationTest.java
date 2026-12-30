@@ -105,7 +105,14 @@ class BookingRulesIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"CONFIRMED, true", "COMPLETED, true", "REFUND_INITIATED, true", "REFUNDED, false", "EXPIRED, false"})
+    @CsvSource({
+        "CONFIRMED, true",
+        "COMPLETED, true",
+        "REFUND_INITIATED, true",
+        "REFUND_FAILED, true",
+        "REFUNDED, false",
+        "EXPIRED, false"
+    })
     void limitOfTheCinemaCountsEarlierBookingsOfTheShow(String status, boolean counts) {
         jdbc.update("UPDATE theaters SET max_seats_per_customer = 2");
         Cinema.require(201, cinema.book(show, "A1"));

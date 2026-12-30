@@ -1,9 +1,13 @@
 package com.ticketledger.service.refund;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +23,7 @@ import com.ticketledger.config.RefundProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
+import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.GatewayStatus;
@@ -26,15 +31,21 @@ import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
+import com.ticketledger.domain.enums.SettlementMethod;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.AutomaticRefundEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
+import com.ticketledger.domain.event.TicketOfCancelledShowEvent;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
+import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.Money;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.AdminAuditLogService;
 import com.ticketledger.service.booking.SeatOwnershipService;
 import com.ticketledger.service.gateway.ProviderRefund;
@@ -43,6 +54,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.service.report.InternalTexts;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,12 +70,14 @@ public class RefundLedger {
 
     private static final int MOST_DOUBLINGS = 20;
     private static final double SPREAD = 0.2;
+    private static final String CUSTOMER_CANCELLED = "The customer has cancelled the booking.";
     private static final String SECOND_CHARGE_HINT =
             "\nThe customer was charged twice, and this is the second payment. The ticket is not affected.";
 
     private final RefundRepository refundRepository;
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
+    private final ShowtimeRepository showtimeRepository;
     private final UserRepository userRepository;
     private final SeatOwnershipService seatOwnershipService;
     private final AdminAuditLogService adminAuditLogService;
@@ -88,6 +102,47 @@ public class RefundLedger {
         booking.transitionTo(BookingStatus.REFUND_INITIATED);
         adminAuditLogService.logRefundStarted(refund, adminId, requestKey);
         return refund.getId();
+    }
+
+    /**
+     * The seats stay sold until the money is paid back. The caller holds the locks on the payment and the booking, and
+     * has checked that the customer may still cancel.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestByCustomer(Booking booking, Payment payment) {
+        requirePaid(payment);
+        Refund refund = refundRepository.save(newRefund(RefundKind.CUSTOMER, booking, payment, CUSTOMER_CANCELLED));
+        booking.transitionTo(BookingStatus.REFUND_INITIATED);
+        eventPublisher.publishEvent(new AutomaticRefundEvent(refund.getId()));
+    }
+
+    /**
+     * The caller holds the locks on the payment and the booking. Leaves the refund to the job: a full cinema at once
+     * would take all connections of the database and pass the request limit of the provider.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestForCancelledShow(Booking booking, Payment payment) {
+        requirePaid(payment);
+        String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
+        refundRepository.save(newRefund(RefundKind.SHOW_CANCELLED, booking, payment, reason));
+        booking.transitionTo(BookingStatus.REFUND_REQUIRED);
+        seatOwnershipService.release(booking.getId());
+        tellOfCancelledShow(booking, payment);
+    }
+
+    /**
+     * Does not touch a refund that runs already. The caller holds the locks on the payment and the booking, and the
+     * reason saved there says that the customer knows.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void tellOfCancelledShow(Booking booking, Payment payment) {
+        String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
+        booking.setSystemCancellationReason(reason);
+        eventPublisher.publishEvent(new TicketOfCancelledShowEvent(
+                booking.getId(),
+                emailOfCustomer(booking),
+                new Money(payment.getAmount(), payment.getCurrency()),
+                reason));
     }
 
     /** The caller holds the locks on the payment and the booking. */
@@ -119,7 +174,7 @@ public class RefundLedger {
         booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
         booking.setSystemCancellationReason(reason);
         adminAuditLogService.logLatePaymentRefused(booking, reason);
-        alert(refund, "A customer has paid a wrong amount and is owed the money", reason);
+        alertWhoCanSettle(refund, "A customer has paid a wrong amount and is owed the money", reason);
     }
 
     /**
@@ -140,16 +195,79 @@ public class RefundLedger {
             return Optional.empty();
         }
         Refund refund = refundRepository.findById(refundId).orElseThrow();
-        RefundOrder order = new RefundOrder(
+        boolean keyIsRemembered = now.isBefore(startOf(refund).plus(properties.sendFor()));
+        return Optional.of(new Claim(
+                refund.getPayment().getProvider(),
+                orderOf(refund),
+                refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
+    }
+
+    /**
+     * For a look at the provider before a person settles this refund. Changes and reserves nothing.
+     *
+     * @throws ApplicationException unless the refund waits for a person
+     */
+    @Transactional(readOnly = true)
+    public Claim lookAtOpenForSettling(UUID refundId) {
+        Refund refund = refundRepository.findById(refundId).orElseThrow(() -> notFound(refundId));
+        requireOpenForSettling(refund);
+        return new Claim(refund.getPayment().getProvider(), orderOf(refund), false);
+    }
+
+    /**
+     * A person has paid the customer back outside of our program.
+     *
+     * @param reference names that payment, or null
+     * @throws ApplicationException if the refund does not wait for a person any more; then nothing is changed
+     */
+    @Transactional
+    public void settle(UUID refundId, SettlementMethod how, @Nullable String reference, UUID ownerId) {
+        Refund refund = lockWithOwners(refundId);
+        requireOpenForSettling(refund);
+        refund.setSettledBy(userRepository.getReferenceById(ownerId));
+        refund.setSettledAt(Instant.now());
+        refund.setSettledHow(how);
+        refund.setSettledReference(reference);
+        adminAuditLogService.logRefundSettled(refund, ownerId);
+        closeAsPaid(refund, null);
+    }
+
+    /**
+     * The provider has paid it after all, perhaps in several parts.
+     *
+     * @throws ApplicationException if the refund does not wait for a person any more, or a message has told us in the
+     *     meantime that one of them failed; then nothing is changed
+     */
+    @Transactional
+    public void recordPaidByProvider(UUID refundId, List<ProviderRefund> paid) {
+        Refund refund = lockWithOwners(refundId);
+        requireOpenForSettling(refund);
+        if (paid.stream().anyMatch(found -> refund.hasFailed(found.providerRefundId()))) {
+            throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
+        }
+        ProviderRefund biggest = Collections.max(paid, Comparator.comparing(ProviderRefund::amount));
+        finish(refund, biggest.providerRefundId());
+    }
+
+    private static void requireOpenForSettling(Refund refund) {
+        if (refund.getStatus() != RefundStatus.NEEDS_PERSON) {
+            throw new ApplicationException(
+                    ErrorCode.REFUND_NOT_OPEN_FOR_SETTLING, Map.of("status", refund.getStatus()));
+        }
+    }
+
+    private static ApplicationException notFound(UUID refundId) {
+        return new ApplicationException(ErrorCode.REFUND_NOT_FOUND, Map.of("refundId", refundId));
+    }
+
+    private static RefundOrder orderOf(Refund refund) {
+        return new RefundOrder(
                 refund.getId(),
                 refund.getPayment().requireProviderTransactionId(),
                 refund.getAmount(),
                 refund.getCurrency(),
                 refund.getProviderIdempotencyKey(),
                 refund.getProviderRefundId());
-        boolean keyIsRemembered = now.isBefore(startOf(refund).plus(properties.sendFor()));
-        return Optional.of(new Claim(
-                refund.getPayment().getProvider(), order, refund.getStatus() == RefundStatus.OPEN && keyIsRemembered));
     }
 
     /** Safe to call twice, late and in any order: what is finished stays as it is, apart from a refund that failed. */
@@ -180,6 +298,12 @@ public class RefundLedger {
         }
     }
 
+    private static void requirePaid(Payment payment) {
+        if (payment.getStatus() != PaymentStatus.SUCCESS) {
+            throw new IllegalStateException("There is a ticket, but payment " + payment.getId() + " is not paid");
+        }
+    }
+
     private Refund newRefund(RefundKind kind, Booking booking, Payment payment, String reason) {
         payment.requireProviderTransactionId();
         Refund refund = new Refund();
@@ -204,15 +328,30 @@ public class RefundLedger {
     }
 
     private void recordFound(Refund refund, ProviderRefund found) {
-        if (found.status() == GatewayStatus.FAILED) {
+        if (refund.getSettledAt() != null) {
+            reportAfterSettling(refund, found);
+        } else if (found.status() == GatewayStatus.FAILED) {
             recordFailed(refund, found);
         } else if (refund.hasFailed(found.providerRefundId())) {
             log.info("Refund {}: ignoring an old message about {}", refund.getId(), found.providerRefundId());
         } else if (found.amount().compareTo(refund.getAmount()) < 0) {
             log.warn("Refund {}: {} pays only {}", refund.getId(), found.providerRefundId(), found.amount());
-            repeatLater(refund, "Stripe has a refund over only " + found.amount());
+            if (refund.getStatus() == RefundStatus.NEEDS_PERSON) {
+                alertWhoCanSettle(
+                        refund,
+                        "Only a part of a refund was paid at the provider",
+                        "%s pays %s of %s %s as %s. Pay only the rest."
+                                .formatted(
+                                        found.providerRefundId(),
+                                        found.amount(),
+                                        refund.getAmount(),
+                                        refund.getCurrency(),
+                                        found.status()));
+            } else {
+                repeatLater(refund, "Stripe has a refund over only " + found.amount());
+            }
         } else if (refund.getStatus() == RefundStatus.REFUSED) {
-            alert(
+            alertWhoCanSettle(
                     refund,
                     "Stripe pays a refund that it had refused",
                     "The ticket is valid again, and the customer gets the money as " + found.providerRefundId() + ".");
@@ -225,13 +364,53 @@ public class RefundLedger {
         }
     }
 
+    /** A person has paid already, so the books stay as they are, and only a person can find out what is true. */
+    private void reportAfterSettling(Refund refund, ProviderRefund found) {
+        String providerRefundId = found.providerRefundId();
+        boolean failed = found.status() == GatewayStatus.FAILED;
+        boolean isNamed = !failed && providerRefundId.equals(refund.getSettledReference());
+        BigDecimal missing = refund.getAmount().subtract(found.amount());
+        boolean isKnown = refund.hasFailed(providerRefundId) || (isNamed && missing.signum() == 0);
+        if (isKnown) {
+            log.info("Refund {}: {} is known, and it was settled by hand", refund.getId(), providerRefundId);
+            return;
+        }
+        if (isNamed && missing.signum() > 0) {
+            alertWhoCanSettle(
+                    refund,
+                    "A customer may have too little: the refund that settled it pays only a part",
+                    "%s pays %s, so %s %s are missing, unless you have paid them in another way."
+                            .formatted(providerRefundId, found.amount(), missing, refund.getCurrency()));
+            return;
+        }
+        if (failed) {
+            rememberFailure(refund, providerRefundId);
+        }
+        alertWhoCanSettle(
+                refund,
+                failed
+                        ? "A refund failed at the provider after it was settled by hand"
+                        : "A customer may be paid twice: the provider pays a refund that was settled by hand",
+                "The provider reports %s over %s as %s. It was settled by hand: %s, reference %s. Compare both."
+                        .formatted(
+                                providerRefundId,
+                                found.amount(),
+                                found.status(),
+                                refund.getSettledHow(),
+                                Objects.requireNonNullElse(refund.getSettledReference(), "none")));
+    }
+
+    private static void rememberFailure(Refund refund, String providerRefundId) {
+        List<String> failed = new ArrayList<>(refund.getFailedProviderRefundIds());
+        failed.add(providerRefundId);
+        refund.setFailedProviderRefundIds(failed);
+    }
+
     private void recordFailed(Refund refund, ProviderRefund found) {
         String providerRefundId = found.providerRefundId();
         boolean isNews = !refund.hasFailed(providerRefundId);
         if (isNews) {
-            List<String> failed = new ArrayList<>(refund.getFailedProviderRefundIds());
-            failed.add(providerRefundId);
-            refund.setFailedProviderRefundIds(failed);
+            rememberFailure(refund, providerRefundId);
         }
 
         String reason = "Stripe could not pay out %s: %s"
@@ -248,11 +427,13 @@ public class RefundLedger {
             case SUCCEEDED -> {
                 if (isCurrent) {
                     takeBackSuccess(refund, reason);
+                } else if (isNews && found.amount().compareTo(refund.getAmount()) < 0) {
+                    alertWhoCanSettle(refund, "A part of a refund failed that may count as paid", reason);
                 }
             }
             case NEEDS_PERSON -> {
                 if (isNews) {
-                    alert(refund, "A refund by hand failed too", reason);
+                    alertWhoCanSettle(refund, "A refund by hand failed too", reason);
                 }
             }
             case REFUSED -> {}
@@ -263,18 +444,23 @@ public class RefundLedger {
         if (refund.getStatus() == RefundStatus.SUCCEEDED) {
             return;
         }
-        refund.setStatus(RefundStatus.SUCCEEDED);
         refund.setProviderRefundId(providerRefundId);
+        adminAuditLogService.logRefundCompleted(refund, providerRefundId);
+        closeAsPaid(refund, providerRefundId);
+    }
+
+    /** @param providerRefundId null if the provider has not paid it */
+    private void closeAsPaid(Refund refund, @Nullable String providerRefundId) {
+        refund.setStatus(RefundStatus.SUCCEEDED);
         refund.setLastError(null);
         refund.setFinishedAt(Instant.now());
 
         Payment payment = refund.getPayment();
         payment.setStatus(PaymentStatus.REFUNDED);
         payment.setProviderRefundId(providerRefundId);
-        adminAuditLogService.logRefundCompleted(refund, providerRefundId);
 
         Booking booking = refund.getBooking();
-        String email = userRepository.findEmailAlsoIfDeleted(booking.getUser().getId());
+        String email = emailOfCustomer(booking);
         Money amount = new Money(refund.getAmount(), refund.getCurrency());
         if (isSecondCharge(refund)) {
             eventPublisher.publishEvent(new SecondChargeRefundedEvent(booking.getId(), email, amount));
@@ -293,7 +479,7 @@ public class RefundLedger {
 
     /** Stripe did not pay. A ticket becomes valid again; everybody else has no ticket for it, so we still owe it. */
     private void refuse(Refund refund, String reason) {
-        if (refund.getKind() != RefundKind.ADMIN || showBeganDuring(refund)) {
+        if (!canTicketComeBack(refund)) {
             askForPerson(refund, reason);
             return;
         }
@@ -302,16 +488,32 @@ public class RefundLedger {
         refund.setFinishedAt(Instant.now());
         refund.getBooking().transitionTo(refund.getBookingStatusBefore());
         adminAuditLogService.logRefundFailed(refund, reason);
-        alert(
+        alertWhoAsked(
                 refund,
                 "Refund refused, the ticket is valid again",
                 reason + "\nDo not pay in Stripe's dashboard alone, because the ticket would stay valid. "
                         + "Ask for the refund here again, with a new key.");
+        if (refund.getKind() == RefundKind.CUSTOMER) {
+            Booking booking = refund.getBooking();
+            eventPublisher.publishEvent(new CustomerRefundRefusedEvent(
+                    booking.getId(), emailOfCustomer(booking), new Money(refund.getAmount(), refund.getCurrency())));
+        }
+    }
+
+    /** The lock keeps the show from being cancelled until we are done. The job would find the ticket, but not our mail. */
+    private boolean canTicketComeBack(Refund refund) {
+        boolean wasTicket = refund.getKind() == RefundKind.ADMIN || refund.getKind() == RefundKind.CUSTOMER;
+        return wasTicket
+                && showtimeRepository
+                        .findByIdWithSharedLock(
+                                refund.getBooking().getShowtime().getId())
+                        .filter(show -> !show.isCancelled() && !beganDuring(refund, show))
+                        .isPresent();
     }
 
     /** The customer may have stayed at home, believing that the ticket was given back. */
-    private static boolean showBeganDuring(Refund refund) {
-        Instant start = refund.getBooking().getShowtime().getStartTime();
+    private static boolean beganDuring(Refund refund, Showtime show) {
+        Instant start = show.getStartTime();
         return start.isAfter(refund.getCreatedAt()) && !start.isAfter(Instant.now());
     }
 
@@ -335,7 +537,7 @@ public class RefundLedger {
         refund.setStatus(RefundStatus.NEEDS_PERSON);
         refund.setLastError(reason);
         adminAuditLogService.logRefundFailed(refund, reason);
-        alert(refund, "A customer is owed money, look at Stripe before you pay", reason);
+        alertWhoCanSettle(refund, "A customer is owed money, look at Stripe before you pay", reason);
     }
 
     private void repeatLater(Refund refund, String reason) {
@@ -379,24 +581,41 @@ public class RefundLedger {
 
     private void alertOnce(Refund refund, String subject, String reason) {
         if (refund.getAlertedAt() == null) {
-            alert(refund, subject, reason);
+            alertWhoCanSettle(refund, subject, reason);
         }
     }
 
-    private void alert(Refund refund, String subject, String reason) {
+    /** Not the admin who asked for the refund: only the owner can settle it and look at the provider. */
+    private void alertWhoCanSettle(Refund refund, String subject, String reason) {
+        alert(null, refund, subject, reason);
+    }
+
+    /** The admin of the cinema, who can ask for the refund again. */
+    private void alertWhoAsked(Refund refund, String subject, String reason) {
+        String admin = emailOfAdmin(refund);
+        alert(admin, refund, subject, admin == null ? reason : InternalTexts.withoutProviderIds(reason));
+    }
+
+    /** @param recipient null for the alert address of the platform, the only one that may read IDs of the provider */
+    private void alert(@Nullable String recipient, Refund refund, String subject, String reason) {
         refund.setAlertedAt(Instant.now());
-        eventPublisher.publishEvent(new AdminAlertEvent(emailOfAdmin(refund), subject, """
+        String atProvider =
+                recipient == null ? "Payment at Stripe: " + refund.getPayment().getProviderTransactionId() + "\n" : "";
+        eventPublisher.publishEvent(new AdminAlertEvent(recipient, subject, """
                 Booking: %s
                 Refund: %s, %s %s
-                Payment at Stripe: %s
-                Reason: %s%s""".formatted(
+                %sReason: %s%s""".formatted(
                         refund.getBooking().getId(),
                         refund.getId(),
                         refund.getAmount(),
                         refund.getCurrency(),
-                        refund.getPayment().getProviderTransactionId(),
+                        atProvider,
                         reason,
                         isSecondCharge(refund) ? SECOND_CHARGE_HINT : "")));
+    }
+
+    private String emailOfCustomer(Booking booking) {
+        return userRepository.findEmailAlsoIfDeleted(booking.getUser().getId());
     }
 
     private @Nullable String emailOfAdmin(Refund refund) {

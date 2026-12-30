@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketledger.config.CinemaProperties;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
@@ -35,6 +36,7 @@ public class BookingQueryService {
     private final BookingSeatRepository bookingSeatRepository;
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
+    private final CinemaProperties cinemaProperties;
 
     public BookingResponse find(UUID bookingId, UUID customerId) {
         Payment payment = paymentRepository
@@ -59,7 +61,11 @@ public class BookingQueryService {
                 .collect(Collectors.toMap(refund -> refund.getBooking().getId(), Function.identity()));
         return payment -> {
             UUID bookingId = bookingIdOf(payment);
-            return BookingResponse.of(payment, seats.getOrDefault(bookingId, List.of()), refunds.get(bookingId));
+            return BookingResponse.of(
+                    payment,
+                    seats.getOrDefault(bookingId, List.of()),
+                    refunds.get(bookingId),
+                    cinemaProperties.cancellableUntil(payment.getBooking().getShowtime()));
         };
     }
 

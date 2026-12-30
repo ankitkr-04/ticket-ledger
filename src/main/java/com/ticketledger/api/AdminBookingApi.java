@@ -5,6 +5,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.dto.AdminBookingResponse;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ErrorCode;
@@ -30,8 +32,19 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface AdminBookingApi {
 
     @Operation(
+            summary = "Read a booking",
+            description = "With the customer, the show, each try to pay and all refunds. Also in a theatre that is "
+                    + "deleted.")
+    @ApiError(
+            value = ErrorCode.BOOKING_NOT_FOUND,
+            when = "the booking is unknown, or in a theatre where you have no access")
+    @GetMapping("/{bookingId}")
+    ResponseEntity<AdminBookingResponse> getBooking(@PathVariable UUID bookingId);
+
+    @Operation(
             summary = "Refund a booking",
             description = "Pays the full amount back and releases the seats. Needs access to the theatre. "
+                    + "After the start of the show, the first request is refused with a warning. "
                     + "Repeat the request with the same key to see how the refund stands.")
     @ApiResponse(
             responseCode = "200",
@@ -40,12 +53,17 @@ public interface AdminBookingApi {
     @ApiResponse(
             responseCode = "202",
             description = "In progress: Stripe is still working on it, or its answer was unclear. We go on by "
-                    + "ourselves, and the seats stay sold until the money is paid back.",
+                    + "ourselves, and the seats stay sold until the money is paid back. Location names the booking, "
+                    + "which shows how the refund stands.",
             useReturnTypeSchema = true)
     @ApiError(
             value = ErrorCode.BOOKING_NOT_FOUND,
             when = "the booking is unknown, or in a theatre where you have no access")
     @ApiError(value = ErrorCode.INVALID_REFUND_STATE, when = "the booking is neither confirmed nor completed")
+    @ApiError(
+            value = ErrorCode.WARNING_NOT_CONFIRMED,
+            when = "the show has begun or the booking is completed, and \"understood\": true is missing; "
+                    + "context.warning says why")
     @ApiError(value = ErrorCode.PAYMENT_NOT_FOUND, when = "nothing was paid")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
     @ApiError(

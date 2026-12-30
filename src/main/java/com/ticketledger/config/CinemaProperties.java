@@ -1,7 +1,9 @@
 package com.ticketledger.config;
 
 import java.time.Duration;
+import java.time.Instant;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -13,6 +15,7 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.Theater;
 
 /**
@@ -25,6 +28,7 @@ import com.ticketledger.domain.entity.Theater;
  * @param maxPriceLines most lines that the price list of a cinema can have
  * @param planAhead a new show begins at most so long from now
  * @param seatMapPollAfter so long an app waits before it asks again which seats are taken
+ * @param cancelShow the job that ends the bookings of cancelled shows
  */
 @Validated
 @ConfigurationProperties("ticketledger.cinema")
@@ -38,7 +42,8 @@ public record CinemaProperties(
         @Positive int maxSeatsPerScreen,
         @Positive int maxPriceLines,
         @NotNull @DurationMin(days = 1) Duration planAhead,
-        @NotNull @DurationMin(seconds = 1) Duration seatMapPollAfter) {
+        @NotNull @DurationMin(seconds = 1) Duration seatMapPollAfter,
+        @NotNull @Valid CancelShow cancelShow) {
 
     /** Decided by the owner. The database refuses more, too. */
     public static final int HIGHEST_SEATS_PER_CUSTOMER = 20;
@@ -63,4 +68,24 @@ public record CinemaProperties(
         Duration own = theater.getCancelBefore();
         return own == null ? cancelBefore : own;
     }
+
+    /** The last moment in which customers can cancel. */
+    public Instant cancellableUntil(Showtime show) {
+        return show.getStartTime().minus(cancelBeforeOf(show.getScreen().getTheater()));
+    }
+
+    /**
+     * @param interval pause between two runs
+     * @param batchSize most bookings ended in one run, not counting those that fail
+     * @param timeBudget after this time a run starts with no further booking, because the other jobs wait for the same
+     *     thread
+     * @param lockAtLeastFor shortest time one server keeps the job lock
+     * @param lockAtMostFor time after which the job lock of a crashed server is released
+     */
+    public record CancelShow(
+            @NotNull @DurationMin(seconds = 1) Duration interval,
+            @Positive int batchSize,
+            @NotNull @DurationMin(seconds = 1) Duration timeBudget,
+            @NotNull @DurationMin Duration lockAtLeastFor,
+            @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
 }

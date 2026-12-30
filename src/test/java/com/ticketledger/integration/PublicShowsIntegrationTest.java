@@ -158,6 +158,7 @@ class PublicShowsIntegrationTest {
         "a hidden room,  UPDATE screens SET deleted_at = now(),   404, 200, 200",
         "a hidden house, UPDATE theaters SET deleted_at = now(),  404, 200, 404",
         "a paused show,  UPDATE showtimes SET status = 'PAUSED',  200, 200, 200",
+        "a cancelled show, 'UPDATE showtimes SET status = ''CANCELLED'', cancelled_at = now(), cancel_reason = ''x''', 200, 200, 200",
         "a begun show,   UPDATE showtimes SET start_time = now() - interval '1 minute', 200, 200, 200",
     })
     void whatIsNotOnSaleIsInNoList(String name, String change, int showStatus, int movieStatus, int theaterStatus) {
@@ -183,7 +184,9 @@ class PublicShowsIntegrationTest {
             }
         }
         if (showStatus == 200) {
-            assertThat(get("/showtimes/" + show).path("onSale").asBoolean(true)).isFalse();
+            JsonNode read = get("/showtimes/" + show);
+            assertThat(read.path("onSale").asBoolean(true)).isFalse();
+            assertThat(read.path("cancelled").asBoolean(false)).isEqualTo(name.equals("a cancelled show"));
         }
         assertThat(send("/movies/" + Cinema.MOVIE).status()).isEqualTo(movieStatus);
         assertThat(send("/theaters/" + Cinema.THEATER).status()).isEqualTo(theaterStatus);

@@ -157,8 +157,13 @@ class SeatOwnershipIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"UPDATE showtimes SET status = 'PAUSED' WHERE id = ?", SHOW_HAS_BEGUN})
-    void latePayerIsRefundedWhenTheShowIsPausedOrHasBegun(String change) {
+    @ValueSource(
+            strings = {
+                "UPDATE showtimes SET status = 'PAUSED' WHERE id = ?",
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id = ?",
+                SHOW_HAS_BEGUN
+            })
+    void latePayerIsRefundedWhenTheShowIsNotOnSale(String change) {
         refundsWork();
         Hold anna = holdThatRanOut("anna", S1);
         jdbc.update(change, SHOWTIME);
@@ -223,7 +228,7 @@ class SeatOwnershipIntegrationTest {
             return refunded(call.getArgument(0));
         });
 
-        refundService.refund(ben.bookingId(), "The projector is broken", ADMIN, UUID.randomUUID());
+        refundService.refund(ben.bookingId(), "The projector is broken", false, ADMIN, UUID.randomUUID());
 
         awaitRefunded(anna);
         assertThat(statusOf(ben)).isEqualTo("REFUNDED");
@@ -246,7 +251,8 @@ class SeatOwnershipIntegrationTest {
 
         var refusal = catchThrowableOfType(
                 ApplicationException.class,
-                () -> refundService.refund(ben.bookingId(), "The projector is broken", ADMIN, UUID.randomUUID()));
+                () -> refundService.refund(
+                        ben.bookingId(), "The projector is broken", false, ADMIN, UUID.randomUUID()));
         assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR);
 
         awaitRefunded(anna);
@@ -254,11 +260,12 @@ class SeatOwnershipIntegrationTest {
         assertThat(statusOf(S1)).isEqualTo("SOLD");
     }
 
-    @Test
-    void showtimeCannotBePausedWhileARefundRuns() {
+    @ParameterizedTest
+    @ValueSource(strings = {"REFUND_INITIATED", "REFUND_FAILED"})
+    void showtimeCannotBePausedWhileARefundRunsOrNeedsAPerson(String status) {
         Hold ben = hold("ben", S1);
         pay(ben);
-        jdbc.update("UPDATE bookings SET status = 'REFUND_INITIATED' WHERE id = ?", ben.bookingId());
+        jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", status, ben.bookingId());
 
         var refusal = catchThrowableOfType(ApplicationException.class, this::pause);
 

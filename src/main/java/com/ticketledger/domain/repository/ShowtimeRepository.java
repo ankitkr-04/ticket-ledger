@@ -144,7 +144,7 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
     /** The same as {@link Showtime#isBookable}, for a query with the parameter now. */
     String ON_SALE = KNOWN_TO_CUSTOMERS + " AND s.status = 'ACTIVE' AND s.startTime >= :now ";
 
-    /** Also a paused show, and one that has begun. */
+    /** Also a paused or cancelled show, and one that has begun. */
     @Query("""
             SELECT s FROM Showtime s JOIN FETCH s.movie m JOIN FETCH s.screen c JOIN FETCH c.theater t
             WHERE s.id = :id AND

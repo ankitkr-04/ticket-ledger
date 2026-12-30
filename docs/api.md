@@ -68,10 +68,15 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `GET`, `PUT /screens/{id}/seat-plan` | 200, the seat plan |
 | `POST /screens/{id}/showtimes` | 201, one draft for each start time |
 | `GET`, `PATCH`, `DELETE /showtimes/{id}` | 200, 200, 204 |
-| `PATCH /showtimes/{id}/status` | 200, the sale has begun or is paused |
+| `PATCH /showtimes/{id}/status` | 200, the sale has begun, goes on or is paused |
+| `POST /showtimes/{id}/cancel` | 200, the cancelled show, and how many bookings a job ends now |
+| `GET /showtimes/{id}/bookings?status=` | 200, the bookings of a show |
 | `PUT /showtimes/{id}/prices`, `/showtimes/{id}/blocked-seats` | 200, the show |
 | `GET`, `POST /movies` | 200, 201; all theatres share one list |
+| `GET /bookings/{id}` | 200, one booking with its customer, each try to pay and all refunds |
 | `POST /bookings/{id}/refund` | 200 or 202, the refund |
+| `GET /theaters/{id}/refunds?open=` | 200, its refunds, those that are not finished first |
+| `GET /theaters/{id}/audit-log?action=` | 200, what admins and the system did there |
 
 **Theatres and movies**, below `/owner` and only for the role `OWNER`
 
@@ -79,6 +84,14 @@ This page explains how to work with the API. For every field, open Swagger on a 
 |---|---|
 | `GET`, `POST /theaters`, `PATCH`, `DELETE /theaters/{id}` | 200, 201, 200, 204 |
 | `PATCH`, `DELETE /movies/{id}` | 200, 204 |
+
+**Money and log of all theatres**, below `/owner` and only for the role `OWNER`
+
+| Method and path | Success |
+|---|---|
+| `GET /refunds?needsPerson=` | 200, the refunds of all theatres, with their IDs at the payment provider |
+| `POST /refunds/{id}/settle` | 200, the refund is [settled by hand](#settling-a-refund-by-hand) |
+| `GET /audit-log?action=` | 200, what admins, the owner and the system did |
 
 **Rights**, all below `/owner` and only for the role `OWNER`
 
@@ -92,8 +105,6 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `GET /security-events` | 200, who changed rights, and what looks like an attack |
 
 Stripe calls [`POST /webhooks/stripe`](#stripe-webhook).
-
-> Customers cannot cancel a booking that is paid yet. See the [roadmap](roadmap.md).
 
 ## Answers and errors
 
@@ -118,10 +129,11 @@ Every error has the same body. It follows the standard [RFC 9457](https://www.rf
 
 - Decide by `code`. Codes stay the same; the text in `detail` may change.
 - `context` is only there when it helps.
-- `INVALID_REQUEST` has `errors` instead, one entry for each problem: `{"field": "email", "message": "..."}`. Only a refused `holdMinutes` has a `context` with the limits.
+- `INVALID_REQUEST` has `errors` instead, one entry for each problem: `{"field": "email", "message": "..."}`.
 - Every answer names its request in the header `X-Request-ID`. Show it to users who need support, because it is in our log.
+- A website can read the headers `ETag`, `Location`, `Retry-After` and `X-Request-ID`. A browser hides all others of ours.
 
-**Lists** look like `{"items": [...], "nextCursor": "..."}`, at most 100 items, the newest first. Cities are sorted by name, and shows by their start. To get the next page, send `nextCursor` as the parameter `cursor`. On the last page it is left out.
+**Lists** look like `{"items": [...], "nextCursor": "..."}`, at most 100 items, the newest first. Cities are sorted by name, shows by their start, and the refunds of a theatre begin with those that are not finished. To get the next page, send `nextCursor` as the parameter `cursor`. On the last page it is left out.
 
 **Times** are answered in UTC. A theatre has a `timeZone`: show the start of a show in it, not in the one of the phone. In a request, a time needs seconds and an offset, such as `2027-01-10T18:30:00+05:30`.
 
@@ -207,7 +219,7 @@ The same steps replace an app. The old one works until step 3. Then all other de
 | Request | Needs a code |
 |---|---|
 | Below `/admin/` and `/owner/` | Once in the session |
-| A refund, and every change below `/owner/` | From the last 5 minutes |
+| A refund, cancelling a show, and every change below `/owner/` | From the last 5 minutes |
 | Changing the password, replacing or removing the app, new recovery codes, accepting an invitation, switching mails or the question at the login off | From the last 5 minutes, if the account has an app |
 | Everything else | No |
 
@@ -233,9 +245,9 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`. Ask for
 
 `/cities`, `/movies`, `/showtimes`, `/showtimes/{id}`: each answer has the names or IDs for the next call. Nobody needs a token. Upper and lower case do not matter in `city` and `title`.
 
-Lists contain only shows that a customer can book. A draft or a deleted show answers 404, like one that does not exist. A paused show, or one that has begun, can still be read by its ID, so that old links work; `onSale` is false then.
+Lists contain only shows that a customer can book. A draft or a deleted show answers 404, like one that does not exist. A show that is paused or cancelled, or has begun, can still be read by its ID, so that old links work; `onSale` is false then, and `cancelled` says whether it was cancelled.
 
-A show also names `maxSeatsPerCustomer`, and `cancelBefore`: until how many seconds before the start its theatre lets customers cancel a ticket. Only the rule is there; cancelling a ticket is [not built](roadmap.md).
+A show also names `maxSeatsPerCustomer`, and `cancelBefore`: until how many seconds before the start its theatre lets customers [cancel a ticket](#cancelling).
 
 ### The seat map
 
@@ -329,15 +341,23 @@ For a changed request, always use a **new** key.
 
 ## Cancelling
 
-`POST /bookings/{id}/cancel`, without a body and without a key, gives back seats that are **not paid**. Offer it when the user leaves the payment or wants other seats: closing the page does not free them before the hold ends. It works as long as the booking is `HELD`, also after `expiresAt`.
+`POST /bookings/{id}/cancel`, without a body and without a key. Repeating it is safe. There are two cases:
 
-The payment is closed at Stripe first, so nobody can pay it any more. If money arrives all the same, it goes back by itself.
+- **A hold (`HELD`, also after `expiresAt`).** The payment is closed at Stripe first, so nobody can pay it any more, and then the seats are free. If money arrives all the same, it goes back by itself. Offer this when the user leaves the payment or wants other seats: closing the page does not free them before the hold ends.
+- **A ticket (`CONFIRMED`), until `cancellableUntil`.** The customer gets the full amount back, for all seats of the booking. The answer does not wait for Stripe, and the seats are free only when the money is paid back.
+
+`cancellableUntil` is in the booking. Offer to cancel a ticket only if the field is there. In a hold it says until when the customer could cancel after paying, so show it before they pay. It is left out when the time is over, when the show is cancelled, and for all other states.
 
 | Answer | What it means for your user |
 |---|---|
-| `200` | `CANCELLED`, and the seats are free. A repeat gets the same answer. |
-| `409 BOOKING_NOT_CANCELLABLE` | It is paid, perhaps in this very moment, or the hold is over. Read the booking: they may have a ticket. |
-| `503 PAYMENT_PROVIDER_UNAVAILABLE` | We do not know whether the payment is closed, so nothing has changed. Try again after a moment. |
+| `200`, `CANCELLED` | It was a hold, and the seats are free. |
+| `200`, `REFUND_INITIATED` | It was a ticket. `refund.status` is `RUNNING`: the money is on its way. |
+| `200`, `REFUND_REQUIRED` | The theatre has cancelled the show, and the money is on its way. |
+| `409 TOO_LATE_TO_CANCEL` | The ticket stays valid. `context.cancellableUntil` is the time that counted. |
+| `409 BOOKING_NOT_CANCELLABLE` | The hold is over, it was paid in this very moment, or an admin has refunded it. Read the booking: they may have a ticket. |
+| `503 PAYMENT_PROVIDER_UNAVAILABLE` | We do not know whether the payment of the hold is closed, so nothing has changed. Try again after a moment. |
+
+A repeat shows how the booking stands then, for example `REFUNDED`. **If Stripe refuses to pay back, the booking is `CONFIRMED` again**, without `refund`, and the customer gets a mail that the ticket is valid. Another cancel is then a new try. So do not tell them that it is gone before `refund.status` is `PAID_BACK`.
 
 ## Own bookings
 
@@ -375,11 +395,13 @@ Admins reach only the theatres they were given, and the owner too needs access t
 
 **Changes need a `version`.** Send the one that you have read. If somebody was faster, the answer is `409 VERSION_OUTDATED`: read again, and repeat the change. The seat plan has the version of its screen, and the price list the one of its theatre.
 
-In a `PATCH`, a missing field stays as it is, and `null` empties a field that may be empty: a rule of a theatre then goes back to the default of the platform. Deleting hides things, so old bookings keep their names. A theatre, screen or movie with a coming show cannot be deleted.
+In a `PATCH`, a missing field stays as it is, and `null` empties a field that may be empty: a rule of a theatre then goes back to the default of the platform. Deleting hides things, so old bookings keep their names. A theatre, screen or movie with a coming show cannot be deleted, and a cancelled show counts until its end. A cancelled show itself cannot be changed or deleted.
 
-### Refunds and pauses
+### Refunds
 
-**Refund:** `POST /admin/bookings/{id}/refund` with `{"reason": "..."}` (10 to 500 characters) and an `Idempotency-Key`. It pays the full amount back and releases the seats. Only confirmed or completed bookings can be refunded.
+`POST /admin/bookings/{id}/refund` with `{"reason": "..."}` (10 to 500 characters) and an `Idempotency-Key`. It pays the full amount back and releases the seats. Only confirmed or completed bookings can be refunded. The limit for customers does not count here.
+
+If the show has begun, the first answer is `409 WARNING_NOT_CONFIRMED`. Show `context.warning`, and send the request again with `"understood": true` and the same key.
 
 ```json
 { "bookingId": "<uuid>", "refundId": "<uuid>", "status": "SUCCEEDED", "amount": { "amount": "250.00", "currency": "INR" } }
@@ -388,13 +410,64 @@ In a `PATCH`, a missing field stays as it is, and `null` empties a field that ma
 | Answer | Meaning |
 |---|---|
 | `200`, `SUCCEEDED` | Stripe has paid the money back. The seats are free. |
-| `202`, `IN_PROGRESS` | Stripe is not finished, or its answer was unclear. We go on by ourselves, and the seats stay sold until the end. **Do not ask with a new key.** Repeat the request with the same key to see how it stands. |
+| `202`, `IN_PROGRESS` | Stripe is not finished, or its answer was unclear. We go on by ourselves, and the seats stay sold until the end. **Do not ask with a new key.** The header `Location` names the booking: read it to see how the refund stands. |
 | `200`, `NEEDS_PERSON` | It did not work, and we have sent an alert. |
 | `502 PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused. Nothing was paid, and the ticket is valid again. To try once more, use a new key. |
 
-**Pause a showtime:** `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` and an `Idempotency-Key`. It stops the sale and releases seats that are only held. If tickets were sold or a refund is not finished, the answer is `409 SHOWTIME_HAS_SOLD_TICKETS`: refund them first, and wait until the money is paid back. There is no way back to `ACTIVE` yet. `ACTIVE` for a draft uses the same path, also with a key, and needs no `reason`.
+### Pausing and cancelling a show
 
-For both, the `Idempotency-Key` is a UUID that you choose for each action and repeat when you retry. A repeated change of the status gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`.
+| | Pause | Cancel |
+|---|---|---|
+| Request | `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` | `POST /admin/showtimes/{id}/cancel` with `{"reason": "..."}` |
+| Possible | On sale, and nobody has a ticket or waits for the money of one, otherwise `409 SHOWTIME_HAS_SOLD_TICKETS` | On sale or paused, until its end, also with sold tickets. A draft is deleted instead. |
+| Held seats | Free at once | A job frees them |
+| Tickets | There are none | A job pays all of them back in full, and customers get a mail |
+| Way back | `{"status": "ACTIVE"}`, until the show begins | None |
+
+**Customers read the reason for cancelling in their mail**, so write it for them, at most 500 characters. Cancelling needs a code of the app from the last 5 minutes.
+
+The answer to cancelling has the `showtime` and `waitingBookings`: how many held and paid bookings the job ends now. It does not wait for the job. To see how far it is, read the bookings of the show and the refunds of the theatre. The screen is free for another show at once.
+
+`ACTIVE` puts a draft on sale too. It needs no `reason`.
+
+### Repeating admin requests
+
+Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`.
+
+### Looking up bookings, refunds and the log
+
+A refund names its `kind` (who or what caused it), its `status`, and the `nextStep` for a person. Go by `nextStep`:
+
+| `nextStep` | What to do |
+|---|---|
+| `NOTHING` | It is finished. |
+| `WAIT` | We go on by ourselves. That can take up to 45 days if Stripe has accepted it. |
+| `CAN_REFUND_AGAIN` | Stripe refused, and the ticket is valid. A new refund with a new key is possible. |
+| `SETTLE_BY_HAND` | We still owe the money. The owner [settles it](#settling-a-refund-by-hand). |
+
+| Who sees it | What |
+|---|---|
+| Admins, in lists | The name of a customer, never the email |
+| Admins, in one single booking | The email too |
+| Only the owner, in `GET /owner/refunds` and `/owner/audit-log` | IDs of the payment provider. In texts for admins they are replaced by `(ID hidden)`. |
+
+If somebody has deleted their account, `deleted` is true, and name and email are left out. The bookings and refunds stay. In the log and in refunds, the ID `00000000-0000-0000-0000-000000000000` is the system itself.
+
+After a theatre was deleted, its admins can still read and refund single bookings, but not its lists.
+
+### Settling a refund by hand
+
+For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in another way. [Operations](operations.md#who-is-still-owed-money) says what to check before.
+
+`POST /owner/refunds/{id}/settle` with `{"how": "BANK_TRANSFER", "reference": "..."}`. `how` is `BANK_TRANSFER`, `CASH`, `PROVIDER_DASHBOARD` or `OTHER`. `reference` names the payment; it is only required for `PROVIDER_DASHBOARD`. Needs a code of the app from the last 5 minutes, and no key.
+
+| Answer | Meaning |
+|---|---|
+| `200`, `SETTLED` | Saved. The booking is `REFUNDED`, its seats are free, and the customer gets a mail. After a second charge, the ticket stays as it is. |
+| `200`, `ALREADY_PAID` | The payment provider has paid everything after all, in one refund or in several, and that was saved instead. If you have paid too, the customer has the money twice. |
+| `409 WARNING_NOT_CONFIRMED` | The provider has paid a part already: `context.alreadyPaid` and `context.rest`. Pay only the rest. Then send the request again with `"understood": true`. |
+| `409 REFUND_NOT_OPEN_FOR_SETTLING` | It is still running, finished, or settled already; `context.status` says which. |
+| `503 PAYMENT_PROVIDER_UNAVAILABLE` | The provider still works on it or gives no clear answer. Nothing has changed. Try again later, and do not pay a second time. |
 
 ## Error codes
 
@@ -418,7 +491,7 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 403 | `SECOND_FACTOR_REQUIRED`, `SECOND_FACTOR_SETUP_REQUIRED` | A code of the authenticator app is missing or too old; the account has no app |
 | 404 | `BOOKING_NOT_FOUND`, `SHOWTIME_NOT_FOUND` | It does not exist, or the caller may not see it |
 | 404 | `THEATER_NOT_FOUND`, `SCREEN_NOT_FOUND`, `SEAT_TYPE_NOT_FOUND`, `MOVIE_NOT_FOUND` | It does not exist, was deleted, or the caller may not see it |
-| 404 | `PAYMENT_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
+| 404 | `PAYMENT_NOT_FOUND`, `REFUND_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
 | 404 | `INVITATION_NOT_FOUND` | Unknown, expired, used or revoked |
 | 404 | `GOOGLE_LOGIN_NOT_AVAILABLE` | This server has no client ID of Google |
 | 404 | `RESOURCE_NOT_FOUND` | There is no such path |
@@ -428,8 +501,10 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 409 | `UNPAID_BOOKING_EXISTS`, `TOO_MANY_SEATS` | One unpaid booking in a show, and not more seats than the theatre allows |
 | 409 | `SHOWTIME_CLOSED`, `SHOWTIME_STARTED` | The showtime is not on sale |
 | 409 | `BOOKING_NOT_PAYABLE` | The hold is over, or the booking is paid already |
-| 409 | `BOOKING_NOT_CANCELLABLE` | The booking is paid, or the hold is over |
+| 409 | `BOOKING_NOT_CANCELLABLE` | The hold is over, or the booking was refunded in another way |
+| 409 | `TOO_LATE_TO_CANCEL` | It is a ticket, and the show begins too soon |
 | 409 | `INVALID_REFUND_STATE` | The booking is neither confirmed nor completed |
+| 409 | `REFUND_NOT_OPEN_FOR_SETTLING` | The refund does not wait for a person |
 | 409 | `EMAIL_ALREADY_EXISTS` | Another registration for this email was confirmed first |
 | 409 | `INVITATION_ALREADY_ACCEPTED`, `OWNER_CANNOT_ACCEPT_INVITATION` | The invitation was used and cannot be revoked; the owner gives access to themselves instead |
 | 409 | `USER_IS_NOT_ADMIN` | Only admins can be removed or get a theatre |
@@ -437,7 +512,8 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 409 | `CANNOT_BE_SWITCHED_OFF` | An admin or the owner must keep this |
 | 409 | `AUTHENTICATOR_SETUP_OVER` | Step 2 of connecting an app is missing or too long ago |
 | 409 | `SHOWTIME_ALREADY_PAUSED`, `SHOWTIME_HAS_SOLD_TICKETS` | The showtime cannot be paused |
-| 409 | `SHOWTIME_NOT_DRAFT`, `PRICE_MISSING` | The showtime cannot go on sale; `context` names the seat types without a price |
+| 409 | `SHOWTIME_ALREADY_CANCELLED`, `SHOWTIME_IS_OVER` | A cancelled showtime cannot be changed any more; one that has ended cannot be cancelled |
+| 409 | `SHOWTIME_NOT_DRAFT`, `PRICE_MISSING` | The showtime is on sale already or cancelled, or cannot go on sale; `context` names the seat types without a price |
 | 409 | `SHOWTIME_HAS_BOOKINGS` | Somebody has booked, so the show stays as it was announced |
 | 409 | `SHOWTIMES_OVERLAP`, `SCREEN_WITHOUT_SEATS` | The screen is not free then; it has no seat plan |
 | 409 | `VERSION_OUTDATED` | Somebody else has changed it. Read it again. |
@@ -449,7 +525,7 @@ For both, the `Idempotency-Key` is a UUID that you choose for each action and re
 | 429 | `TOO_MANY_ATTEMPTS` | Wait as long as `Retry-After` says |
 | 500 | `INTERNAL_ERROR` | Our fault. Report the request ID. |
 | 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused a refund or to open a payment, and nothing was paid |
-| 503 | `PAYMENT_PROVIDER_UNAVAILABLE` | Stripe gave no clear answer when the payment was opened or closed. Repeat. |
+| 503 | `PAYMENT_PROVIDER_UNAVAILABLE` | Stripe gave no clear answer when a payment was opened or closed, or a refund was settled. Nothing has changed. Repeat. |
 | 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat, with the same key if there is one. |
 | 503 | `SERVER_BUSY`, `NO_MORE_MAILS_TODAY` | Too many passwords are checked at once; the mails of today are used up. `Retry-After` says how long to wait. |
 
@@ -461,7 +537,7 @@ Stripe calls `POST /webhooks/stripe`. Each payment provider has an address of it
 
 | Event | Effect |
 |---|---|
-| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md#late-payments) if the hold had run out. If the customer had cancelled, the money goes back. If the amount or the currency is wrong, there is no ticket and a person is told. Another payment than the one we opened is [paid back](failure-recovery.md#charged-twice). |
+| `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md#late-payments) if the hold had run out. If the customer had cancelled, or the show is cancelled, the money goes back. If the amount or the currency is wrong, there is no ticket and a person is told. Another payment than the one we opened is [paid back](failure-recovery.md#charged-twice). |
 | `payment_intent.payment_failed` | The payment is marked as failed and the try is stored; the hold stays until it runs out, and the customer can try again |
 | `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that was made in Stripe's dashboard for a payment of ours sends an alert. |
 | Anything else, or a payment without `metadata.paymentId` | Accepted and ignored |

@@ -65,11 +65,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b.id FROM Booking b WHERE b.user.id = :userId AND b.showtime.id = :showtimeId AND b.status = 'HELD'")
     Optional<UUID> findUnpaid(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
 
-    /** Held or paid. A running refund counts, because the ticket is valid again if the refund fails. */
+    /**
+     * Held or paid. A running refund counts, because the ticket is valid again if it is refused. One that failed counts
+     * too, because the seats stay sold to this customer until a person has paid.
+     */
     @Query("""
             SELECT COUNT(bs) FROM BookingSeat bs JOIN bs.booking b
             WHERE b.user.id = :userId AND b.showtime.id = :showtimeId
-              AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED', 'REFUND_INITIATED')
+              AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED', 'REFUND_INITIATED', 'REFUND_FAILED')
             """)
     int countSeatsOf(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
 
@@ -97,16 +100,38 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b.showtime.screen.theater.id FROM Booking b WHERE b.id = :bookingId")
     Optional<UUID> findTheaterIdById(@Param("bookingId") UUID bookingId);
 
-    /** A running refund counts, because the ticket is valid again if the refund fails. */
+    /**
+     * A running refund counts, because the ticket is valid again if the refund fails. One that needs a person counts
+     * too, because its seats are still sold.
+     */
     @Query("""
             SELECT COUNT(b) > 0 FROM Booking b
-            WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED', 'REFUND_INITIATED')
+            WHERE b.showtime.id = :showtimeId AND b.status IN ('CONFIRMED', 'COMPLETED', 'REFUND_INITIATED', 'REFUND_FAILED')
             """)
     boolean hasSoldTickets(@Param("showtimeId") UUID showtimeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD' ORDER BY b.id")
     List<Booking> findHeldBookingsByShowtimeIdWithLock(@Param("showtimeId") UUID showtimeId);
+
+    @Query("""
+            SELECT COUNT(b) FROM Booking b
+            WHERE b.showtime.id = :showtimeId AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED')
+            """)
+    int countWaiting(@Param("showtimeId") UUID showtimeId);
+
+    /**
+     * Bookings that somebody still has to end, because their show was cancelled. Also those whose refund runs already,
+     * until their customer was told: then the booking has a reason of the system.
+     */
+    @Query("""
+            SELECT b.id FROM Booking b
+            WHERE b.showtime.status = 'CANCELLED' AND b.id > :afterId
+              AND (b.status IN ('HELD', 'CONFIRMED', 'COMPLETED')
+                   OR (b.status = 'REFUND_INITIATED' AND b.systemCancellationReason IS NULL))
+            ORDER BY b.id
+            """)
+    List<UUID> findWaitingInCancelledShows(@Param("afterId") UUID afterId, Limit limit);
 
     /** In any state: also a hold that has ended was a promise about this show. */
     boolean existsByShowtimeId(UUID showtimeId);

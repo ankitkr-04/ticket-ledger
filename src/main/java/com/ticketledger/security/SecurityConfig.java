@@ -30,6 +30,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.ticketledger.config.CorsProperties;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.filter.RequestIdFilter;
 import com.ticketledger.service.secondfactor.SecondFactorCheck;
 
 import lombok.RequiredArgsConstructor;
@@ -121,7 +122,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
                         // Here and not on each method, so that a forgotten annotation opens nothing.
-                        .requestMatchers(HttpMethod.POST, RouteConstant.ADMIN_BOOKING_PATH + "/*/refund")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                RouteConstant.ADMIN_BOOKING_PATH + "/*/refund",
+                                RouteConstant.ADMIN_SHOWTIME_PATH + "/*/cancel")
                         .access(secondFactor.shownNow("ADMIN", "OWNER"))
                         .requestMatchers(RouteConstant.ADMIN_PATH + "/**")
                         .access(secondFactor.shown("ADMIN", "OWNER"))
@@ -179,7 +183,8 @@ public class SecurityConfig {
         cors.setAllowedHeaders(properties.allowedHeaders());
         cors.setAllowCredentials(properties.allowCredentials());
         // Browsers hide these from the script of an app on another origin otherwise.
-        cors.setExposedHeaders(List.of(HttpHeaders.ETAG, HttpHeaders.LOCATION));
+        cors.setExposedHeaders(List.of(
+                HttpHeaders.ETAG, HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER, RequestIdFilter.REQUEST_ID_HEADER));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);

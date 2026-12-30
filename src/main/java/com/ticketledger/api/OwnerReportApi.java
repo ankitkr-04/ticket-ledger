@@ -1,0 +1,54 @@
+package com.ticketledger.api;
+
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import com.ticketledger.api.docs.ApiError;
+import com.ticketledger.config.OpenApiConfig;
+import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.domain.enums.AdminLogAction;
+import com.ticketledger.dto.AuditLogEntry;
+import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.RefundListItem;
+import com.ticketledger.exception.ErrorCode;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+/** What the owner can look up about all theatres. */
+@Tag(name = "Owner")
+@SecurityRequirement(name = OpenApiConfig.BEARER)
+@RequestMapping(RouteConstant.OWNER_PATH)
+public interface OwnerReportApi {
+
+    @Operation(
+            summary = "List the refunds of all theatres",
+            description = "Newest first, at most 100 at a time, with their names at the payment provider. Look there "
+                    + "before you pay somebody by hand.")
+    @ApiError(value = ErrorCode.API_ERROR, when = "needsPerson or the cursor cannot be read")
+    @GetMapping("/refunds")
+    ResponseEntity<ListResponse<RefundListItem>> listRefunds(
+            @Parameter(
+                            description = "true: only those that you have to settle (NEEDS_PERSON). false: only the "
+                                    + "others. Missing: all.")
+                    @RequestParam(required = false)
+                    @Nullable Boolean needsPerson,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+
+    @Operation(
+            summary = "Read the log of the platform",
+            description = "What admins, the owner and the system did, in all theatres and to movies. Newest first, at "
+                    + "most 100 at a time.")
+    @ApiError(value = ErrorCode.API_ERROR, when = "the action or the cursor cannot be read")
+    @GetMapping("/audit-log")
+    ResponseEntity<ListResponse<AuditLogEntry>> readLog(
+            @Parameter(description = "Only this action. Missing: all.") @RequestParam(required = false) @Nullable AdminLogAction action,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+}

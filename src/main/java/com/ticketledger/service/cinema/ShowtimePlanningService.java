@@ -124,6 +124,7 @@ public class ShowtimePlanningService {
         locks.screenOf(showtimeId);
         Movie newMovie = request.movieId() == null ? null : locks.sharedMovie(request.movieId());
         Showtime showtime = locks.showtime(showtimeId);
+        showtime.requireNotCancelled();
         showtime.requireVersion(request.version());
         if (!isOnlyAboutHolds(request)) {
             requireNoBooking(showtimeId);
@@ -163,6 +164,7 @@ public class ShowtimePlanningService {
     @Transactional
     public void hide(UUID showtimeId, UUID adminId) {
         Showtime showtime = locks.showtime(showtimeId);
+        showtime.requireNotCancelled();
         requireNoBooking(showtimeId);
         auditLog.logShowtimeChange(
                 AdminLogAction.DELETE_SHOWTIME, showtime, adminId, queries.summary(showtimeId), null);
@@ -173,6 +175,7 @@ public class ShowtimePlanningService {
     @Transactional
     public ShowtimeDetailsResponse changePrices(UUID showtimeId, ChangeShowtimePricesRequest request, UUID adminId) {
         Showtime showtime = locks.showtime(showtimeId);
+        showtime.requireNotCancelled();
         showtime.requireVersion(request.version());
         Map<UUID, SeatType> types = seatRepository.findTypes(showtimeId).stream()
                 .collect(Collectors.toMap(SeatType::getId, Function.identity()));
@@ -201,6 +204,7 @@ public class ShowtimePlanningService {
             UUID showtimeId, ChangeBlockedSeatsRequest request, UUID adminId) {
         // A shared lock would be enough against bookings, but two admins must not mix their lists.
         Showtime showtime = locks.showtime(showtimeId);
+        showtime.requireNotCancelled();
         showtime.requireVersion(request.version());
         List<NamedSeat> seats = seatRepository.findNames(showtimeId);
         Map<String, UUID> ids = seats.stream().collect(Collectors.toMap(NamedSeat::name, NamedSeat::id));
@@ -273,9 +277,9 @@ public class ShowtimePlanningService {
         Duration shortest = bookingProperties.shortestHold();
         Duration longest = bookingProperties.longestHold();
         if (hold.compareTo(shortest) < 0 || hold.compareTo(longest) > 0) {
-            throw new ApplicationException(
-                    ErrorCode.INVALID_REQUEST,
-                    Map.of("holdMinutes", minutes, "minimum", shortest.toMinutes(), "maximum", longest.toMinutes()));
+            throw ApplicationException.wrongField(
+                    "holdMinutes",
+                    "Hold time must be %d to %d minutes".formatted(shortest.toMinutes(), longest.toMinutes()));
         }
     }
 

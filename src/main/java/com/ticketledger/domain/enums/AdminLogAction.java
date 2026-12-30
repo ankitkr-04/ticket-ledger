@@ -2,12 +2,15 @@ package com.ticketledger.domain.enums;
 
 public enum AdminLogAction {
     REFUND,
+    /** A person has paid a customer back outside of our program. */
+    SETTLE_REFUND,
     AUTO_RECLAMATION_CONFLICT,
     AUTO_RECLAMATION_REFUND_FAILED,
     /** The system pays a second charge back. */
     DUPLICATE_PAYMENT_REFUND,
     PAUSE_SHOWTIME,
     RESUME_SHOWTIME,
+    CANCEL_SHOWTIME,
     FORCE_EXPIRE,
     CREATE_THEATER,
     CHANGE_THEATER,

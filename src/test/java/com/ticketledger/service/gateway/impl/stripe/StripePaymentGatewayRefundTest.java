@@ -253,6 +253,61 @@ class StripePaymentGatewayRefundTest {
         assertThat(gateway.findRefund(ORDER)).containsInstanceOf(Unclear.class);
     }
 
+    @Test
+    void findsAllRefundsOfAPaymentThatDidNotFail() {
+        answerToList = exchange -> reply(
+                exchange,
+                200,
+                list(
+                        refund("re_part", "succeeded", 100, null),
+                        refund("re_failed", "failed", 2050, null),
+                        refund("re_canceled", "canceled", 2050, REFUND_ID),
+                        refund("re_ours", "pending", 1950, REFUND_ID)));
+
+        assertThat(gateway.findAllRefunds("pi_abc"))
+                .contains(List.of(
+                        new ProviderRefund(
+                                "re_part", null, "pi_abc", GatewayStatus.SUCCEEDED, new BigDecimal("1.00"), null),
+                        new ProviderRefund(
+                                "re_ours", REFUND_ID, "pi_abc", GatewayStatus.PENDING, new BigDecimal("19.50"), null)));
+        assertThat(calls)
+                .singleElement()
+                .satisfies(call -> assertThat(call.query()).contains("payment_intent=pi_abc"));
+    }
+
+    @Test
+    void findsRefundsOnTheNextPageToo() {
+        answerToList = exchange -> {
+            boolean isFirst = !exchange.getRequestURI().getQuery().contains("starting_after=re_1");
+            String page = list(refund(isFirst ? "re_1" : "re_2", "succeeded", 100, null));
+            reply(exchange, 200, isFirst ? page.replace("\"has_more\": false", "\"has_more\": true") : page);
+        };
+
+        assertThat(gateway.findAllRefunds("pi_abc").orElseThrow())
+                .extracting(ProviderRefund::providerRefundId)
+                .containsExactly("re_1", "re_2");
+        assertThat(calls).allSatisfy(call -> assertThat(call.query()).contains("payment_intent=pi_abc"));
+    }
+
+    @Test
+    void refundsThatCannotAllBeReadAreNoClearAnswer() {
+        answerToList = exchange -> {
+            if (exchange.getRequestURI().getQuery().contains("starting_after")) {
+                reply(exchange, 500, error("api_error", null));
+            } else {
+                String page = list(refund("re_1", "succeeded", 100, null));
+                reply(exchange, 200, page.replace("\"has_more\": false", "\"has_more\": true"));
+            }
+        };
+        assertThat(gateway.findAllRefunds("pi_abc")).isEmpty();
+
+        answerToList = exchange -> reply(exchange, 500, error("api_error", null));
+        assertThat(gateway.findAllRefunds("pi_abc")).isEmpty();
+
+        server.stop(0);
+        assertThat(gateway.findAllRefunds("pi_abc")).isEmpty();
+    }
+
     private String foundId(RefundOrder order) {
         return gateway.findRefund(order)
                 .map(Accepted.class::cast)

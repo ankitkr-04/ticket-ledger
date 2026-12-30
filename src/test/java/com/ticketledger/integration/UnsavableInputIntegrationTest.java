@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -83,6 +84,7 @@ class UnsavableInputIntegrationTest {
                         cases(HttpMethod.POST, "/admin/screens/" + Cinema.SCREEN + "/showtimes", show, "language"),
                         cases(HttpMethod.PATCH, "/admin/showtimes/" + SHOW, version, "language"),
                         cases(HttpMethod.PATCH, "/admin/showtimes/" + SHOW + "/status", pause, "reason"),
+                        cases(HttpMethod.POST, "/admin/bookings/" + UUID.randomUUID() + "/refund", Map.of(), "reason"),
                         cases(HttpMethod.POST, "/auth/register", registration, "fullName"))
                 .flatMap(Function.identity());
     }

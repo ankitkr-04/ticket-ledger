@@ -46,6 +46,7 @@ public class BookingPaymentService {
 
     private static final String NOT_ON_SALE =
             "The payment came after the hold had ended, and the showtime is not on sale.";
+    private static final String SHOW_IS_CANCELLED = "The payment came after the cinema had cancelled the show.";
     private static final String SECOND_CHARGE = "The customer was charged a second time for the same booking.";
     private static final String CUSTOMER_IS_DELETED = "The customer's account is deleted.";
     private static final String CUSTOMER_HAS_CANCELLED =
@@ -287,9 +288,14 @@ public class BookingPaymentService {
         boolean isLate = heldUntil != null && heldUntil.isBefore(Instant.now());
 
         // Without a lock on the showtime: pausing takes that lock first and then waits for this booking. It cannot be
-        // paused either, because a pause would have ended the hold.
-        if (isLate
-                && !isOnSale(showtimeRepository.findById(booking.getShowtime().getId()))) {
+        // paused, because a pause would have ended the hold. It can be cancelled: if that is saved after we have
+        // looked, the job finds a ticket and pays it back.
+        Optional<Showtime> showtime =
+                showtimeRepository.findById(booking.getShowtime().getId());
+        if (showtime.map(Showtime::isCancelled).orElse(false)) {
+            endHold(booking);
+            refundLedger.requestForLatePayment(booking, payment, SHOW_IS_CANCELLED);
+        } else if (isLate && !isOnSale(showtime)) {
             endHold(booking);
             refundLedger.requestForLatePayment(booking, payment, NOT_ON_SALE);
         } else {

@@ -44,7 +44,7 @@ sequenceDiagram
 **Holding** (`BookingCreationService`) is one transaction. Besides the seats it checks:
 
 - **What the customer saw.** The request names the total and the start. If one of them is different now, nothing is held, so nobody pays another price or comes at the wrong time. The prices are those of the show, which has [copies of its own](decisions/017_a_show_copies_its_seats_and_prices.md); `booking_seats` keeps what this customer was told.
-- **One unpaid booking for each customer and show**, and not more seats than the theatre allows, held and paid ones together. Otherwise one person could hold half of a show for nothing. A refund that is running still counts, because the ticket is valid again if it fails.
+- **One unpaid booking for each customer and show**, and not more seats than the theatre allows, held and paid ones together. Otherwise one person could hold half of a show for nothing. A refund that is running still counts, because the ticket is valid again if Stripe refuses. So does a `REFUND_FAILED`, because its seats are still sold.
 
 The hold lasts 10 minutes (`ticketledger.booking.hold-duration`), or as long as the show says (`showtimes.hold_minutes`, 5 to 15). A change counts for new holds only.
 
@@ -59,13 +59,16 @@ The hold lasts 10 minutes (`ticketledger.booking.hold-duration`), or as long as 
 | `HELD` | Confirms it and marks the seats as sold. If the hold is over and the show has begun, it refunds |
 | `EXPIRED` | Gives the seats back if all are still free, otherwise refunds, see [late payments](failure-recovery.md#late-payments) |
 | `CANCELLED` | Refunds, and the seats stay with whoever has them now |
+| Any of these, and the show is cancelled | Refunds |
 | Anything else | Records the payment and tells a person |
 
 Before that, two checks for `HELD`, `EXPIRED` and `CANCELLED`: if the amount or the currency is not what we asked for, or if the customer's account is deleted, there is no ticket. The seats are released if they were still held, and the money goes back: [by a person](operations.md#a-message-about-a-payment-needs-a-person) in the first case, by itself in the second. The cleanup job goes the same way when it learns from Stripe that a booking was paid.
 
 If the message is about another payment than the one we opened, the customer was charged twice. That money goes back by itself, and [neither the booking nor its seats change](failure-recovery.md#charged-twice).
 
-**Cancelling** (`BookingCancellationService`) is for a customer who gives back seats that are not paid. If the payment was opened, it is closed at the provider first, between two transactions:
+**Cancelling a ticket** (`BookingCancellationService`) is possible until the limit of the theatre (`theaters.cancel_before`, otherwise 3 hours before the start). The limit is checked under the locks. The booking becomes `REFUND_INITIATED`, a refund of the kind `CUSTOMER` over the full amount is saved, and Stripe is asked after the commit. The seats stay sold until the money is paid back. If Stripe refuses, the ticket is valid again and the customer gets a mail that says so.
+
+**Cancelling a hold** (the same service) gives back seats that are not paid. If the payment was opened, it is closed at the provider first, between two transactions:
 
 | The provider says | What happens |
 |---|---|
@@ -86,6 +89,16 @@ Unlike the job below, it closes the payment without looking first, also while a 
 
 `locked_until` never changes. During the extra minutes the booking is still `HELD`, with an end in the past.
 
+**Cancelling a show** (`ShowtimeService`) is one short transaction: the show gets the state `CANCELLED`, the time and the reason, and nothing else changes. Then `CancelledShowService` ends the bookings, each in a transaction of its own ([why](decisions/019_cancelling_a_show_is_one_short_step.md)):
+
+| Booking is | What happens |
+|---|---|
+| `HELD` | It expires, and the seats are free. The follow-up job closes the payment, and money that still comes goes back |
+| `CONFIRMED` | `REFUND_REQUIRED`: a refund of the kind `SHOW_CANCELLED`, the seats are free, and a mail tells the customer the reason |
+| `REFUND_INITIATED` | Its refund goes on. If Stripe refuses it, a person has to act, because the ticket cannot be valid again |
+
+This starts right after the commit. A job continues every minute with whatever is left, for example after a crash. The refunds are sent by the refund job, 50 in a minute at most.
+
 **Following up** (`PaymentFollowUpScheduler`) asks about each payment that is neither paid nor closed although its booking is not `HELD` any more, for example after a pause or while the provider was silent. The pauses grow up to an hour, and it [never gives up](decisions/011_payments_are_closed_before_seats_are_freed.md).
 
 ## States of a booking
@@ -101,18 +114,19 @@ stateDiagram-v2
     CANCELLED --> REFUND_REQUIRED: paid all the same
     REFUND_REQUIRED --> REFUNDED: paid back
     REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused, unclear for a day, or a wrong amount
-    CONFIRMED --> REFUND_INITIATED: admin refund
+    CONFIRMED --> REFUND_INITIATED: cancelled by the customer, or admin refund
+    CONFIRMED --> REFUND_REQUIRED: the show is cancelled
     REFUND_INITIATED --> REFUNDED: paid back
     REFUND_INITIATED --> CONFIRMED: Stripe refused
-    REFUND_INITIATED --> REFUND_FAILED: unclear for a day, or the show began
+    REFUND_INITIATED --> REFUND_FAILED: unclear for a day, or refused after the show began or was cancelled
     REFUNDED --> REFUND_REQUIRED_MANUAL: the money came back to us
     REFUND_FAILED --> REFUNDED: a person paid it back
     REFUND_REQUIRED_MANUAL --> REFUNDED: a person paid it back
     CONFIRMED --> CANCELLED: not used
     CONFIRMED --> COMPLETED: not used
-    CONFIRMED --> REFUND_REQUIRED: not used
     CANCELLED --> REFUND_REQUIRED_MANUAL: not used
     COMPLETED --> REFUND_INITIATED: not used
+    COMPLETED --> REFUND_REQUIRED: not used
     REFUND_INITIATED --> COMPLETED: not used
     SYSTEM_CANCELLED --> REFUND_REQUIRED_MANUAL: not used
 ```
@@ -124,8 +138,8 @@ stateDiagram-v2
 | `HELD` | Held | Not paid |
 | `CONFIRMED` | Sold | Paid |
 | `EXPIRED` | Released | Not paid, as far as we know |
-| `CANCELLED` | Released | Not paid. If money comes all the same, it goes back |
-| `REFUND_REQUIRED` | Released | Paid too late or after a cancel, or the account is deleted; the automatic refund is on its way |
+| `CANCELLED` | Released | Given back before paying. If money comes all the same, it goes back |
+| `REFUND_REQUIRED` | Released | Paid too late or after a cancel, the account is deleted, or the show is cancelled; the automatic refund is on its way |
 | `REFUND_INITIATED` | Still sold | Refund is running, which can take weeks if Stripe has to wait for our money |
 | `REFUNDED` | Released | Paid back |
 | `REFUND_FAILED` | Still sold | **Needs a person** |
@@ -133,13 +147,13 @@ stateDiagram-v2
 
 A refund that Stripe refuses puts the booking back to what it was before. `confirmed_at`, `completed_at` and `cancelled_at` are set by the step that they are named after, and a refused refund does not change them.
 
-No code reaches `COMPLETED` and `SYSTEM_CANCELLED`. A paid booking cannot be cancelled by its customer yet, see the [roadmap](roadmap.md).
+A ticket that its customer cancels never becomes `CANCELLED`; that state is only for seats that were not paid. No code reaches `COMPLETED` and `SYSTEM_CANCELLED`.
 
 ## States of the others
 
 - **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again. `FAILED` is not the end, because the customer can try again; only `closed_at` says that no money can come any more.
 - **Refund:** a row of its own in `refunds`, see [failure recovery](failure-recovery.md#while-money-goes-back).
-- **Showtime:** `DRAFT`, then `ACTIVE`, then `PAUSED`. Only admins see a draft. It goes on sale when each of its seat types has a price and it has not begun; there is no way back, and none out of a pause yet. Only an active showtime that has not begun can be booked. Its movie and its start can change only while there is no booking, not even one that has ended, because a late payment must find the show that the customer chose. It cannot be paused while tickets are sold or a refund by an admin is not finished, because the ticket is valid again if the refund is refused.
+- **Showtime:** `DRAFT`, then `ACTIVE`, which can change to `PAUSED` and back. Only admins see a draft. A draft or a paused show goes on sale when each of its seat types has a price and it has not begun. `CANCELLED` is final: an active or paused show can get there until its end, and then nothing about it changes any more, but its screen is free for another show. A draft is deleted instead. Only an active showtime that has not begun can be booked. Its movie and its start can change only while there is no booking, not even one that has ended, because a late payment must find the show that the customer chose. It cannot be paused while tickets are sold, or while the refund of a ticket is running or needs a person (`REFUND_FAILED`): the ticket can be valid again, and its seats are still sold.
 - **Seat:** `AVAILABLE`, `HELD` and `SOLD` follow the booking. An admin can make a free seat `BLOCKED` and free again. A blocked seat belongs to no booking, and customers see it as sold. If its former customer pays late, they get the money back, and it stays blocked.
 
 ## Lock order
@@ -152,8 +166,15 @@ Two transactions that lock the same rows in a different order can wait for each 
 2. **Payment**, several of one booking sorted by ID
 3. **Booking**
 4. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
-5. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing or changing the show in between
+5. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing, changing or cancelling the show in between
 6. **Seats**, sorted by ID
+
+| Who | Locks |
+|---|---|
+| A customer cancels a ticket | Payment, booking, showtime (shared). No seats, because they stay sold |
+| Stripe refuses a refund | Payment, booking, refund, showtime (shared), so that the show cannot be cancelled while the ticket becomes valid again |
+| The job ends a booking of a cancelled show | Payment, booking, seats. It need not lock the show, because its state is final |
+| The owner settles a refund by hand | Payment, booking, refund, seats |
 
 Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
 
@@ -167,6 +188,8 @@ Creating a booking has no row to lock before the first one exists. So it locks i
 6. **Seats**, sorted by ID
 
 Bookings begin at the showtime, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
+
+Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 
 Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
 

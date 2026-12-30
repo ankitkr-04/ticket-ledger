@@ -49,14 +49,14 @@ erDiagram
 | `seat_types` | Kinds of seats of one theatre. The price is not here. |
 | `screen_seats` | The seat plan of a room. `x` and `y` are places in the picture. |
 | `price_list_lines` | What a theatre charges. An empty `movie_id`, `screen_id` or `weekdays` means all. |
-| `showtimes` | `free_at` is the end and the break, so the next show may begin then. `hold_minutes` is empty as long as the setting counts. |
+| `showtimes` | `free_at` is the end and the break, so the next show may begin then. `hold_minutes` is empty as long as the setting counts. `cancelled_at` and `cancel_reason` are there exactly when the show is `CANCELLED`; customers read the reason. |
 | `seats` | One row per seat **per showtime**, copied from `screen_seats` when the show is created. This is the row that gets locked. |
 | `showtime_prices` | What a seat type costs in one show, taken from the price list when the show is created. New holds read it from here. |
-| `bookings` | Never deleted. `locked_until` is the end of the hold. |
+| `bookings` | Never deleted. `locked_until` is the end of the hold. With `REFUND_INITIATED`, `system_cancellation_reason` means that the customer was told that the show is cancelled. |
 | `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
 | `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. |
 | `payment_attempts` | One row for each time that a customer tried to pay: the provider's code, and whose fault it was. No card and no customer data. |
-| `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. |
+| `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. `kind` says why we pay back. The four `settled_...` columns are filled only if a person has paid the customer in another way. |
 | `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
 | `users` | `disabled_at` stops a user from logging in and ends every use of a session. `email_verified_at` says when the email was confirmed; without it nobody can log in. `password_hash` is empty for an account that only uses Google. |
@@ -83,7 +83,7 @@ These hold even if the Java code has a bug:
 
 | Rule | How |
 |---|---|
-| Two showtimes on one screen cannot overlap, the break included | Exclusion constraint `no_screen_overlap`, from `start_time` to `free_at` |
+| Two showtimes on one screen cannot overlap, the break included | Exclusion constraint `no_screen_overlap`, from `start_time` to `free_at`. Cancelled and deleted shows do not count |
 | A customer has one unpaid booking in a show | Unique index `uq_bookings_one_hold` on bookings that are `HELD` |
 | A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
 | A seat exists once per showtime and once per seat plan | Unique on row and number; in the plan also on the place |
@@ -92,6 +92,8 @@ These hold even if the Java code has a bug:
 | A payment at a provider belongs to one row | Unique on `payments.provider` and `provider_transaction_id` |
 | A try to pay is stored once | Unique on `payment_attempts.provider` and `provider_attempt_id` |
 | A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
+| A refund settled by hand says who, when and how | Check constraint `chk_refund_settled`. One that was paid at the provider also needs its reference |
+| A cancelled show has a time and a reason, any other show has none | Check constraint `chk_showtime_cancelled` |
 | A message of a payment provider is worked on once | Unique on `webhook_events.provider` and `event_id` |
 | One admin action per idempotency key | Unique on `admin_audit_log.idempotency_key` |
 | One active account per email, in upper or lower case | Unique index on `lower(email)` that ignores deleted users. Search with `lower(email)` too, or the index is not used. |

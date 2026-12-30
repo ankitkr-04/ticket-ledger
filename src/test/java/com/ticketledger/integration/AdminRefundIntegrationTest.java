@@ -190,7 +190,7 @@ class AdminRefundIntegrationTest {
                         + " WHERE id = ?",
                 ticket.bookingId());
 
-        steps.refund(ticket);
+        steps.refundAllTheSame(ticket, UUID.randomUUID().toString());
 
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("COMPLETED");
         assertThat(jdbc.queryForObject(
@@ -227,9 +227,37 @@ class AdminRefundIntegrationTest {
         Ticket ticket = bookings.ticket();
         bookings.showBeganMinutesAgo(5);
 
-        steps.refund(ticket);
+        steps.refundAllTheSame(ticket, UUID.randomUUID().toString());
 
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void lateRefundNeedsAnAdminWhoHasReadTheWarning(boolean isCompleted) {
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        Ticket ticket = bookings.ticket();
+        if (isCompleted) {
+            jdbc.update("UPDATE bookings SET status = 'COMPLETED' WHERE id = ?", ticket.bookingId());
+        } else {
+            bookings.showBeganMinutesAgo(5);
+        }
+        String key = UUID.randomUUID().toString();
+
+        var warned = steps.refund(ticket, key);
+
+        assertProblem(warned, 409, "WARNING_NOT_CONFIRMED");
+        assertThat(warned.getResponseBody().at("/context/warning").asString())
+                .contains(isCompleted ? "completed" : "has begun");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo(isCompleted ? "COMPLETED" : "CONFIRMED");
+        verify(gateway, never()).refund(any());
+
+        assertThat(steps.refundAllTheSame(ticket, key).getStatus().value()).isEqualTo(200);
+        assertThat(steps.refund(ticket, key).getStatus().value())
+                .as("a repeat is no new refund")
+                .isEqualTo(200);
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+        verify(gateway, times(1)).refund(any());
     }
 
     @Test
@@ -478,6 +506,9 @@ class AdminRefundIntegrationTest {
     private static void assertInProgress(EntityExchangeResult<JsonNode> answer) {
         assertThat(answer.getStatus().value()).isEqualTo(202);
         assertThat(answer.getResponseBody().path("status").asString()).isEqualTo("IN_PROGRESS");
+        assertThat(answer.getResponseHeaders().getLocation())
+                .hasToString("/api/v1/admin/bookings/"
+                        + answer.getResponseBody().path("bookingId").asString());
     }
 
     private static void assertConflict(EntityExchangeResult<JsonNode> answer) {

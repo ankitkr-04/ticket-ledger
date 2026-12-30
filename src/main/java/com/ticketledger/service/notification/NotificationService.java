@@ -11,8 +11,11 @@ import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
+import com.ticketledger.domain.event.TicketOfCancelledShowEvent;
 import com.ticketledger.service.mail.MailOutbox;
+import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,6 +55,44 @@ public class NotificationService {
                 Booking: %s
                 """.formatted(
                         event.amount().amount(), event.amount().currency(), event.bookingId()));
+    }
+
+    /** Before the money is back, because these customers must not set out for the cinema. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void writeShowCancelled(TicketOfCancelledShowEvent event) {
+        outbox.add(MailKind.SHOW_CANCELLED, event.userEmail(), "Your show is cancelled", """
+                The cinema has cancelled this show, and your ticket is not valid any more.
+                Reason: %s
+
+                %s
+
+                Your money is on its way: we pay all of it back, %s %s. You do not have to do anything, and we write
+                again when it is paid.
+
+                Booking: %s
+                """.formatted(
+                        Texts.oneLine(event.reason()),
+                        ticketText.of(event.bookingId()),
+                        event.amount().amount(),
+                        event.amount().currency(),
+                        event.bookingId()));
+    }
+
+    /** Must be plain: whoever thinks that the ticket is gone stays at home and loses the money. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void writeCustomerRefundRefused(CustomerRefundRefusedEvent event) {
+        outbox.add(MailKind.REFUND_REFUSED, event.userEmail(), "Your ticket is still valid", """
+                You wanted to cancel this booking, but the payment provider refused to pay %s %s back.
+                No money was paid back, your booking is not cancelled, and your ticket is valid.
+
+                %s
+
+                Booking: %s
+                """.formatted(
+                        event.amount().amount(),
+                        event.amount().currency(),
+                        ticketText.of(event.bookingId()),
+                        event.bookingId()));
     }
 
     /** The booking has not changed, so this must not sound as if a ticket was cancelled. */

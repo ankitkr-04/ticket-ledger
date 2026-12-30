@@ -68,7 +68,7 @@ class HiddenRowsIntegrationTest {
         Answer read = new ApiCalls(client)
                 .get(logins.tokenOf(bookings.customerEmail(ticket)), "/api/v1/bookings/" + ticket.bookingId());
         assertThat(read.status()).isEqualTo(200);
-        assertThat(read.body().at("/seats/0/tier").asString()).isEqualTo("VIP");
+        assertThat(read.body().at("/seats/0/seatType").asString()).isEqualTo("VIP");
         assertThat(bookingRepository.hasSoldTickets(PaidBookings.SHOWTIME)).isTrue();
 
         assertThat(steps.refund(ticket).getStatus().value()).isEqualTo(200);

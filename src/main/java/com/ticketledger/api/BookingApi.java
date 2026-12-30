@@ -92,14 +92,19 @@ public interface BookingApi {
             @PathVariable UUID bookingId, @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(
-            summary = "Cancel an unpaid booking",
-            description = "Only while it is HELD, also after expiresAt. The payment is closed first, so nobody can pay "
-                    + "it any more, and then the seats are free. Has no body and needs no key: repeating it returns "
-                    + "the same cancelled booking. If money arrives all the same, it goes back by itself.")
+            summary = "Cancel a booking",
+            description = "HELD, also after expiresAt: the payment is closed first, so nobody can pay it any more, and "
+                    + "then the seats are free. If money arrives all the same, it goes back by itself. CONFIRMED, until "
+                    + "cancellableUntil: you get the full amount back. The answer does not wait for the payment "
+                    + "provider, and refund.status is RUNNING. If the provider refuses, the ticket is valid again, and "
+                    + "you get a mail. Has no body and needs no key: repeating it is safe.")
     @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown or belongs to somebody else")
     @ApiError(
             value = ErrorCode.BOOKING_NOT_CANCELLABLE,
-            when = "it is paid, or the hold is over already; read the booking")
+            when = "the hold is over already, or it was refunded in another way; read the booking")
+    @ApiError(
+            value = ErrorCode.TOO_LATE_TO_CANCEL,
+            when = "it is paid, and the show begins too soon; context.cancellableUntil names the time that counted")
     @ApiError(
             value = ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
             when = "we do not know whether the payment is closed; nothing has changed, try again")

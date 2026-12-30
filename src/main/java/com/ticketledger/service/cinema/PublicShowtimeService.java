@@ -117,6 +117,7 @@ public class PublicShowtimeService {
                 types,
                 freeSeats,
                 show.isBookable(),
+                show.isCancelled(),
                 cinemaProperties.maxSeatsPerCustomerOf(theater),
                 cinemaProperties.cancelBeforeOf(theater).toSeconds());
     }

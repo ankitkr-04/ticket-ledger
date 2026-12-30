@@ -67,6 +67,40 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
             """)
     List<Refund> findInsteadOfTickets(@Param("bookingIds") Collection<UUID> bookingIds);
 
+    /** The newest first, in any state. */
+    @Query("SELECT r FROM Refund r WHERE r.booking.id = :bookingId ORDER BY r.id DESC")
+    List<Refund> findAllOfBooking(@Param("bookingId") UUID bookingId);
+
+    /** 0 for those that are not finished, 1 for the others. */
+    String GROUP = """
+             (CASE WHEN r.status IN (RefundStatus.OPEN, RefundStatus.PENDING, RefundStatus.NEEDS_PERSON)
+              THEN 0 ELSE 1 END)
+            """;
+
+    /** By group and then the newest first, after the last one of the page before. */
+    @Query("""
+            SELECT r FROM Refund r JOIN FETCH r.payment JOIN FETCH r.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.screen c JOIN FETCH c.theater t
+            WHERE t.id = :theaterId AND
+            """ + GROUP + " IN :groups AND (" + GROUP + " > :lastGroup OR (" + GROUP
+            + " = :lastGroup AND r.id < :lastId)) ORDER BY " + GROUP + ", r.id DESC")
+    List<Refund> findPageOfTheater(
+            @Param("theaterId") UUID theaterId,
+            @Param("groups") Collection<Integer> groups,
+            @Param("lastGroup") int lastGroup,
+            @Param("lastId") UUID lastId,
+            Limit limit);
+
+    /** Of all theatres, also hidden ones. */
+    @Query("""
+            SELECT r FROM Refund r JOIN FETCH r.payment JOIN FETCH r.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE r.status IN :statuses AND r.id < :before
+            ORDER BY r.id DESC
+            """)
+    List<Refund> findPageWithStatus(
+            @Param("statuses") Collection<RefundStatus> statuses, @Param("before") UUID before, Limit limit);
+
     @Query("""
             SELECT r.id FROM Refund r
             WHERE r.payment.provider = :provider AND r.providerRefundId = :providerRefundId

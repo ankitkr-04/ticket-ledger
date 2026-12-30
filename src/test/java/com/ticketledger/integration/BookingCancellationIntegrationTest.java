@@ -145,7 +145,6 @@ class BookingCancellationIntegrationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "CONFIRMED",
                 "COMPLETED",
                 "EXPIRED",
                 "REFUND_INITIATED",
@@ -155,7 +154,7 @@ class BookingCancellationIntegrationTest {
                 "REFUNDED",
                 "SYSTEM_CANCELLED"
             })
-    void onlyAHoldCanBeCancelled(String status) {
+    void onlyAHoldOrATicketCanBeCancelled(String status) {
         Ticket ticket = bookings.ticket();
         jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", status, ticket.bookingId());
 
