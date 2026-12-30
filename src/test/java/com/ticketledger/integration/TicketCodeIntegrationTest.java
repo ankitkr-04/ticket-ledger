@@ -4,16 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
+import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.RefundSteps;
-import com.ticketledger.support.StripeWebhooks;
 
 /** Each seat gets a code when its booking is confirmed, and never before. */
 @IntegrationTest
@@ -38,13 +39,13 @@ class TicketCodeIntegrationTest {
         addSecondSeat(hold);
         assertThat(codesOf(hold)).isEmpty();
 
-        steps.send(succeeded(hold));
+        steps.pay(hold);
 
         assertThat(bookings.bookingStatus(hold)).isEqualTo("CONFIRMED");
         List<String> codes = codesOf(hold);
         assertThat(codes).hasSize(2).doesNotHaveDuplicates().allMatch(code -> code.matches(CODE));
 
-        steps.send(succeeded(hold));
+        steps.pay(hold);
         assertThat(codesOf(hold)).as("after the message came again").isEqualTo(codes);
     }
 
@@ -52,7 +53,7 @@ class TicketCodeIntegrationTest {
     void latePaymentThatGetsItsSeatsBackGetsCodes() {
         Ticket late = bookings.expired();
 
-        steps.send(succeeded(late));
+        steps.pay(late);
 
         assertThat(bookings.bookingStatus(late)).isEqualTo("CONFIRMED");
         assertThat(codesOf(late)).hasSize(1);
@@ -62,10 +63,13 @@ class TicketCodeIntegrationTest {
     @Test
     void latePaymentThatIsPaidBackGetsNone() {
         Ticket late = bookings.tooLate();
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
 
-        steps.send(succeeded(late));
+        steps.pay(late);
 
-        assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
+        // The refund runs in the background, and it must not meet the clean-up after this test.
+        Awaitility.await()
+                .untilAsserted(() -> assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED"));
         assertThat(codesOf(late)).isEmpty();
     }
 
@@ -80,9 +84,5 @@ class TicketCodeIntegrationTest {
                 "SELECT ticket_code FROM booking_seats WHERE booking_id = ? AND ticket_code IS NOT NULL ORDER BY seat_id",
                 String.class,
                 ticket.bookingId());
-    }
-
-    private static String succeeded(Ticket ticket) {
-        return StripeWebhooks.payload(StripeWebhooks.SUCCEEDED, ticket.paymentId(), ticket.transactionId());
     }
 }
