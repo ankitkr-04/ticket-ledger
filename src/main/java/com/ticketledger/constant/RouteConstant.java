@@ -8,6 +8,10 @@ public final class RouteConstant {
 
     public static final String AUTH_PATH = API_BASE + "/auth";
     public static final String GOOGLE_PATH = AUTH_PATH + "/google";
+    public static final String CITY_PATH = API_BASE + "/cities";
+    public static final String THEATER_PATH = API_BASE + "/theaters";
+    public static final String MOVIE_PATH = API_BASE + "/movies";
+    public static final String SHOWTIME_PATH = API_BASE + "/showtimes";
     public static final String BOOKING_PATH = API_BASE + "/bookings";
     public static final String ADMIN_PATH = API_BASE + "/admin";
     public static final String ADMIN_BOOKING_PATH = ADMIN_PATH + "/bookings";

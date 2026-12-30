@@ -49,9 +49,50 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     boolean existsByIdAndUserId(UUID id, UUID userId);
 
-    Optional<Booking> findByIdAndUserId(UUID id, UUID userId);
+    /**
+     * Lets the requests of one customer for one show come one after the other, until the transaction ends. There is no
+     * row to lock before the first booking.
+     *
+     * @return always 1
+     */
+    @Query(value = """
+            SELECT 1 FROM pg_advisory_xact_lock(
+                hashtextextended(CAST(:userId AS text) || CAST(:showtimeId AS text), 0))
+            """, nativeQuery = true)
+    int lockCustomerInShow(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
 
-    List<Booking> findByUserIdOrderByCreatedAtDesc(UUID userId);
+    /** Also one that ran out, as long as nobody has cleaned it up. */
+    @Query("SELECT b.id FROM Booking b WHERE b.user.id = :userId AND b.showtime.id = :showtimeId AND b.status = 'HELD'")
+    Optional<UUID> findUnpaid(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
+
+    /** Held or paid. A running refund counts, because the ticket is valid again if the refund fails. */
+    @Query("""
+            SELECT COUNT(bs) FROM BookingSeat bs JOIN bs.booking b
+            WHERE b.user.id = :userId AND b.showtime.id = :showtimeId
+              AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED', 'REFUND_INITIATED')
+            """)
+    int countSeatsOf(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
+
+    /**
+     * For the mail about a ticket, also if any of it is hidden. No entities and the time zone as a text, because a
+     * theatre with a time zone that Java does not know cannot be loaded.
+     */
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.BookingRepository$TicketShow(
+                m.title, t.name, t.address, t.city, c.name, s.startTime, CAST(t.timeZone AS string))
+            FROM Booking b JOIN b.showtime s JOIN s.movie m JOIN s.screen c JOIN c.theater t
+            WHERE b.id = :bookingId
+            """)
+    TicketShow findShowOfTicket(@Param("bookingId") UUID bookingId);
+
+    record TicketShow(
+            String movie,
+            String theater,
+            @Nullable String address,
+            String city,
+            String screen,
+            Instant startTime,
+            String timeZone) {}
 
     @Query("SELECT b.showtime.screen.theater.id FROM Booking b WHERE b.id = :bookingId")
     Optional<UUID> findTheaterIdById(@Param("bookingId") UUID bookingId);

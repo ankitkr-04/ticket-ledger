@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +19,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
@@ -123,8 +123,7 @@ class HiddenRowsIntegrationTest {
     @Test
     void nobodyBuysASeatInAHiddenShowOrADraft() {
         String token = logins.tokenOf("test@example.com");
-        var body =
-                Map.of("showtimeId", PaidBookings.SHOWTIME, "seatIds", List.of("88888888-8888-8888-8888-888888888881"));
+        var body = BookingRequests.now(jdbc, PaidBookings.SHOWTIME, "Z1");
 
         jdbc.update("UPDATE showtimes SET status = 'DRAFT'");
         assertThat(new ApiCalls(client).post(token, "/api/v1/bookings", body).code())

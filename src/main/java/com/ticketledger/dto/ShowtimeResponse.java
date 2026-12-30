@@ -3,13 +3,21 @@ package com.ticketledger.dto;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketledger.domain.enums.MovieFormat;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.repository.ShowtimeRepository.Summary;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** @param freeAt when the next show on this screen may begin */
+/**
+ * Fields without a value are left out.
+ *
+ * @param freeAt when the next show on this screen may begin
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record ShowtimeResponse(
         UUID id,
         UUID screenId,
@@ -26,6 +34,11 @@ public record ShowtimeResponse(
 
         @Schema(description = "DRAFT: only admins see it, ACTIVE: on sale, PAUSED: not on sale any more")
         ShowtimeStatus status,
+
+        @Schema(
+                description = "How many minutes seats stay reserved while the customer pays. Decided for this show. "
+                        + "Left out: the setting of the platform counts.")
+        @Nullable Integer holdMinutes,
 
         SeatCounts seats,
 
@@ -47,6 +60,7 @@ public record ShowtimeResponse(
                 show.endTime(),
                 show.freeAt(),
                 show.status(),
+                show.holdMinutes(),
                 new SeatCounts(show.free(), show.held(), show.sold(), show.blocked()),
                 show.version());
     }

@@ -31,8 +31,9 @@ class NotificationServiceTest {
     private static final UUID BOOKING = UUID.randomUUID();
 
     private final MailOutbox outbox = mock(MailOutbox.class);
+    private final TicketText ticketText = mock(TicketText.class);
     private final NotificationService notifications =
-            new NotificationService(outbox, new AdminProperties(new UUID(0, 0), "alerts@cinema.test"));
+            new NotificationService(outbox, ticketText, new AdminProperties(new UUID(0, 0), "alerts@cinema.test"));
 
     @Test
     void customersReadTheCurrencyAndThatTheMoneyIsBack() {

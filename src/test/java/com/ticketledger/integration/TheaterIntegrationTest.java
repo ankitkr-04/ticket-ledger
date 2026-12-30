@@ -70,7 +70,7 @@ class TheaterIntegrationTest {
         assertThat(created.body().propertyNames())
                 .containsExactlyInAnyOrder("id", "name", "city", "timeZone", "defaults", "version");
         assertThat(created.body().path("defaults").toString())
-                .isEqualTo("{\"breakMinutes\":20,\"maxSeatsPerBooking\":10,\"cancelBefore\":10800}");
+                .isEqualTo("{\"breakMinutes\":20,\"maxSeatsPerCustomer\":10,\"cancelBefore\":10800}");
         String path = ADMIN_PATH + "/" + created.id();
         assertThat(api.get(owner, path).code()).isEqualTo("THEATER_NOT_FOUND");
 
@@ -139,10 +139,10 @@ class TheaterIntegrationTest {
         Answer changed = api.patch(
                 adminA,
                 ADMIN_PATH + "/" + THEATER_A,
-                Map.of("version", 0, "breakMinutes", 0, "maxSeatsPerBooking", 20, "cancelBefore", 86_400));
+                Map.of("version", 0, "breakMinutes", 0, "maxSeatsPerCustomer", 20, "cancelBefore", 86_400));
         assertThat(changed.status()).isEqualTo(200);
         assertThat(changed.body().path("breakMinutes").asInt(-1)).isZero();
-        assertThat(changed.body().path("maxSeatsPerBooking").asInt()).isEqualTo(20);
+        assertThat(changed.body().path("maxSeatsPerCustomer").asInt()).isEqualTo(20);
         assertThat(api.get(adminA, ADMIN_PATH + "/" + THEATER_A)
                         .body()
                         .path("cancelBefore")
@@ -153,15 +153,15 @@ class TheaterIntegrationTest {
         back.put("breakMinutes", null);
         Answer emptied = api.patch(adminA, ADMIN_PATH + "/" + THEATER_A, back);
         assertThat(emptied.body().has("breakMinutes")).isFalse();
-        assertThat(emptied.body().path("maxSeatsPerBooking").asInt()).isEqualTo(20);
+        assertThat(emptied.body().path("maxSeatsPerCustomer").asInt()).isEqualTo(20);
     }
 
     @ParameterizedTest
     @CsvSource({
         "breakMinutes, -1",
         "breakMinutes, 121",
-        "maxSeatsPerBooking, 0",
-        "maxSeatsPerBooking, 21",
+        "maxSeatsPerCustomer, 0",
+        "maxSeatsPerCustomer, 21",
         "cancelBefore, -1",
         "cancelBefore, 2592001"
     })

@@ -62,9 +62,9 @@ public interface AdminTheaterApi {
 
     @Operation(
             summary = "Change the rules of a theatre",
-            description = "The break after a show, the most seats per booking, and until when customers can cancel. A "
-                    + "missing field stays as it is; null goes back to the default of the platform. Name and address "
-                    + "belong to the owner.")
+            description = "The break after a show, the most seats of one customer in one show, and until when "
+                    + "customers can cancel. A missing field stays as it is; null goes back to the default of the "
+                    + "platform. Name and address belong to the owner.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = OUTDATED)
     @PatchMapping("/{theaterId}")

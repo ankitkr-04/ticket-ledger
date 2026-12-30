@@ -58,7 +58,8 @@ INSERT INTO seats (id, showtime_id, seat_type_id, seat_row, seat_number, x, y, s
 -- 8. Create Users (Admin and Customer)
 INSERT INTO users (id, email, password_hash, role) VALUES
 ('01937b5c-9666-7000-8000-000000000001', 'admin@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'ADMIN'),
-('01937b5c-9666-7000-8000-000000000002', 'customer@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'CUSTOMER');
+('01937b5c-9666-7000-8000-000000000002', 'customer@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'CUSTOMER'),
+('01937b5c-9666-7000-8000-000000000003', 'customer2@test.com', '$2a$10$8.UnVuG9HHgffUDAlk8qfOuVGkqRryg0L.RzqlSheSFJmpzh.MGdy', 'CUSTOMER');
 
 -- 9. Grant Admin access to the theater
 INSERT INTO admin_theater_access (id, user_id, theater_id)
@@ -67,7 +68,7 @@ VALUES ('01937b5c-9777-7000-8000-000000000001', '01937b5c-9666-7000-8000-0000000
 -- 10. Create HELD Bookings for Showtime A
 INSERT INTO bookings (id, user_id, showtime_id, status, locked_until, version) VALUES
 ('01937b5c-9888-7000-8000-000000000001', '01937b5c-9666-7000-8000-000000000002', '01937b5c-9444-7000-8000-000000000001', 'HELD', NOW() + INTERVAL '15 minutes', 0),
-('01937b5c-9888-7000-8000-000000000002', '01937b5c-9666-7000-8000-000000000002', '01937b5c-9444-7000-8000-000000000001', 'HELD', NOW() + INTERVAL '15 minutes', 0);
+('01937b5c-9888-7000-8000-000000000002', '01937b5c-9666-7000-8000-000000000003', '01937b5c-9444-7000-8000-000000000001', 'HELD', NOW() + INTERVAL '15 minutes', 0);
 
 -- 11. Link bookings to seats (Showtime A - HELD)
 INSERT INTO booking_seats (booking_id, seat_id, price_at_booking) VALUES

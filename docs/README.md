@@ -16,11 +16,12 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 015 are newer and right. 016 is agreed but not built. Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 015, 017 and 018 are newer and right. 016 is agreed but not built. Known differences:
 
 | Document | What is different today |
 |---|---|
-| [002 Lifecycle states](architecture/002_lifecycle_states.md) | Nobody is displaced any more, see [decision 008](decisions/008_late_payments_never_displace.md) |
+| [002 Lifecycle states](architecture/002_lifecycle_states.md) | Nobody is displaced any more, see [decision 008](decisions/008_late_payments_never_displace.md). A show is a draft, on sale or paused; `INACTIVE` does not exist. The [lifecycle page](booking-lifecycle.md) has the real states. |
+| [004 Database](architecture/004_database_schema.md) | There are no seat tiers. A theatre has seat types, seat plans and a price list, and a show has [copies of them](decisions/017_a_show_copies_its_seats_and_prices.md). The [database page](database.md) and the migrations are right. |
 | [003 Sequence flows](architecture/003_sequence_flows.md) | Flows E and F are not built. The payment is opened with a call of its own, see [decision 011](decisions/011_payments_are_closed_before_seats_are_freed.md), and the same call replaces flow A.1. |
 | [005 API](architecture/005_api_contracts.md), [008 Admin API](architecture/008_admin_api_contracts.md) | Many endpoints are plans. The [API guide](api.md) lists the real ones. Answers have no envelope, see [decision 009](decisions/009_shape_of_answers_and_errors.md). Admin work also needs an [authenticator app](decisions/015_admin_work_needs_an_authenticator_app.md). |
 | [006 Errors](architecture/006_error_handling.md) | The codes changed. The [API guide](api.md#error-codes) lists the real ones. The format changed too, see [decision 009](decisions/009_shape_of_answers_and_errors.md). |

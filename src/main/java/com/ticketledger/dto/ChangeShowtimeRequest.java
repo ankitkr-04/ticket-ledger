@@ -1,6 +1,7 @@
 package com.ticketledger.dto;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +16,7 @@ import com.ticketledger.util.Texts;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** A missing field stays as it is. */
+@SuppressWarnings("NullableOptional") // Jackson gives null for a missing field and an empty Optional for null.
 public record ChangeShowtimeRequest(
         @Schema(description = "The version that you have read") @NotNull(message = "Version is required") Long version,
 
@@ -24,7 +26,12 @@ public record ChangeShowtimeRequest(
 
         @Size(min = 1, max = 50, message = "Language must have 1 to 50 characters") @NoControlCharacters @Nullable String language,
 
-        @Nullable MovieFormat format) {
+        @Nullable MovieFormat format,
+
+        @Schema(
+                description = "How many minutes seats stay reserved while the customer pays, 5 to 15. Counts for new "
+                        + "holds. Can change after the first booking too. null: the setting of the platform.")
+        @Nullable Optional<Integer> holdMinutes) {
 
     public ChangeShowtimeRequest {
         language = Texts.trim(language);

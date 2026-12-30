@@ -17,10 +17,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketledger.config.BookingProperties;
 import com.ticketledger.config.CinemaProperties;
 import com.ticketledger.domain.entity.Movie;
 import com.ticketledger.domain.entity.Screen;
@@ -41,6 +43,7 @@ import com.ticketledger.dto.ChangeShowtimeRequest;
 import com.ticketledger.dto.CreateShowtimesRequest;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.Money;
+import com.ticketledger.dto.NamedSeatType;
 import com.ticketledger.dto.ShowtimeDetailsResponse;
 import com.ticketledger.dto.ShowtimeResponse;
 import com.ticketledger.exception.ApplicationException;
@@ -74,6 +77,7 @@ public class ShowtimePlanningService {
     private final CinemaLocks locks;
     private final AdminAuditLogService auditLog;
     private final CinemaProperties properties;
+    private final BookingProperties bookingProperties;
 
     private record LoggedPrice(UUID seatTypeId, String name, Money price) {}
 
@@ -83,6 +87,7 @@ public class ShowtimePlanningService {
         Screen screen = locks.screen(screenId);
         Movie movie = locks.sharedMovie(request.movieId());
         requirePossible(request.startTimes());
+        requireAllowedHold(request.holdMinutes());
         List<SeatType> types = screenSeatRepository.findTypes(screenId);
         if (types.isEmpty()) {
             throw new ApplicationException(ErrorCode.SCREEN_WITHOUT_SEATS);
@@ -95,6 +100,7 @@ public class ShowtimePlanningService {
             showtime.setScreen(screen);
             showtime.setLanguage(request.language());
             showtime.setFormat(request.format());
+            showtime.setHoldMinutes(request.holdMinutes());
             schedule(showtime, movie, start);
             Showtime saved = saveUnlessOverlapping(showtime);
             seatRepository.copyFromScreen(saved.getId(), screenId);
@@ -119,7 +125,9 @@ public class ShowtimePlanningService {
         Movie newMovie = request.movieId() == null ? null : locks.sharedMovie(request.movieId());
         Showtime showtime = locks.showtime(showtimeId);
         showtime.requireVersion(request.version());
-        requireNoBooking(showtimeId);
+        if (!isOnlyAboutHolds(request)) {
+            requireNoBooking(showtimeId);
+        }
         if (showtime.hasStarted()) {
             throw new ApplicationException(ErrorCode.SHOWTIME_STARTED, Map.of("startTime", showtime.getStartTime()));
         }
@@ -133,6 +141,11 @@ public class ShowtimePlanningService {
         }
         if (request.format() != null) {
             showtime.setFormat(request.format());
+        }
+        if (request.holdMinutes() != null) {
+            Integer minutes = request.holdMinutes().orElse(null);
+            requireAllowedHold(minutes);
+            showtime.setHoldMinutes(minutes);
         }
         if (newMovie != null || request.startTime() != null) {
             schedule(
@@ -243,6 +256,29 @@ public class ShowtimePlanningService {
         }
     }
 
+    /** Nobody was told how long their hold would be before they had it, so this can change while others have booked. */
+    private static boolean isOnlyAboutHolds(ChangeShowtimeRequest request) {
+        return request.holdMinutes() != null
+                && request.movieId() == null
+                && request.startTime() == null
+                && request.language() == null
+                && request.format() == null;
+    }
+
+    private void requireAllowedHold(@Nullable Integer minutes) {
+        if (minutes == null) {
+            return;
+        }
+        Duration hold = Duration.ofMinutes(minutes);
+        Duration shortest = bookingProperties.shortestHold();
+        Duration longest = bookingProperties.longestHold();
+        if (hold.compareTo(shortest) < 0 || hold.compareTo(longest) > 0) {
+            throw new ApplicationException(
+                    ErrorCode.INVALID_REQUEST,
+                    Map.of("holdMinutes", minutes, "minimum", shortest.toMinutes(), "maximum", longest.toMinutes()));
+        }
+    }
+
     private void requirePossible(List<Instant> startTimes) {
         Instant now = Instant.now();
         Instant latest = now.plus(properties.planAhead());
@@ -286,8 +322,8 @@ public class ShowtimePlanningService {
                     "missing",
                     types.values().stream()
                             .filter(type -> missing.contains(type.getId()))
-                            .map(SeatType::getName)
-                            .sorted()
+                            .map(NamedSeatType::fromEntity)
+                            .sorted(Comparator.comparing(NamedSeatType::name).thenComparing(NamedSeatType::id))
                             .toList());
         }
         if (!unknownId.isEmpty()) {

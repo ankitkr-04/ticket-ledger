@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -36,4 +37,26 @@ public interface MovieRepository extends JpaRepository<Movie, UUID> {
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT m FROM Movie m WHERE m.id = :id")
     Optional<Movie> findByIdWithSharedLock(@Param("id") UUID id);
+
+    @Query("SELECT m FROM Movie m WHERE m.id = :id AND m.deletedAt IS NULL")
+    Optional<Movie> findVisible(@Param("id") UUID id);
+
+    /**
+     * Those with a coming show on sale.
+     *
+     * @param title a part of it, in any case; an empty one finds all
+     * @param city in any case, empty for all
+     */
+    @Query("""
+            SELECT m FROM Movie m
+            WHERE m.id < :before AND LOCATE(LOWER(:title), LOWER(m.title)) > 0
+              AND EXISTS (SELECT 1 FROM Showtime s JOIN s.screen c JOIN c.theater t
+                          WHERE s.movie = m AND (:city = '' OR LOWER(t.city) = LOWER(:city)) AND
+            """ + ShowtimeRepository.ON_SALE + ") ORDER BY m.id DESC")
+    List<Movie> findPageOnSale(
+            @Param("title") String title,
+            @Param("city") String city,
+            @Param("now") Instant now,
+            @Param("before") UUID before,
+            Limit limit);
 }

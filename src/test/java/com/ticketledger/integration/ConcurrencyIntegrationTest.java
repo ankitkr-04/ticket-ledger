@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +22,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.dto.BookingResponse;
-import com.ticketledger.dto.CreateBookingRequest;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 
@@ -44,6 +46,9 @@ public class ConcurrencyIntegrationTest {
     private Logins logins;
 
     @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private SeatRepository seatRepository;
 
     @Autowired
@@ -52,7 +57,6 @@ public class ConcurrencyIntegrationTest {
     // IDs match src/test/resources/sql/seed_test_data.sql
     private static final UUID SHOWTIME_ID = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
     private static final UUID SEAT_1_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
-    private static final UUID SEAT_2_ID = UUID.fromString("01937b5c-a555-7000-8000-555555555552");
 
     private String authToken;
 
@@ -64,7 +68,7 @@ public class ConcurrencyIntegrationTest {
     @Test
     @Sql("/sql/seed_test_data.sql")
     void shouldPreventDoubleBooking_When5ConcurrentRequestsArrive() throws Exception {
-        CreateBookingRequest request = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID, SEAT_2_ID));
+        var request = BookingRequests.now(jdbc, SHOWTIME_ID, "A1", "A2");
         CountDownLatch start = new CountDownLatch(1);
 
         List<Future<HttpStatusCode>> answers = new ArrayList<>();
@@ -104,7 +108,7 @@ public class ConcurrencyIntegrationTest {
     @Sql("/sql/seed_test_data.sql")
     void shouldReturnTheSameBooking_WhenOneRequestArrivesSeveralTimesAtOnce() throws Exception {
         UUID idempotencyKey = UUID.randomUUID();
-        CreateBookingRequest request = new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID));
+        var request = BookingRequests.now(jdbc, SHOWTIME_ID, "A1");
         CountDownLatch start = new CountDownLatch(1);
 
         List<Future<BookingResponse>> answers = new ArrayList<>();
@@ -138,14 +142,14 @@ public class ConcurrencyIntegrationTest {
             }));
             assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
 
-            var response = book(new CreateBookingRequest(SHOWTIME_ID, List.of(SEAT_1_ID)), UUID.randomUUID());
+            var response = book(BookingRequests.now(jdbc, SHOWTIME_ID, "A1"), UUID.randomUUID());
 
             assertThat(response.status()).isEqualTo(BookingStatus.HELD);
             otherBooking.get();
         }
     }
 
-    private BookingResponse book(CreateBookingRequest request, UUID idempotencyKey) {
+    private BookingResponse book(Map<String, Object> request, UUID idempotencyKey) {
         return restClient
                 .post()
                 .uri("/api/v1/bookings")
@@ -185,7 +189,7 @@ public class ConcurrencyIntegrationTest {
                             .header("Authorization", "Bearer " + authToken)
                             .header("Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .body(new CreateBookingRequest(SHOWTIME_ID, List.of(UUID.randomUUID())))
+                            .body(BookingRequests.now(jdbc, SHOWTIME_ID, "X1"))
                             .exchange()
                             .returnResult(JsonNode.class)
                             .getResponseHeaders()

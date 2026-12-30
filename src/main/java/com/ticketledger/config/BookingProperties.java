@@ -12,18 +12,45 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import com.ticketledger.domain.entity.Showtime;
+
 /**
  * @param holdDuration how long seats stay reserved while the customer pays
+ * @param shortestHold what a show can choose at least for itself
+ * @param longestHold what a show can choose at most for itself
  * @param currency ISO 4217 code of every price
  * @param idempotencyKeyTtl how long a repeated request gets the stored response
  */
 @Validated
 @ConfigurationProperties("ticketledger.booking")
 public record BookingProperties(
-        @NotNull @DurationMin(minutes = 1) Duration holdDuration,
+        @NotNull Duration holdDuration,
+        @NotNull @DurationMin(minutes = LOWEST_HOLD_MINUTES) Duration shortestHold,
+
+        @NotNull @DurationMax(minutes = HIGHEST_HOLD_MINUTES)
+        Duration longestHold,
+
         @NotNull Currency currency,
         @NotNull @DurationMin(minutes = 1) Duration idempotencyKeyTtl,
         @NotNull @Valid Cleanup cleanup) {
+
+    /** Decided by the owner, like the highest. The database refuses other times of a show, too. */
+    public static final int LOWEST_HOLD_MINUTES = 5;
+
+    public static final int HIGHEST_HOLD_MINUTES = 15;
+
+    @AssertTrue(message = "must lie between the shortest and the longest hold") boolean isHoldDurationWithinLimits() {
+        return holdDuration == null
+                || shortestHold == null
+                || longestHold == null
+                || (holdDuration.compareTo(shortestHold) >= 0 && holdDuration.compareTo(longestHold) <= 0);
+    }
+
+    /** What the show has decided, or the setting of the platform. */
+    public Duration holdOf(Showtime show) {
+        Integer own = show.getHoldMinutes();
+        return own == null ? holdDuration : Duration.ofMinutes(own);
+    }
 
     /** The tables keep two decimals of an amount, so a third one would be lost. */
     @AssertTrue(message = "must be a currency with at most two decimals") boolean isCurrencyWithTwoDecimalsOrLess() {

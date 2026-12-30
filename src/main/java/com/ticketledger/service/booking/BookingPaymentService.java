@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -47,6 +48,12 @@ public class BookingPaymentService {
             "The payment came after the hold had ended, and the showtime is not on sale.";
     private static final String SECOND_CHARGE = "The customer was charged a second time for the same booking.";
     private static final String CUSTOMER_IS_DELETED = "The customer's account is deleted.";
+    private static final String CUSTOMER_HAS_CANCELLED =
+            "The payment came after the customer had cancelled the booking.";
+
+    /** Nobody has paid for them yet. In every other state a payment is a surprise that a person has to look at. */
+    private static final Set<BookingStatus> UNPAID =
+            Set.of(BookingStatus.HELD, BookingStatus.EXPIRED, BookingStatus.CANCELLED);
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
@@ -213,7 +220,7 @@ public class BookingPaymentService {
         markPaid(payment, request.attempt());
         payment.setProviderTransactionId(request.providerTransactionId());
 
-        if (booking.getStatus() != BookingStatus.HELD && booking.getStatus() != BookingStatus.EXPIRED) {
+        if (!UNPAID.contains(booking.getStatus())) {
             alertAboutState(booking, payment, received);
             return WebhookResult.NEEDS_PERSON;
         }
@@ -234,6 +241,8 @@ public class BookingPaymentService {
         if (isDeleted(booking.getUser())) {
             endHold(booking);
             refundLedger.requestForLatePayment(booking, payment, CUSTOMER_IS_DELETED);
+        } else if (booking.getStatus() == BookingStatus.CANCELLED) {
+            refundLedger.requestForLatePayment(booking, payment, CUSTOMER_HAS_CANCELLED);
         } else if (booking.getStatus() == BookingStatus.HELD) {
             handlePaymentOfHold(booking, payment);
         } else {

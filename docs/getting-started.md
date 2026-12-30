@@ -30,7 +30,7 @@ docker compose up -d
 ./gradlew bootRun
 ```
 
-Flyway creates the tables on the first start, and the application creates the [owner](#work-as-the-owner). Check that it runs:
+Flyway creates the tables on the first start, and the application creates the [owner](#1-log-in-as-the-owner). Check that it runs:
 
 ```sh
 curl localhost:8080/livez
@@ -38,46 +38,127 @@ curl localhost:8080/livez
 
 Then open **<http://localhost:8080/swagger-ui/index.html>** to see and try every endpoint. Swagger is only on in the `dev` profile. Every mail that the application sends lands in the mailbox at **<http://localhost:8025>** and nowhere else.
 
-## Try a booking
+## From nothing to a booking
 
-There are no endpoints yet that create films, showtimes or seats. The data of the tests works for a first try:
+A new database has no cinema. This way needs only the API: you open one as the owner, put a show on sale, and book a seat as a customer. All calls are also in Swagger.
 
 ```sh
-docker exec -i ticketledger-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  < src/test/resources/sql/seed_test_data.sql
+A=http://localhost:8080/api/v1
+J="Content-Type: application/json"
 ```
+
+### 1. Log in as the owner
+
+The first start creates the owner from `OWNER_EMAIL` and `OWNER_PASSWORD`; the values in `.env.example` are for your own computer only. The answer contains an `accessToken`, which is valid for 15 minutes:
+
+```sh
+curl -X POST $A/auth/login -H "$J" \
+  -d '{"email": "owner@example.com", "password": "local-demo-owner-4827"}'
+OWNER=<accessToken>
+```
+
+The work of admins and owners needs an authenticator app as well. Any app for one-time codes will do. The first call sends a code to the mailbox, the second one returns a `secret` that you type into the app, and the third one takes the first code of the app:
+
+```sh
+curl -X POST $A/auth/authenticator/code -H "Authorization: Bearer $OWNER"
+curl -X POST $A/auth/authenticator -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"emailCode": "<code from the mail>"}'
+curl -X POST $A/auth/authenticator/confirm -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"code": "<code from the app>"}'
+```
+
+The recovery codes in the last answer replace the app if you lose it. For the next 5 minutes you may also change something below `/owner/`. If an answer is `SECOND_FACTOR_REQUIRED`, send a new code of the app to `/auth/second-factor` and repeat. All of this is in the [API guide](api.md#authenticator-app).
+
+### 2. Open a cinema
+
+Each answer contains the `id` that a later call needs. The owner has no rights in a theatre without giving them to somebody, here to themselves:
+
+```sh
+curl -X POST $A/owner/theaters -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"name": "Riverside", "city": "Pune", "timeZone": "Asia/Kolkata"}'
+THEATER=<id>
+curl $A/me -H "Authorization: Bearer $OWNER"
+OWNER_ID=<id>
+curl -X PUT $A/owner/theaters/$THEATER/admins/$OWNER_ID -H "Authorization: Bearer $OWNER"
+```
+
+A seat type, a screen, and the seats in it. `type` is the position in `seatTypes`:
+
+```sh
+curl -X POST $A/admin/theaters/$THEATER/seat-types -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"name": "Premium"}'
+TYPE=<id>
+curl -X POST $A/admin/theaters/$THEATER/screens -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"name": "Screen 1"}'
+SCREEN=<id>
+curl -X PUT $A/admin/screens/$SCREEN/seat-plan -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"version": 0, "seatTypes": [{"id": "'$TYPE'"}],
+       "rows": [{"name": "F", "y": 0, "seats": [{"number": 11, "x": 11, "type": 0}, {"number": 12, "x": 12, "type": 0}]}]}'
+```
+
+The price list. Read it first, because a change needs its `version`:
+
+```sh
+curl $A/admin/theaters/$THEATER/prices -H "Authorization: Bearer $OWNER"
+VERSION=<version>
+curl -X PUT $A/admin/theaters/$THEATER/prices -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"version": '$VERSION', "lines": [{"seatTypeId": "'$TYPE'", "price": {"amount": "250.00", "currency": "INR"}}]}'
+```
+
+### 3. Put a show on sale
+
+Choose a start in the coming year, with seconds and an offset. The show is a draft until its status is `ACTIVE`:
+
+```sh
+START=<for example 2027-01-10T18:30:00+05:30>
+curl -X POST $A/admin/movies -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"title": "The Last Lighthouse", "durationMinutes": 118}'
+MOVIE=<id>
+curl -X POST $A/admin/screens/$SCREEN/showtimes -H "Authorization: Bearer $OWNER" -H "$J" \
+  -d '{"movieId": "'$MOVIE'", "language": "English", "format": "TWO_D", "startTimes": ["'$START'"]}'
+SHOW=<id of the first item>
+curl -X PATCH $A/admin/showtimes/$SHOW/status -H "Authorization: Bearer $OWNER" -H "$J" \
+  -H "Idempotency-Key: $(uuidgen)" -d '{"status": "ACTIVE"}'
+```
+
+Everybody can see it now, without a token:
+
+```sh
+curl "$A/showtimes?city=pune"
+curl $A/showtimes/$SHOW/seats
+```
+
+### 4. Book as a customer
 
 Create an account. The answer contains a `registrationId`:
 
 ```sh
-curl -X POST localhost:8080/api/v1/auth/register \
-  -H "Content-Type: application/json" \
+curl -X POST $A/auth/register -H "$J" \
   -d '{"email": "me@example.com", "password": "blue-tram-sings-softly"}'
 ```
 
 A password needs at least 15 characters and may not be on the public list of leaked ones. Open the mailbox, read the code, and confirm the account. The answer contains an `accessToken`:
 
 ```sh
-curl -X POST localhost:8080/api/v1/auth/register/confirm \
-  -H "Content-Type: application/json" \
+curl -X POST $A/auth/register/confirm -H "$J" \
   -d '{"registrationId": "<registrationId>", "code": "<code>"}'
+TOKEN=<accessToken>
 ```
 
-Hold two seats with it:
+Hold a seat with it. `expected` is what you have seen, so nobody pays another price than that:
 
 ```sh
-TOKEN=<accessToken>
-curl -X POST localhost:8080/api/v1/bookings \
-  -H "Authorization: Bearer $TOKEN" \
+curl -X POST $A/bookings -H "Authorization: Bearer $TOKEN" -H "$J" \
   -H "Idempotency-Key: $(uuidgen)" \
-  -H "Content-Type: application/json" \
-  -d '{"showtimeId": "01937b5c-a444-7000-8000-444444444444",
-       "seatIds": ["01937b5c-a555-7000-8000-555555555551", "01937b5c-a555-7000-8000-555555555552"]}'
+  -d '{"showtimeId": "'$SHOW'", "seats": ["F12"],
+       "expected": {"total": {"amount": "250.00", "currency": "INR"}, "startTime": "'$START'"}}'
+BOOKING=<bookingId>
+curl $A/showtimes/$SHOW/seats/taken
 ```
 
-Send it again and you get `409 SEAT_ALREADY_BOOKED`, because `uuidgen` made a new key. After 10 minutes a job releases the seats. The seeded showtime starts one day after you load it.
+Send the booking again and you get `409 UNPAID_BOOKING_EXISTS`, because `uuidgen` made a new key, and a customer has only one unpaid booking in a show. After 10 minutes a job releases the seat. `POST $A/bookings/$BOOKING/cancel` does it at once.
 
-### Pay for it in Stripe's test mode
+### 5. Pay for it in Stripe's test mode
 
 There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli) plays the customer. It also brings Stripe's messages to your computer, so you need no public address.
 
@@ -90,50 +171,16 @@ There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli
      --forward-to localhost:8080/api/v1/webhooks/stripe
    ```
 
-3. Hold seats as above and open the payment. The part of `clientSecret` before `_secret_` is the ID of the payment at Stripe.
+3. Hold a seat as above and open the payment. The part of `clientSecret` before `_secret_` is the ID of the payment at Stripe.
 
    ```sh
-   curl -X POST localhost:8080/api/v1/bookings/<bookingId>/payment -H "Authorization: Bearer $TOKEN"
+   curl -X POST $A/bookings/$BOOKING/payment -H "Authorization: Bearer $TOKEN"
    stripe payment_intents confirm <pi_...> --payment-method pm_card_visa
    ```
 
-The booking is now `CONFIRMED`. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
+The booking is now `CONFIRMED`: read it with `GET $A/bookings/$BOOKING`. The mail about the ticket is in the mailbox. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
 
-Stripe refuses very small amounts, about 0.50 USD for an account in the USA. If opening gives `502`, start the application with a higher price, for example `TICKETLEDGER_BOOKING_BASEPRICE=200`.
-
-## Work as the owner
-
-The owner decides who is an admin and in which theatre. The first start creates one from `OWNER_EMAIL` and `OWNER_PASSWORD`; the values in `.env.example` are for your own computer only.
-
-Log in, and keep the `accessToken`:
-
-```sh
-curl -X POST localhost:8080/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email": "owner@example.com", "password": "local-demo-owner-4827"}'
-```
-
-The work of admins and owners needs an authenticator app as well. Any app for one-time codes will do. The first call sends a code to the mailbox, the second one returns a `secret` that you type into the app, and the third one takes the first code of the app:
-
-```sh
-OWNER=<accessToken>
-curl -X POST localhost:8080/api/v1/auth/authenticator/code -H "Authorization: Bearer $OWNER"
-curl -X POST localhost:8080/api/v1/auth/authenticator -H "Authorization: Bearer $OWNER" \
-  -H "Content-Type: application/json" -d '{"emailCode": "<code from the mail>"}'
-curl -X POST localhost:8080/api/v1/auth/authenticator/confirm -H "Authorization: Bearer $OWNER" \
-  -H "Content-Type: application/json" -d '{"code": "<code from the app>"}'
-```
-
-The recovery codes in the last answer replace the app if you lose it. For the next 5 minutes you may also change rights. For example, give yourself access to the theatre of the test data, because the owner has none without it:
-
-```sh
-curl -H "Authorization: Bearer $OWNER" localhost:8080/api/v1/owner/security-events
-OWNER_ID=<actorId in that answer>
-curl -X PUT -H "Authorization: Bearer $OWNER" \
-  localhost:8080/api/v1/owner/theaters/01937b5c-a000-7000-8000-000000000001/admins/$OWNER_ID
-```
-
-If the answer is `SECOND_FACTOR_REQUIRED`, send a new code of the app to `/auth/second-factor` first. All of this is in the [API guide](api.md#authenticator-app).
+Stripe refuses very small amounts, about 0.50 USD for an account that is paid out in USD. That is why no price can be below 50.00 INR. If your account needs more, raise `ticketledger.payment.minimum-amount`.
 
 ## If it does not start
 
@@ -172,7 +219,8 @@ src/main/java/com/ticketledger
 ├── api/              one interface per area: routes and API documentation
 │   └── controller/   their implementations, kept thin
 ├── service/          the rules
-│   ├── booking/      create, pay, expire, ask for a refund, who owns a seat
+│   ├── booking/      create, pay, cancel, expire, ask for a refund, who owns a seat
+│   ├── cinema/       theatres, seat plans, prices, movies, shows, and what customers see of them
 │   ├── refund/       pay money back and keep track of it
 │   ├── scheduler/    background jobs
 │   ├── mail/         keep mails in a table and send them
@@ -201,9 +249,11 @@ To follow one request from start to end, read `BookingApi`, `BookingController`,
 
 **Database changes.** Add a new file in `src/main/resources/db/migration`. Never edit one that was applied, not even a comment: Flyway compares checksums. Hibernate only checks that the entities match the tables; it never changes them.
 
-**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `PUBLIC_PATHS` in `SecurityConfig`. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint.
+**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `SecurityConfig`: `PUBLIC_TO_READ` opens a path for GET only, `PUBLIC_PATHS` for every method. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint. An endpoint about one theatre asks `AdminAuthorizationService` for the right there, and `ForeignTheaterIntegrationTest` fails until the new route is filled in.
 
 **Mails.** Write them with `AccountMails` or `NotificationService`, inside the transaction of the change. Never call a mail server there. A text with a code in it goes through `SecretTexts`, so that the code is never stored.
+
+**Theatres, screens, movies, seat types, shows.** Deleting only sets `deleted_at`, and nothing filters those rows for you. A query that shows or sells leaves them out; one about money must still find them.
 
 **Seats, bookings, payments.** Keep the [lock order](booking-lifecycle.md#lock-order), and add a test that fails without your change.
 

@@ -26,6 +26,7 @@ import com.ticketledger.service.mail.DeliveryResult.Failed;
 import com.ticketledger.service.mail.DeliveryResult.NoServer;
 import com.ticketledger.service.mail.DeliveryResult.Sent;
 import com.ticketledger.service.mail.DeliveryResult.Skipped;
+import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -213,7 +214,7 @@ public class MailOutbox {
 
     /** A line break in a subject could add a header of its own to the mail. */
     private static String oneShortLine(String subject) {
-        String line = subject.replaceAll("[\\s\\p{Cntrl}\\u2028\\u2029]+", " ").strip();
+        String line = Texts.oneLine(subject);
         return line.codePointCount(0, line.length()) <= LONGEST_SUBJECT
                 ? line
                 : line.substring(0, line.offsetByCodePoints(0, LONGEST_SUBJECT - 1)) + "…";

@@ -2,12 +2,14 @@ package com.ticketledger.service.booking;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.resilience.annotation.Retryable;
@@ -17,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.annotation.BusinessMetric;
 import com.ticketledger.config.BookingProperties;
+import com.ticketledger.config.CinemaProperties;
 import com.ticketledger.config.PaymentProperties;
+import com.ticketledger.domain.base.PlacedSeat;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.IdempotencyKey;
@@ -38,10 +42,12 @@ import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
+import com.ticketledger.dto.Money;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.IdempotencyService;
 import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.util.Constraints;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -52,6 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class BookingCreationService {
 
+    private static final String ONE_HOLD = "uq_bookings_one_hold";
+
     private final SeatRepository seatRepository;
     private final BookingRepository bookingRepository;
     private final ShowtimeRepository showtimeRepository;
@@ -61,6 +69,7 @@ public class BookingCreationService {
     private final ShowtimePriceRepository priceRepository;
 
     private final BookingProperties bookingProperties;
+    private final CinemaProperties cinemaProperties;
     private final PaymentProperties paymentProperties;
 
     private final IdempotencyService idempotencyService;
@@ -83,17 +92,24 @@ public class BookingCreationService {
             return storedResponse(idempotencyKey);
         }
 
+        bookingRepository.lockCustomerInShow(userId, request.showtimeId());
         Showtime showtime = lockBookableShowtime(request.showtimeId());
-        List<Seat> lockedSeats = reserveSeats(request);
-        User user = verifyUser(userId);
+        requireSameStart(showtime, request.expected().startTime());
+        requireNoUnpaidBooking(userId, showtime);
+        requireWithinLimit(userId, showtime, request.seats().size());
+        List<Seat> seats = lockFreeSeats(showtime, request.seats());
+        Map<Seat, BigDecimal> prices = pricesOf(showtime, seats);
+        Money total = totalOf(prices);
+        requireSameTotal(total, request.expected().total());
 
-        Booking booking = createAndSaveBooking(user, showtime);
-        List<BookingSeat> bookingSeats = createAndSaveBookingSeats(booking, lockedSeats);
+        seats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
+        Booking booking = createAndSaveBooking(verifyUser(userId), showtime);
+        List<BookingSeat> bookingSeats = bookingSeatRepository.saveAll(prices.entrySet().stream()
+                .map(seat -> new BookingSeat(booking, seat.getKey(), seat.getValue()))
+                .toList());
+        Payment payment = createPendingPayment(booking, total);
 
-        BigDecimal totalAmount = calculateTotalAmount(bookingSeats);
-        Payment payment = createPendingPayment(booking, totalAmount);
-
-        BookingResponse response = BookingResponse.fromEntity(booking, bookingSeats, payment);
+        BookingResponse response = BookingResponse.of(payment, bookingSeats, null);
         saveIdempotencyResponse(idempotencyKey, response);
 
         return response;
@@ -101,14 +117,6 @@ public class BookingCreationService {
 
     private void setTheaterContext(UUID showtimeId) {
         showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(requestContext::setTheaterId);
-    }
-
-    private List<Seat> reserveSeats(CreateBookingRequest request) {
-        List<UUID> sortedSeatIds = request.seatIds().stream().sorted().toList();
-        List<Seat> lockedSeats = seatRepository.lockAllOfShowtime(sortedSeatIds, request.showtimeId());
-        validateSeats(sortedSeatIds, lockedSeats, request.showtimeId());
-        lockedSeats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
-        return seatRepository.findWithType(sortedSeatIds);
     }
 
     /** Locked before the seats, so that the showtime cannot be paused between this check and our commit. */
@@ -122,6 +130,77 @@ public class BookingCreationService {
         return showtime;
     }
 
+    private static void requireSameStart(Showtime showtime, Instant expected) {
+        if (!showtime.getStartTime().equals(expected)) {
+            throw new ApplicationException(ErrorCode.SHOW_CHANGED, Map.of("startTime", showtime.getStartTime()));
+        }
+    }
+
+    private void requireNoUnpaidBooking(UUID userId, Showtime showtime) {
+        bookingRepository.findUnpaid(userId, showtime.getId()).ifPresent(unpaid -> {
+            throw new ApplicationException(ErrorCode.UNPAID_BOOKING_EXISTS, Map.of("bookingId", unpaid));
+        });
+    }
+
+    private void requireWithinLimit(UUID userId, Showtime showtime, int wanted) {
+        // Loads the movie, the screen and the theatre of this show in one query. The answer needs them too.
+        showtimeRepository.findWithMovieAndTheater(List.of(showtime.getId()));
+        int maximum =
+                cinemaProperties.maxSeatsPerCustomerOf(showtime.getScreen().getTheater());
+        int alreadyYours = bookingRepository.countSeatsOf(userId, showtime.getId());
+        if (alreadyYours + wanted > maximum) {
+            throw new ApplicationException(
+                    ErrorCode.TOO_MANY_SEATS, Map.of("maximum", maximum, "alreadyYours", alreadyYours));
+        }
+    }
+
+    private List<Seat> lockFreeSeats(Showtime showtime, List<String> names) {
+        List<Seat> seats = seatRepository.lockNamed(showtime.getId(), names);
+        Set<String> known = seats.stream().map(Seat::getName).collect(Collectors.toSet());
+        List<String> unknown =
+                names.stream().filter(name -> !known.contains(name)).toList();
+        if (!unknown.isEmpty()) {
+            throw new ApplicationException(ErrorCode.SEATS_NOT_FOUND, Map.of("seats", unknown));
+        }
+        List<String> taken = seats.stream()
+                .filter(seat -> seat.getStatus() != SeatStatus.AVAILABLE)
+                .sorted(PlacedSeat.BY_NAME)
+                .map(Seat::getName)
+                .toList();
+        if (!taken.isEmpty()) {
+            throw new ApplicationException(ErrorCode.SEAT_ALREADY_BOOKED, Map.of("seats", taken));
+        }
+        return seatRepository.findWithType(seats.stream().map(Seat::getId).toList());
+    }
+
+    /** Reads them under the shared lock on the showtime, and whoever changes a price takes the exclusive one. */
+    private Map<Seat, BigDecimal> pricesOf(Showtime showtime, List<Seat> seats) {
+        Map<UUID, BigDecimal> prices = priceRepository.findOfShowtime(showtime.getId()).stream()
+                .collect(Collectors.toMap(price -> price.getSeatType().getId(), ShowtimePrice::getAmount));
+        Map<Seat, BigDecimal> pricesOfSeats = new LinkedHashMap<>();
+        for (Seat seat : seats) {
+            BigDecimal price = prices.get(seat.getSeatType().getId());
+            if (price == null) {
+                throw new IllegalStateException("Showtime is on sale without a price for seat " + seat.getId());
+            }
+            pricesOfSeats.put(seat, price);
+        }
+        return pricesOfSeats;
+    }
+
+    private Money totalOf(Map<Seat, BigDecimal> prices) {
+        return new Money(
+                prices.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add),
+                bookingProperties.currency().getCurrencyCode());
+    }
+
+    private static void requireSameTotal(Money total, Money expected) {
+        if (total.amount().compareTo(expected.amount()) != 0
+                || !total.currency().equals(expected.currency())) {
+            throw new ApplicationException(ErrorCode.PRICE_CHANGED, Map.of("total", total));
+        }
+    }
+
     private User verifyUser(UUID userId) {
         return userRepository
                 .findById(userId)
@@ -130,35 +209,19 @@ public class BookingCreationService {
 
     private Booking createAndSaveBooking(User user, Showtime showtime) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(bookingProperties.holdDuration());
+        Instant expiresAt = now.plus(bookingProperties.holdOf(showtime));
 
         Booking booking = new Booking();
         booking.setUser(user);
         booking.setShowtime(showtime);
         booking.setStatus(BookingStatus.HELD);
         booking.setLockedUntil(expiresAt);
-        return bookingRepository.save(booking);
-    }
-
-    private List<BookingSeat> createAndSaveBookingSeats(Booking booking, List<Seat> seats) {
-        // Read under the shared lock on the showtime, and whoever changes a price takes the exclusive one.
-        Map<UUID, BigDecimal> prices = priceRepository
-                .findOfShowtime(booking.getShowtime().getId())
-                .stream()
-                .collect(Collectors.toMap(price -> price.getSeatType().getId(), ShowtimePrice::getAmount));
-        List<BookingSeat> bookingSeats = new ArrayList<>();
-        for (Seat seat : seats) {
-            BigDecimal price = prices.get(seat.getSeatType().getId());
-            if (price == null) {
-                throw new IllegalStateException("Showtime is on sale without a price for seat " + seat.getId());
-            }
-            bookingSeats.add(new BookingSeat(booking, seat, price));
+        // Nobody gets here twice at once, because of the lock on the customer. The index holds also without it.
+        try {
+            return bookingRepository.saveAndFlush(booking);
+        } catch (DataIntegrityViolationException e) {
+            throw Constraints.isRefusedBy(ONE_HOLD, e) ? new ApplicationException(ErrorCode.UNPAID_BOOKING_EXISTS) : e;
         }
-        return bookingSeatRepository.saveAll(bookingSeats);
-    }
-
-    private BigDecimal calculateTotalAmount(List<BookingSeat> bookingSeats) {
-        return bookingSeats.stream().map(BookingSeat::getPriceAtBooking).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private void saveIdempotencyResponse(UUID idempotencyKey, BookingResponse response) {
@@ -170,9 +233,16 @@ public class BookingCreationService {
      * the servers must agree on it: JSON of a map has a different order in every JVM. Add new request fields here.
      */
     static String requestHash(CreateBookingRequest request, UUID userId) {
-        String seatIds = request.seatIds().stream().sorted().map(UUID::toString).collect(Collectors.joining(","));
-        return CryptoUtil.sha256(
-                String.join("|", userId.toString(), request.showtimeId().toString(), seatIds));
+        CreateBookingRequest.Expected expected = request.expected();
+        return CryptoUtil.sha256(String.join(
+                "|",
+                userId.toString(),
+                request.showtimeId().toString(),
+                request.seats().stream().sorted().collect(Collectors.joining(",")),
+                expected.startTime().toString(),
+                // 250 and 250.00 are the same. Not as a plain number: 1E+999999999 would fill the memory.
+                expected.total().amount().stripTrailingZeros().toString(),
+                expected.total().currency()));
     }
 
     private BookingResponse storedResponse(UUID idempotencyKey) {
@@ -183,35 +253,13 @@ public class BookingCreationService {
         return jsonMapper.treeToValue(body, BookingResponse.class);
     }
 
-    private Payment createPendingPayment(Booking booking, BigDecimal amount) {
+    private Payment createPendingPayment(Booking booking, Money total) {
         Payment payment = new Payment();
         payment.setBooking(booking);
-        payment.setAmount(amount);
-        payment.setCurrency(bookingProperties.currency().getCurrencyCode());
+        payment.setAmount(total.amount());
+        payment.setCurrency(total.currency());
         payment.setProvider(paymentProperties.provider());
         payment.setStatus(PaymentStatus.PENDING);
         return paymentRepository.save(payment);
-    }
-
-    private void validateSeats(List<UUID> requestedIds, List<Seat> lockedSeats, UUID requestShowtimeId) {
-        if (lockedSeats.size() != requestedIds.size()) {
-            List<UUID> foundIds = lockedSeats.stream().map(Seat::getId).toList();
-            List<UUID> missing =
-                    requestedIds.stream().filter(id -> !foundIds.contains(id)).toList();
-            if (!seatRepository.findAllById(missing).isEmpty()) {
-                throw new ApplicationException(
-                        ErrorCode.INVALID_SHOWTIME_SEATS, Map.of("requestShowtimeId", requestShowtimeId));
-            }
-            throw new ApplicationException(ErrorCode.SEATS_NOT_FOUND, Map.of("missingIds", missing));
-        }
-
-        List<UUID> unavailableIds = lockedSeats.stream()
-                .filter(s -> s.getStatus() != SeatStatus.AVAILABLE)
-                .map(Seat::getId)
-                .toList();
-
-        if (!unavailableIds.isEmpty()) {
-            throw new ApplicationException(ErrorCode.SEAT_ALREADY_BOOKED, Map.of("rejectedSeatIds", unavailableIds));
-        }
     }
 }

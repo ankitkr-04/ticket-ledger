@@ -17,6 +17,7 @@ import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
+import com.ticketledger.dto.NamedSeatType;
 import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -111,7 +112,7 @@ public class ShowtimeService {
         if (showtime.hasStarted()) {
             throw new ApplicationException(ErrorCode.SHOWTIME_STARTED, Map.of("startTime", showtime.getStartTime()));
         }
-        List<String> withoutPrice = seatRepository.findTypeNamesWithoutPrice(showtimeId);
+        List<NamedSeatType> withoutPrice = seatRepository.findTypesWithoutPrice(showtimeId);
         if (!withoutPrice.isEmpty()) {
             throw new ApplicationException(ErrorCode.PRICE_MISSING, Map.of("seatTypes", withoutPrice));
         }

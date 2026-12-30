@@ -27,12 +27,15 @@ public record ChangeTheaterRulesRequest(
                         Integer>
                 breakMinutes,
 
-        @Schema(description = "1 to 20. null: the default of the platform") @Nullable Optional<
-                        @Min(value = 1, message = "Seats per booking must be 1 to 20") @Max(
-                                value = CinemaProperties.HIGHEST_SEATS_PER_BOOKING,
-                                message = "Seats per booking must be 1 to 20")
+        @Schema(
+                description = "Seats that one customer can have in one show, held and paid ones together, 1 to 20. "
+                        + "null: the default of the platform")
+        @Nullable Optional<
+                        @Min(value = 1, message = "Seats per customer must be 1 to 20") @Max(
+                                value = CinemaProperties.HIGHEST_SEATS_PER_CUSTOMER,
+                                message = "Seats per customer must be 1 to 20")
                         Integer>
-                maxSeatsPerBooking,
+                maxSeatsPerCustomer,
 
         @Schema(
                 description = "Customers can cancel until so many seconds before the start, at most 30 days. "

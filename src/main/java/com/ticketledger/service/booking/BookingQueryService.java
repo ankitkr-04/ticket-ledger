@@ -1,40 +1,69 @@
 package com.ticketledger.service.booking;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.domain.entity.Booking;
-import com.ticketledger.domain.repository.BookingRepository;
+import com.ticketledger.domain.entity.BookingSeat;
+import com.ticketledger.domain.entity.Payment;
+import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
+import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.dto.BookingResponse;
+import com.ticketledger.dto.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;
 
+/** All queries of an answer see the same moment, so it never shows a paid payment next to a booking that is held. */
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class BookingQueryService {
 
-    private final BookingRepository bookingRepository;
     private final BookingSeatRepository bookingSeatRepository;
     private final PaymentRepository paymentRepository;
+    private final RefundRepository refundRepository;
 
-    /** All queries see the same moment, so the answer never shows a paid payment next to a booking that is held. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BookingResponse find(UUID bookingId, UUID customerId) {
-        Booking booking = bookingRepository
-                .findByIdAndUserId(bookingId, customerId)
+        Payment payment = paymentRepository
+                .findWithBookingOf(customerId, bookingId)
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
-        return BookingResponse.fromEntity(
-                booking,
-                bookingSeatRepository.findWithSeatAndType(bookingId),
-                paymentRepository.findOpenedByUs(bookingId).orElseThrow());
+        return responsesTo(List.of(payment)).apply(payment);
+    }
+
+    /** The newest booking first. */
+    public ListResponse<BookingResponse> list(UUID customerId, @Nullable UUID cursor) {
+        List<Payment> found = paymentRepository.findPageWithBookingsOf(customerId, Pages.before(cursor), Pages.LIMIT);
+        return Pages.answer(found, BookingQueryService::bookingIdOf, responsesTo(found));
+    }
+
+    private Function<Payment, BookingResponse> responsesTo(Collection<Payment> payments) {
+        List<UUID> bookingIds =
+                payments.stream().map(BookingQueryService::bookingIdOf).toList();
+        Map<UUID, List<BookingSeat>> seats = bookingSeatRepository.findWithSeatAndType(bookingIds).stream()
+                .collect(Collectors.groupingBy(seat -> seat.getId().getBookingId()));
+        Map<UUID, Refund> refunds = refundRepository.findInsteadOfTickets(bookingIds).stream()
+                .collect(Collectors.toMap(refund -> refund.getBooking().getId(), Function.identity()));
+        return payment -> {
+            UUID bookingId = bookingIdOf(payment);
+            return BookingResponse.of(payment, seats.getOrDefault(bookingId, List.of()), refunds.get(bookingId));
+        };
+    }
+
+    private static UUID bookingIdOf(Payment payment) {
+        return payment.getBooking().getId();
     }
 }

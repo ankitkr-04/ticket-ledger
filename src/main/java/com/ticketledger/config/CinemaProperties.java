@@ -18,17 +18,18 @@ import com.ticketledger.domain.entity.Theater;
 /**
  * What counts in a cinema that has not decided itself.
  *
- * @param maxSeatsPerBooking most seats that one booking can have
+ * @param maxSeatsPerCustomer seats that one customer can have in one show, held and paid ones together
  * @param cancelBefore customers can cancel until so long before the start
  * @param breakAfterShow time between the end of a show and the start of the next one in the same screen
  * @param maxSeatsPerScreen most seats that a seat plan can have
  * @param maxPriceLines most lines that the price list of a cinema can have
  * @param planAhead a new show begins at most so long from now
+ * @param seatMapPollAfter so long an app waits before it asks again which seats are taken
  */
 @Validated
 @ConfigurationProperties("ticketledger.cinema")
 public record CinemaProperties(
-        @Min(1) @Max(HIGHEST_SEATS_PER_BOOKING) int maxSeatsPerBooking,
+        @Min(1) @Max(HIGHEST_SEATS_PER_CUSTOMER) int maxSeatsPerCustomer,
         @NotNull @DurationMin Duration cancelBefore,
 
         @NotNull @DurationMin @DurationMax(minutes = LONGEST_BREAK_MINUTES)
@@ -36,10 +37,11 @@ public record CinemaProperties(
 
         @Positive int maxSeatsPerScreen,
         @Positive int maxPriceLines,
-        @NotNull @DurationMin(days = 1) Duration planAhead) {
+        @NotNull @DurationMin(days = 1) Duration planAhead,
+        @NotNull @DurationMin(seconds = 1) Duration seatMapPollAfter) {
 
     /** Decided by the owner. The database refuses more, too. */
-    public static final int HIGHEST_SEATS_PER_BOOKING = 20;
+    public static final int HIGHEST_SEATS_PER_CUSTOMER = 20;
 
     public static final int LONGEST_BREAK_MINUTES = 120;
 
@@ -50,5 +52,15 @@ public record CinemaProperties(
     public Duration breakOf(Theater theater) {
         Integer own = theater.getBreakMinutes();
         return own == null ? breakAfterShow : Duration.ofMinutes(own);
+    }
+
+    public int maxSeatsPerCustomerOf(Theater theater) {
+        Integer own = theater.getMaxSeatsPerCustomer();
+        return own == null ? maxSeatsPerCustomer : own;
+    }
+
+    public Duration cancelBeforeOf(Theater theater) {
+        Duration own = theater.getCancelBefore();
+        return own == null ? cancelBefore : own;
     }
 }

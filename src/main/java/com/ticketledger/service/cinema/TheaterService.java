@@ -103,8 +103,8 @@ public class TheaterService {
         if (request.breakMinutes() != null) {
             theater.setBreakMinutes(request.breakMinutes().orElse(null));
         }
-        if (request.maxSeatsPerBooking() != null) {
-            theater.setMaxSeatsPerBooking(request.maxSeatsPerBooking().orElse(null));
+        if (request.maxSeatsPerCustomer() != null) {
+            theater.setMaxSeatsPerCustomer(request.maxSeatsPerCustomer().orElse(null));
         }
         if (request.cancelBefore() != null) {
             theater.setCancelBefore(

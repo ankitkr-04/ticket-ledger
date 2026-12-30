@@ -22,6 +22,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
@@ -34,8 +35,8 @@ class ApiShapeIntegrationTest {
 
     private static final String PASSWORD = "Secure Pass 12345";
     private static final String SHOWTIME = "01937b5c-a444-7000-8000-444444444444";
-    private static final String SEAT_1 = "01937b5c-a555-7000-8000-555555555551";
-    private static final String SEAT_2 = "01937b5c-a555-7000-8000-555555555552";
+    private static final String SEAT_1 = "A1";
+    private static final String SEAT_2 = "A2";
     private static final String BOOKING_OF_THEATER_B = "01937b5c-8888-7000-8000-999999999999";
 
     @Autowired
@@ -88,7 +89,7 @@ class ApiShapeIntegrationTest {
         assertThat(answer.getStatus().value()).isEqualTo(201);
         JsonNode booking = answer.getResponseBody();
         assertThat(booking.propertyNames())
-                .containsExactlyInAnyOrder("bookingId", "status", "expiresAt", "seats", "total", "payment");
+                .containsExactlyInAnyOrder("bookingId", "status", "expiresAt", "show", "seats", "total", "payment");
         assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
         assertMoney(booking.get("total"));
         assertMoney(booking.at("/seats/0/price"));
@@ -106,10 +107,9 @@ class ApiShapeIntegrationTest {
         JsonNode booking = answer.getResponseBody();
         assertThat(booking.propertyNames()).isEqualTo(held.propertyNames());
         assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
-        assertThat(booking.at("/seats/0/seatId").asString()).isEqualTo(SEAT_1);
-        assertThat(booking.at("/seats/1/seatId").asString()).isEqualTo(SEAT_2);
-        assertThat(booking.at("/seats/0").propertyNames())
-                .containsExactlyInAnyOrder("seatId", "row", "number", "tier", "price");
+        assertThat(booking.at("/seats/0/name").asString()).isEqualTo(SEAT_1);
+        assertThat(booking.at("/seats/1/name").asString()).isEqualTo(SEAT_2);
+        assertThat(booking.at("/seats/0").propertyNames()).containsExactlyInAnyOrder("name", "tier", "price");
         assertMoney(booking.get("total"));
         assertMoney(booking.at("/seats/0/price"));
     }
@@ -158,14 +158,14 @@ class ApiShapeIntegrationTest {
     @Test
     @Sql("/sql/seed_test_data.sql")
     void errorFollowsTheStandardAndNamesTheSeats() {
-        String token = token();
-        book(token, UUID.randomUUID(), SEAT_1);
+        book(token(), UUID.randomUUID(), SEAT_1);
+        String stranger =
+                logins.register("stranger@example.com", PASSWORD, null).accessToken();
 
-        var answer = book(token, UUID.randomUUID(), SEAT_1, SEAT_2);
+        var answer = book(stranger, UUID.randomUUID(), SEAT_1, SEAT_2);
 
         assertProblem(answer, 409, "SEAT_ALREADY_BOOKED");
-        assertThat(answer.getResponseBody().at("/context/rejectedSeatIds/0").asString())
-                .isEqualTo(SEAT_1);
+        assertThat(answer.getResponseBody().at("/context/seats/0").asString()).isEqualTo(SEAT_1);
     }
 
     @Test
@@ -337,7 +337,7 @@ class ApiShapeIntegrationTest {
                 .uri("/api/v1/bookings")
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", key.toString())
-                .body(Map.of("showtimeId", SHOWTIME, "seatIds", List.of(seats)))
+                .body(BookingRequests.now(jdbcTemplate, SHOWTIME, seats))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();

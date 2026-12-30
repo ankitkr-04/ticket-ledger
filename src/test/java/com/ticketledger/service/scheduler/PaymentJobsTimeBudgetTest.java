@@ -65,6 +65,8 @@ class PaymentJobsTimeBudgetTest {
         when(repository.findEndedHolds(any(), any(), any())).thenReturn(List.of(slow, tooLate, mayWait, neverOpened));
         BookingProperties properties = new BookingProperties(
                 ANY,
+                ANY,
+                ANY,
                 Currency.getInstance("INR"),
                 ANY,
                 new BookingProperties.Cleanup(ANY, ANY, ANY, TIME_BUDGET, ANY, ANY));
