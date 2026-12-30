@@ -182,6 +182,36 @@ class ReportIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "CUSTOMER, REFUSED, CONFIRMED, false, CAN_REFUND_AGAIN",
+        "CUSTOMER, REFUSED, REFUNDED, false, NOTHING",
+        "CUSTOMER, REFUSED, CONFIRMED, true, NOTHING",
+        "CUSTOMER, NEEDS_PERSON, REFUND_FAILED, false, SETTLE_BY_HAND",
+        "SHOW_CANCELLED, OPEN, REFUND_REQUIRED, true, WAIT",
+        "SHOW_CANCELLED, NEEDS_PERSON, REFUND_REQUIRED_MANUAL, true, SETTLE_BY_HAND",
+        "ADMIN, SUCCEEDED, REFUNDED, false, NOTHING"
+    })
+    void nextStepFitsToEachKindOfRefund(
+            String kind, String status, String booking, boolean showIsCancelled, String nextStep) {
+        Ticket ticket = bookings.ticket();
+        refund(1, ticket, kind, status, null);
+        jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", booking, ticket.bookingId());
+        if (status.equals("SUCCEEDED")) {
+            jdbc.update(
+                    "UPDATE refunds SET settled_by = ?, settled_at = now(), settled_how = 'CASH'", PaidBookings.ADMIN);
+        }
+        if (showIsCancelled) {
+            jdbc.update(
+                    "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id = ?",
+                    PaidBookings.SHOWTIME);
+        }
+
+        Answer answer = read(admin, "/api/v1/admin/bookings/" + ticket.bookingId());
+
+        assertThat(answer.body().at("/refunds/0/nextStep").asString()).isEqualTo(nextStep);
+    }
+
     @Test
     void refundsOfATheaterBeginWithThoseThatAreNotFinished() {
         Ticket done = named("Asha Rao", bookings.ticket());

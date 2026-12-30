@@ -40,7 +40,7 @@ public record AdminRefundDetails(
         Money amount,
         String reason,
 
-        @Schema(description = "Left out if nobody asked and the system decided it") @Nullable Actor requestedBy,
+        @Schema(description = "Left out if the customer asked, see kind, or the system decided it") @Nullable Actor requestedBy,
 
         Instant requestedAt,
         @Nullable Instant finishedAt,
