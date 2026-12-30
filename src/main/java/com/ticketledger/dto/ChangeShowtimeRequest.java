@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
+import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.domain.enums.MovieFormat;
 import com.ticketledger.util.Texts;
 
@@ -21,7 +22,7 @@ public record ChangeShowtimeRequest(
 
         @Schema(description = "With an offset", example = "2027-01-10T18:30:00+05:30") @Nullable Instant startTime,
 
-        @Size(min = 1, max = 50, message = "Language must have 1 to 50 characters") @Nullable String language,
+        @Size(min = 1, max = 50, message = "Language must have 1 to 50 characters") @NoControlCharacters @Nullable String language,
 
         @Nullable MovieFormat format) {
 

@@ -39,7 +39,8 @@ import lombok.RequiredArgsConstructor;
 @Transactional(readOnly = true)
 public class ShowtimeQueryService {
 
-    private static final Instant NO_END = Instant.parse("9999-01-01T00:00:00Z");
+    private static final Instant FIRST_TIME = Instant.EPOCH;
+    private static final Instant LAST_TIME = Instant.parse("9999-12-31T23:59:59Z");
 
     private final ShowtimeRepository showtimeRepository;
     private final ShowtimePriceRepository priceRepository;
@@ -49,7 +50,7 @@ public class ShowtimeQueryService {
     /** Where a page ends: at a start time and, because several shows can begin together, an ID. */
     private record Cursor(Instant start, UUID id) {
 
-        private static final Cursor BEFORE_ALL = new Cursor(Instant.EPOCH, new UUID(0, 0));
+        private static final Cursor BEFORE_ALL = new Cursor(FIRST_TIME, new UUID(0, 0));
 
         static Cursor parse(@Nullable String text) {
             if (text == null) {
@@ -58,7 +59,7 @@ public class ShowtimeQueryService {
             try {
                 int middle = text.indexOf('_');
                 return new Cursor(
-                        Instant.parse(text.substring(0, Math.max(middle, 0))),
+                        sensible(Instant.parse(text.substring(0, Math.max(middle, 0)))),
                         UUID.fromString(text.substring(middle + 1)));
             } catch (DateTimeException | IllegalArgumentException e) {
                 throw new ApplicationException(ErrorCode.API_ERROR, "Wrong cursor", e);
@@ -79,12 +80,20 @@ public class ShowtimeQueryService {
         Cursor last = Cursor.parse(cursor);
         List<Summary> found = showtimeRepository.findPage(
                 theaterId,
-                from == null ? Instant.now() : from,
-                to == null ? NO_END : to,
+                from == null ? Instant.now() : sensible(from),
+                to == null ? LAST_TIME : sensible(to),
                 last.start(),
                 last.id(),
                 Pages.LIMIT);
         return Pages.answerWithCursor(found, Cursor::after, ShowtimeResponse::of);
+    }
+
+    /** Java knows years that PostgreSQL cannot save. */
+    private static Instant sensible(Instant time) {
+        if (time.isBefore(FIRST_TIME) || time.isAfter(LAST_TIME)) {
+            throw new ApplicationException(ErrorCode.API_ERROR, Map.of("earliest", FIRST_TIME, "latest", LAST_TIME));
+        }
+        return time;
     }
 
     /** All queries see the same moment, so numbers, prices and seats fit together. */

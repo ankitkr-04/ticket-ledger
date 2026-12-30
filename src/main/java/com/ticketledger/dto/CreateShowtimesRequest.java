@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.domain.enums.MovieFormat;
 import com.ticketledger.util.Texts;
 
@@ -18,7 +19,8 @@ public record CreateShowtimesRequest(
         @NotNull(message = "Movie is required") UUID movieId,
 
         @Schema(description = "Of this show", example = "Hindi")
-        @NotBlank(message = "Language is required") @Size(max = 50, message = "Language must have at most 50 characters") String language,
+        @NotBlank(message = "Language is required") @Size(max = 50, message = "Language must have at most 50 characters") @NoControlCharacters
+        String language,
 
         @NotNull(message = "Format is required") MovieFormat format,
 

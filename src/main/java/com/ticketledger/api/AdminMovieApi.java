@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
+import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.CreateMovieRequest;
@@ -38,6 +39,7 @@ public interface AdminMovieApi {
     ResponseEntity<ListResponse<MovieResponse>> findMovies(
             @Parameter(description = "A part of the title, in upper or lower case. Missing: all movies.")
                     @RequestParam(required = false)
+                    @NoControlCharacters
                     @Nullable String title,
             @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 

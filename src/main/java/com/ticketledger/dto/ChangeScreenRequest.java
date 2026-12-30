@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
+import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.util.Texts;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ChangeScreenRequest(
         @Schema(description = "The version that you have read") @NotNull(message = "Version is required") Long version,
 
-        @Size(min = 1, max = 50, message = "Name must have 1 to 50 characters") @Nullable String name) {
+        @Size(min = 1, max = 50, message = "Name must have 1 to 50 characters") @NoControlCharacters @Nullable String name) {
 
     public ChangeScreenRequest {
         name = Texts.trim(name);

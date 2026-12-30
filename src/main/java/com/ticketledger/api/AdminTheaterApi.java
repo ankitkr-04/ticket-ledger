@@ -159,7 +159,9 @@ public interface AdminTheaterApi {
             description =
                     "Drafts and paused ones too, by start time, at most 100 at a time, with the numbers of seats.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
-    @ApiError(value = ErrorCode.API_ERROR, when = "from, to or the cursor cannot be read")
+    @ApiError(
+            value = ErrorCode.API_ERROR,
+            when = "from, to or the cursor cannot be read, or is outside of the years 1970 to 9999")
     @GetMapping("/{theaterId}/showtimes")
     ResponseEntity<ListResponse<ShowtimeResponse>> listShowtimes(
             @PathVariable UUID theaterId,
