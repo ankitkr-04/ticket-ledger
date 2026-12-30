@@ -60,12 +60,26 @@ public class Showtime extends SoftDeletableEntity {
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private ShowtimeStatus status = ShowtimeStatus.DRAFT;
 
+    /** There exactly if the show is cancelled, like the reason. */
+    @Column(name = "cancelled_at")
+    private @Nullable Instant cancelledAt;
+
+    @Column(name = "cancel_reason", length = 500)
+    private @Nullable String cancelReason;
+
     public boolean isBookable() {
         return status == ShowtimeStatus.ACTIVE && !isHidden() && !hasStarted();
     }
 
     public boolean hasStarted() {
         return startTime.isBefore(Instant.now());
+    }
+
+    /** Nothing about it changes any more: its customers were told, and the screen may have another show. */
+    public void requireNotCancelled() {
+        if (status == ShowtimeStatus.CANCELLED) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_ALREADY_CANCELLED);
+        }
     }
 
     public void checkBookable() {

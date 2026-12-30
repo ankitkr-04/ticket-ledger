@@ -122,7 +122,7 @@ public class AdminAuditLogService {
 
     public void logRefundFailed(Refund refund, String error) {
         AdminLogAction action = switch (refund.getKind()) {
-            case ADMIN -> AdminLogAction.REFUND;
+            case ADMIN, CUSTOMER, SHOW_CANCELLED -> AdminLogAction.REFUND;
             case LATE_PAYMENT -> AdminLogAction.AUTO_RECLAMATION_REFUND_FAILED;
             case DUPLICATE_PAYMENT -> AdminLogAction.DUPLICATE_PAYMENT_REFUND;
         };

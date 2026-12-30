@@ -13,7 +13,7 @@ public record PublicShowtimeResponse(
         List<PricedSeatType> seatTypes,
         long freeSeats,
 
-        @Schema(description = "False if the sale is paused or the show has begun")
+        @Schema(description = "False if the sale is paused, or the show has begun or is cancelled")
         boolean onSale,
 
         @Schema(description = "Seats that one customer can have in this show, held and paid ones together")

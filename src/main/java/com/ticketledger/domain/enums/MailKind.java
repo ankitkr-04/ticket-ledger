@@ -4,6 +4,10 @@ public enum MailKind {
     BOOKING_CONFIRMED,
     MONEY_PAID_BACK,
     SECOND_CHARGE_PAID_BACK,
+    /** The money is on its way. When it is there, MONEY_PAID_BACK follows. */
+    SHOW_CANCELLED,
+    /** The customer wanted to cancel, no money was paid back, and the ticket is valid. */
+    REFUND_REFUSED,
     ADMIN_ALERT,
     REGISTRATION_CODE,
     /** Instead of a code, because the email has an account already. */

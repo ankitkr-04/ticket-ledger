@@ -32,7 +32,9 @@ public record ShowtimeResponse(
         @Schema(description = "The end and the break of the theatre. The next show can begin then.")
         Instant freeAt,
 
-        @Schema(description = "DRAFT: only admins see it, ACTIVE: on sale, PAUSED: not on sale any more")
+        @Schema(
+                description = "DRAFT: only admins see it, ACTIVE: on sale, PAUSED: not on sale any more, "
+                        + "CANCELLED: does not take place, for good")
         ShowtimeStatus status,
 
         @Schema(
