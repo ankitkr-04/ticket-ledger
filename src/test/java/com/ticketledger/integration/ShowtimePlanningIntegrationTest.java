@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.Cinema;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
+import com.ticketledger.support.SeatPlans;
 
 import tools.jackson.databind.JsonNode;
 
@@ -39,6 +41,8 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 @Sql("/sql/seed_admin_security.sql")
 class ShowtimePlanningIntegrationTest {
+
+    private static final String SEAT_TYPES = "/api/v1/admin/theaters/" + Cinema.THEATER + "/seat-types";
 
     @Autowired
     private RestTestClient client;
@@ -338,6 +342,43 @@ class ShowtimePlanningIntegrationTest {
                 .contains("\"200.00\"", "\"350.00\"", "\"Standard\"");
     }
 
+    /** An old show keeps the type that was deleted, and the other type can have its name since. */
+    @Test
+    void priceChangeIsLoggedAlsoIfTwoSeatTypesHaveTheSameName() {
+        String gold = Cinema.require(201, api().post(adminToken(), SEAT_TYPES, Map.of("name", "Gold")))
+                .id();
+        Cinema.require(200, savePlan(1, List.of(Cinema.STANDARD, gold)));
+        cinema.savePrices(List.of(price(Cinema.STANDARD, "200.00"), price(gold, "500.00")));
+        String show = cinema.onSale(inDays(2));
+        cinema.savePrice("200.00");
+        Cinema.require(200, savePlan(2, List.of(Cinema.STANDARD)));
+        Cinema.require(204, api().delete(adminToken(), SEAT_TYPES + "/" + gold));
+        Cinema.require(
+                200,
+                api().patch(adminToken(), SEAT_TYPES + "/" + Cinema.STANDARD, Map.of("version", 0, "name", "Gold")));
+
+        Cinema.require(
+                200,
+                api().put(
+                                adminToken(),
+                                "/api/v1/admin/showtimes/" + show + "/prices",
+                                Map.of(
+                                        "version",
+                                        cinema.read(show).version(),
+                                        "prices",
+                                        List.of(price(gold, "500.00"), price(Cinema.STANDARD, "100.00")))));
+
+        String logged = "SELECT jsonb_path_query_array(details, ?::jsonpath)::text FROM admin_audit_log"
+                + " WHERE action = 'CHANGE_SHOWTIME_PRICES'";
+        assertThat(jdbc.queryForList(logged, String.class, "$.before[*].price.amount"))
+                .containsExactly("[\"200.00\", \"500.00\"]");
+        assertThat(jdbc.queryForList(logged, String.class, "$.after[*].price.amount"))
+                .containsExactly("[\"100.00\", \"500.00\"]");
+        assertThat(jdbc.queryForList(logged, String.class, "$.after[*].seatTypeId"))
+                .containsExactly("[\"" + Cinema.STANDARD + "\", \"" + gold + "\"]");
+        assertThat(jdbc.queryForList(logged, String.class, "$.after[*].name")).containsExactly("[\"Gold\", \"Gold\"]");
+    }
+
     @Test
     void pricesNameExactlyTheSeatTypesOfTheShow() {
         String show = cinema.draft(inDays(2));
@@ -406,6 +447,27 @@ class ShowtimePlanningIntegrationTest {
         for (String wrong : List.of("?cursor=x", "?cursor=2027-01-10T00:00:00Z_x", "?from=today")) {
             assertThat(api().get(adminToken(), path + wrong).status()).as(wrong).isEqualTo(400);
         }
+    }
+
+    /** One seat of each type. */
+    private Answer savePlan(long version, List<String> types) {
+        List<Map<String, Object>> seats = IntStream.range(0, types.size())
+                .mapToObj(type -> SeatPlans.seat(type + 1, type + 1, type))
+                .toList();
+        return api().put(
+                        adminToken(),
+                        "/api/v1/admin/screens/" + Cinema.SCREEN + "/seat-plan",
+                        Map.of(
+                                "version",
+                                version,
+                                "seatTypes",
+                                types.stream().map(id -> Map.of("id", id)).toList(),
+                                "rows",
+                                List.of(SeatPlans.row("A", 0, seats))));
+    }
+
+    private static Map<String, Object> price(String seatType, String amount) {
+        return Map.of("seatTypeId", seatType, "price", Cinema.inr(amount));
     }
 
     private int startSaleWith(String key, String show) {

@@ -5,13 +5,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
@@ -74,6 +74,8 @@ public class ShowtimePlanningService {
     private final CinemaLocks locks;
     private final AdminAuditLogService auditLog;
     private final CinemaProperties properties;
+
+    private record LoggedPrice(UUID seatTypeId, String name, Money price) {}
 
     /** All of them, or none. */
     @Transactional
@@ -164,7 +166,7 @@ public class ShowtimePlanningService {
         requireOnePriceForEach(types, request.prices());
         Map<UUID, ShowtimePrice> prices = priceRepository.findWithTypeOfShowtime(showtimeId).stream()
                 .collect(Collectors.toMap(price -> price.getSeatType().getId(), Function.identity()));
-        Map<String, Money> before = byName(prices.values());
+        List<LoggedPrice> before = forLog(prices.values());
 
         for (ChangeShowtimePricesRequest.Price wanted : request.prices()) {
             SeatType type = Objects.requireNonNull(types.get(wanted.seatTypeId()));
@@ -177,7 +179,7 @@ public class ShowtimePlanningService {
         showtimeRepository.flush();
 
         auditLog.logShowtimeChange(
-                AdminLogAction.CHANGE_SHOWTIME_PRICES, showtime, adminId, before, byName(prices.values()));
+                AdminLogAction.CHANGE_SHOWTIME_PRICES, showtime, adminId, before, forLog(prices.values()));
         return queries.find(showtimeId);
     }
 
@@ -305,9 +307,14 @@ public class ShowtimePlanningService {
         }
     }
 
-    private Map<String, Money> byName(Collection<ShowtimePrice> prices) {
-        Map<String, Money> byName = new TreeMap<>();
-        prices.forEach(price -> byName.put(price.getSeatType().getName(), allowedPrices.of(price.getAmount())));
-        return byName;
+    /** With the ID, because an old show can have two seat types with the same name. */
+    private List<LoggedPrice> forLog(Collection<ShowtimePrice> prices) {
+        return prices.stream()
+                .map(price -> new LoggedPrice(
+                        price.getSeatType().getId(),
+                        price.getSeatType().getName(),
+                        allowedPrices.of(price.getAmount())))
+                .sorted(Comparator.comparing(LoggedPrice::seatTypeId))
+                .toList();
     }
 }
