@@ -160,7 +160,7 @@ class RefundProcessingIntegrationTest {
         assertThat(steps.auditOf(ticket)).containsExactly("REFUND PERMANENT_FAILURE");
         assertThat(events.stream(AdminAlertEvent.class))
                 .singleElement()
-                .satisfies(alert -> assertThat(alert.adminEmail()).isEqualTo(PaidBookings.ADMIN_EMAIL))
+                .satisfies(alert -> assertThat(alert.adminEmail()).isNull())
                 .satisfies(alert ->
                         assertThat(alert.message()).contains(ticket.bookingId().toString(), ticket.transactionId()));
 

@@ -163,7 +163,7 @@ public class RefundLedger {
         booking.transitionTo(BookingStatus.REFUND_REQUIRED_MANUAL);
         booking.setSystemCancellationReason(reason);
         adminAuditLogService.logLatePaymentRefused(booking, reason);
-        alert(refund, "A customer has paid a wrong amount and is owed the money", reason);
+        alertWhoCanSettle(refund, "A customer has paid a wrong amount and is owed the money", reason);
     }
 
     /**
@@ -326,7 +326,7 @@ public class RefundLedger {
         } else if (found.amount().compareTo(refund.getAmount()) < 0) {
             log.warn("Refund {}: {} pays only {}", refund.getId(), found.providerRefundId(), found.amount());
             if (refund.getStatus() == RefundStatus.NEEDS_PERSON) {
-                alert(
+                alertWhoCanSettle(
                         refund,
                         "Only a part of a refund was paid at the provider",
                         "%s pays %s of %s %s as %s. Pay only the rest."
@@ -365,7 +365,7 @@ public class RefundLedger {
             return;
         }
         if (isNamed && missing.signum() > 0) {
-            alert(
+            alertWhoCanSettle(
                     refund,
                     "A customer may have too little: the refund that settled it pays only a part",
                     "%s pays %s, so %s %s are missing, unless you have paid them in another way."
@@ -375,7 +375,7 @@ public class RefundLedger {
         if (failed) {
             rememberFailure(refund, providerRefundId);
         }
-        alert(
+        alertWhoCanSettle(
                 refund,
                 failed
                         ? "A refund failed at the provider after it was settled by hand"
@@ -417,12 +417,12 @@ public class RefundLedger {
                 if (isCurrent) {
                     takeBackSuccess(refund, reason);
                 } else if (isNews && found.amount().compareTo(refund.getAmount()) < 0) {
-                    alert(refund, "A part of a refund failed that may count as paid", reason);
+                    alertWhoCanSettle(refund, "A part of a refund failed that may count as paid", reason);
                 }
             }
             case NEEDS_PERSON -> {
                 if (isNews) {
-                    alert(refund, "A refund by hand failed too", reason);
+                    alertWhoCanSettle(refund, "A refund by hand failed too", reason);
                 }
             }
             case REFUSED -> {}
@@ -526,7 +526,7 @@ public class RefundLedger {
         refund.setStatus(RefundStatus.NEEDS_PERSON);
         refund.setLastError(reason);
         adminAuditLogService.logRefundFailed(refund, reason);
-        alert(refund, "A customer is owed money, look at Stripe before you pay", reason);
+        alertWhoCanSettle(refund, "A customer is owed money, look at Stripe before you pay", reason);
     }
 
     private void repeatLater(Refund refund, String reason) {
@@ -574,9 +574,19 @@ public class RefundLedger {
         }
     }
 
+    /** Not the admin who asked for the refund: only the owner can settle it and look at the provider. */
+    private void alertWhoCanSettle(Refund refund, String subject, String reason) {
+        alert(null, refund, subject, reason);
+    }
+
     private void alert(Refund refund, String subject, String reason) {
+        alert(emailOfAdmin(refund), refund, subject, reason);
+    }
+
+    /** @param recipient null for the alert address of the platform */
+    private void alert(@Nullable String recipient, Refund refund, String subject, String reason) {
         refund.setAlertedAt(Instant.now());
-        eventPublisher.publishEvent(new AdminAlertEvent(emailOfAdmin(refund), subject, """
+        eventPublisher.publishEvent(new AdminAlertEvent(recipient, subject, """
                 Booking: %s
                 Refund: %s, %s %s
                 Payment at Stripe: %s

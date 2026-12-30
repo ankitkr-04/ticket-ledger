@@ -27,6 +27,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.ticketledger.config.AdminProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.ApiCalls;
@@ -49,6 +50,7 @@ class RefundSettlementIntegrationTest {
     private static final Map<String, Object> BY_BANK = Map.of("how", "BANK_TRANSFER", "reference", "UTR 4711");
     private static final Map<String, Object> BY_BANK_UNDERSTOOD =
             Map.of("how", "BANK_TRANSFER", "reference", "UTR 4711", "understood", true);
+    private static final UUID ASKED = UUID.fromString("01937b5c-a111-7000-8000-0000000000a5");
 
     @Autowired
     private PaidBookings bookings;
@@ -67,6 +69,9 @@ class RefundSettlementIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AdminProperties adminProperties;
 
     private String owner;
 
@@ -296,6 +301,33 @@ class RefundSettlementIntegrationTest {
         assertThat(alerts()).singleElement().asString().contains("too little");
         assertThat(bookings.text("SELECT body FROM mails")).contains("re_by_hand", "150.00 INR are missing");
         assertIsSettled(ticket);
+    }
+
+    /** Only the owner can settle, so nobody else has to act. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void alertsGoToWhoeverCanSettle(boolean adminIsDeleted) {
+        bookings.createAdmin(ASKED, "asked@x.io");
+        Ticket ticket = bookings.ticket();
+        steps.stripeIsUnclear();
+        steps.refund(ticket, UUID.randomUUID().toString(), RefundSteps.REASON, "asked@x.io");
+        jdbc.update("UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x'");
+        if (adminIsDeleted) {
+            jdbc.update("UPDATE users SET deleted_at = now() WHERE id = ?", ASKED);
+        }
+
+        steps.stripeRefuses();
+        steps.runJobWhenDue();
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+        steps.report(ticket, "re_hand", null, "failed");
+        steps.send(partial(ticket, "re_part", "succeeded", "10000"));
+        settle(ticket, BY_BANK);
+        assertIsSettled(ticket);
+        steps.report(ticket, "re_late", null, "succeeded");
+
+        assertThat(jdbc.queryForList("SELECT recipient FROM mails WHERE kind = 'ADMIN_ALERT'", String.class))
+                .hasSize(4)
+                .containsOnly(adminProperties.alertEmail());
     }
 
     /** The provider's message comes after we have asked and before we save. */
