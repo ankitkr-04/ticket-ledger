@@ -184,7 +184,9 @@ class PublicShowsIntegrationTest {
             }
         }
         if (showStatus == 200) {
-            assertThat(get("/showtimes/" + show).path("onSale").asBoolean(true)).isFalse();
+            JsonNode read = get("/showtimes/" + show);
+            assertThat(read.path("onSale").asBoolean(true)).isFalse();
+            assertThat(read.path("cancelled").asBoolean(false)).isEqualTo(name.equals("a cancelled show"));
         }
         assertThat(send("/movies/" + Cinema.MOVIE).status()).isEqualTo(movieStatus);
         assertThat(send("/theaters/" + Cinema.THEATER).status()).isEqualTo(theaterStatus);

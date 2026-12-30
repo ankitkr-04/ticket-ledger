@@ -289,8 +289,7 @@ public class BookingPaymentService {
 
         // Without a lock on the showtime: pausing takes that lock first and then waits for this booking. It cannot be
         // paused, because a pause would have ended the hold. It can be cancelled: if that is saved after we have
-        // looked,
-        // the job finds a ticket and pays it back.
+        // looked, the job finds a ticket and pays it back.
         Optional<Showtime> showtime =
                 showtimeRepository.findById(booking.getShowtime().getId());
         if (showtime.map(Showtime::isCancelled).orElse(false)) {

@@ -23,7 +23,11 @@ public class OwnerRefundController implements OwnerRefundApi {
     @Override
     public ResponseEntity<SettledRefundResponse> settleRefund(
             UUID refundId, SettleRefundRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(
-                settlementService.settle(refundId, request.how(), request.reference(), currentUser.getId()));
+        return ResponseEntity.ok(settlementService.settle(
+                refundId,
+                request.how(),
+                request.reference(),
+                Boolean.TRUE.equals(request.understood()),
+                currentUser.getId()));
     }
 }

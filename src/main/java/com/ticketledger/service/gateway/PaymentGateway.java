@@ -1,5 +1,6 @@
 package com.ticketledger.service.gateway;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -30,4 +31,12 @@ public interface PaymentGateway {
 
     /** @return empty if the provider has no refund that pays this order */
     Optional<RefundAnswer> findRefund(RefundOrder order);
+
+    /**
+     * What has gone or is going back to the customer, also a part of the money, and whoever ordered it. Refunds that
+     * failed are left out. Does not throw.
+     *
+     * @return empty without a clear answer, which is not the same as an empty list
+     */
+    Optional<List<ProviderRefund>> findAllRefunds(String providerTransactionId);
 }

@@ -299,25 +299,35 @@ class ReportIntegrationTest {
         log(1, THEATER, null, "CHANGE_THEATER", SECOND_ADMIN, null);
         log(2, OTHER_THEATER.toString(), null, "CHANGE_THEATER", SECOND_ADMIN, null);
         log(3, null, "01937b5c-a111-7000-8000-111111111111", "CREATE_MOVIE", PaidBookings.ADMIN, null);
-        log(4, THEATER, null, "REFUND", PaidBookings.ADMIN, "Broken | ERROR: Stripe could not pay out re_77x: closed");
+        log(
+                4,
+                THEATER,
+                null,
+                "REFUND",
+                PaidBookings.ADMIN,
+                "Broken.Sorry, see ticket_42 | ERROR: Stripe could not pay out re_77x: closed");
+        log(5, THEATER, null, "PAUSE_SHOWTIME", PaidBookings.ADMIN, "The projector is broken.Sorry for ticket_42");
         delete(SECOND_ADMIN);
 
         Answer theater = read(admin, LOG);
         Answer platform = read(owner, OWNER_LOG);
 
-        assertThat(idsIn(theater, "/id")).containsExactly(id(4), id(1));
+        assertThat(idsIn(theater, "/id")).containsExactly(id(5), id(4), id(1));
         assertThat(theater.body().toString()).doesNotContain("@", "re_", "Second Admin");
-        assertThat(theater.body().at("/items/0/reason").asString()).contains("(ID hidden)");
-        JsonNode actor = theater.body().at("/items/1/actor");
+        assertThat(theater.body().at("/items/0/reason").asString())
+                .isEqualTo("The projector is broken.Sorry for ticket_42");
+        assertThat(theater.body().at("/items/1/reason").asString())
+                .isEqualTo("Broken.Sorry, see ticket_42 | ERROR: Stripe could not pay out (ID hidden): closed");
+        JsonNode actor = theater.body().at("/items/2/actor");
         assertThat(actor.path("id").asString()).isEqualTo(SECOND_ADMIN.toString());
         assertThat(actor.path("deleted").asBoolean()).isTrue();
-        assertThat(theater.body().at("/items/1/details/after/name").asString()).isEqualTo("New");
+        assertThat(theater.body().at("/items/2/details/after/name").asString()).isEqualTo("New");
 
-        assertThat(idsIn(platform, "/id")).containsExactly(id(4), id(3), id(2), id(1));
+        assertThat(idsIn(platform, "/id")).containsExactly(id(5), id(4), id(3), id(2), id(1));
         assertThat(platform.body().toString()).doesNotContain("@");
-        assertThat(platform.body().at("/items/0/providerRefundId").asString()).isEqualTo("re_log");
-        assertThat(platform.body().at("/items/1/movieId").asString()).isNotBlank();
-        assertThat(platform.body().at("/items/2/actor/deleted").asBoolean()).isTrue();
+        assertThat(platform.body().at("/items/1/providerRefundId").asString()).isEqualTo("re_log");
+        assertThat(platform.body().at("/items/2/movieId").asString()).isNotBlank();
+        assertThat(platform.body().at("/items/3/actor/deleted").asBoolean()).isTrue();
 
         assertThat(idsIn(read(admin, LOG + "?action=REFUND"), "/id")).containsExactly(id(4));
         assertThat(idsIn(read(owner, OWNER_LOG + "?action=CHANGE_THEATER"), "/id"))
