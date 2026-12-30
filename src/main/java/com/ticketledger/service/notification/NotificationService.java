@@ -27,16 +27,21 @@ import lombok.extern.slf4j.Slf4j;
 public class NotificationService {
 
     private final MailOutbox outbox;
+    private final TicketText ticketText;
     private final AdminProperties adminProperties;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void writeBookingConfirmation(BookingConfirmedEvent event) {
+        String total = event.amount().amount() + " " + event.amount().currency();
         outbox.add(MailKind.BOOKING_CONFIRMED, event.userEmail(), "Your booking is confirmed", """
-                Your payment of %s %s has arrived, and the seats are yours.
+                Your payment of %s has arrived, and the seats are yours.
+
+                %s
+                Total: %s
 
                 Booking: %s
                 """.formatted(
-                        event.amount().amount(), event.amount().currency(), event.bookingId()));
+                        total, ticketText.of(event.bookingId()), total, event.bookingId()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

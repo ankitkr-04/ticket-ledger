@@ -34,6 +34,23 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
     Optional<Payment> findOpenedByUs(@Param("bookingId") UUID bookingId);
 
+    /** With the booking and all that a customer sees of its show, also if any of it is hidden. */
+    @Query("""
+            SELECT p FROM Payment p JOIN FETCH p.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.movie JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE b.id = :bookingId AND b.user.id = :userId AND p.attemptNumber = 1
+            """)
+    Optional<Payment> findWithBookingOf(@Param("userId") UUID userId, @Param("bookingId") UUID bookingId);
+
+    /** Like {@link #findWithBookingOf}, the newest booking first. */
+    @Query("""
+            SELECT p FROM Payment p JOIN FETCH p.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.movie JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE b.user.id = :userId AND b.id < :before AND p.attemptNumber = 1
+            ORDER BY b.id DESC
+            """)
+    List<Payment> findPageWithBookingsOf(@Param("userId") UUID userId, @Param("before") UUID before, Limit limit);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
     Optional<Payment> lockOpenedByUs(@Param("bookingId") UUID bookingId);

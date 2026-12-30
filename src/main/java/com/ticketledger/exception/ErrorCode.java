@@ -38,7 +38,6 @@ public enum ErrorCode {
     INVALID_REFUND_STATE(HttpStatus.CONFLICT, "Only confirmed or completed bookings can be refunded"),
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Validation failed"),
     INVALID_SEAT_PLAN(HttpStatus.BAD_REQUEST, "The seat plan has mistakes. Nothing was saved."),
-    INVALID_SHOWTIME_SEATS(HttpStatus.BAD_REQUEST, "Some seats belong to another showtime"),
     INVALID_START_TIME(HttpStatus.BAD_REQUEST, "A show must begin in the future, and not too far ahead"),
     INVALID_STATUS_TRANSITION(HttpStatus.BAD_REQUEST, "Only the status ACTIVE or PAUSED can be set"),
     INVALID_WEBHOOK_SIGNATURE(HttpStatus.BAD_REQUEST, "Webhook signature verification failed"),

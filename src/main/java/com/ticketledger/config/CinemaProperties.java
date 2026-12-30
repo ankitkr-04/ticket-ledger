@@ -1,6 +1,7 @@
 package com.ticketledger.config;
 
 import java.time.Duration;
+import java.util.Objects;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -47,6 +48,10 @@ public record CinemaProperties(
 
     @AssertTrue(message = "must be whole minutes") boolean isBreakAfterShowInMinutes() {
         return breakAfterShow == null || breakAfterShow.equals(Duration.ofMinutes(breakAfterShow.toMinutes()));
+    }
+
+    public int maxSeatsOf(Theater theater) {
+        return Objects.requireNonNullElse(theater.getMaxSeatsPerCustomer(), maxSeatsPerCustomer);
     }
 
     public Duration breakOf(Theater theater) {

@@ -12,6 +12,8 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import com.ticketledger.domain.entity.Showtime;
+
 /**
  * @param holdDuration how long seats stay reserved while the customer pays
  * @param shortestHold what a show can choose at least for itself
@@ -42,6 +44,12 @@ public record BookingProperties(
                 || shortestHold == null
                 || longestHold == null
                 || (holdDuration.compareTo(shortestHold) >= 0 && holdDuration.compareTo(longestHold) <= 0);
+    }
+
+    /** What the show has decided, or the setting of the platform. */
+    public Duration holdOf(Showtime show) {
+        Integer own = show.getHoldMinutes();
+        return own == null ? holdDuration : Duration.ofMinutes(own);
     }
 
     /** The tables keep two decimals of an amount, so a third one would be lost. */

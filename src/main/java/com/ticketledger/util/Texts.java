@@ -12,6 +12,11 @@ public final class Texts {
         throw new UnsupportedOperationException("Utility class cannot be instantiated");
     }
 
+    /** For a text of somebody else in a line of ours, where a line break could look like a line that we wrote. */
+    public static String oneLine(String text) {
+        return text.replaceAll("[\\s\\p{Cntrl}\\u2028\\u2029]+", " ").strip();
+    }
+
     @Contract("!null -> !null")
     public static @Nullable String trim(@Nullable String text) {
         return text == null ? null : text.strip();

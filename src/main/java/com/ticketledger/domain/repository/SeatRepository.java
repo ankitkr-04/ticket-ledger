@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.SeatType;
 import com.ticketledger.domain.enums.SeatStatus;
+import com.ticketledger.dto.NamedSeatType;
 
 public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
@@ -26,10 +27,14 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
     @Query("SELECT s FROM Seat s WHERE s.id IN :ids ORDER BY s.id")
     List<Seat> lockAll(@Param("ids") Collection<UUID> ids);
 
-    /** Like {@link #lockAll}, but never locks seats of another showtime, which this caller does not control. */
+    /** Like {@link #lockAll}. Names that this show does not have are missing in the answer. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM Seat s WHERE s.id IN :ids AND s.showtime.id = :showtimeId ORDER BY s.id")
-    List<Seat> lockAllOfShowtime(@Param("ids") Collection<UUID> ids, @Param("showtimeId") UUID showtimeId);
+    @Query("""
+            SELECT s FROM Seat s
+            WHERE s.showtime.id = :showtimeId AND CONCAT(s.seatRow, CAST(s.seatNumber AS string)) IN :names
+            ORDER BY s.id
+            """)
+    List<Seat> lockNamed(@Param("showtimeId") UUID showtimeId, @Param("names") Collection<String> names);
 
     /** Loads the types of seats that are locked already, in one query instead of one for each tier. */
     @Query("SELECT s FROM Seat s JOIN FETCH s.seatType WHERE s.id IN :ids ORDER BY s.id")
@@ -80,10 +85,10 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
     /** Seat types of this show that nobody could pay for, by name. */
     @Query("""
-            SELECT DISTINCT t.name FROM Seat s JOIN s.seatType t
+            SELECT DISTINCT new com.ticketledger.dto.NamedSeatType(t.id, t.name) FROM Seat s JOIN s.seatType t
             WHERE s.showtime.id = :showtimeId
               AND NOT EXISTS (SELECT 1 FROM ShowtimePrice p WHERE p.showtime.id = :showtimeId AND p.seatType.id = t.id)
-            ORDER BY t.name
+            ORDER BY t.name, t.id
             """)
-    List<String> findTypeNamesWithoutPrice(@Param("showtimeId") UUID showtimeId);
+    List<NamedSeatType> findTypesWithoutPrice(@Param("showtimeId") UUID showtimeId);
 }

@@ -53,7 +53,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.SHOWTIME_CLOSED, when = "a draft should be paused")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_DRAFT, when = "it is on sale already, or was paused")
     @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "a draft should go on sale after its start")
-    @ApiError(value = ErrorCode.PRICE_MISSING, when = "a seat type has no price; context names it")
+    @ApiError(value = ErrorCode.PRICE_MISSING, when = "a seat type has no price; context names it with its ID")
     @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "the status DRAFT was asked for")
     @PatchMapping("/{showtimeId}/status")
     ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
@@ -73,7 +73,8 @@ public interface AdminShowtimeApi {
     @Operation(
             summary = "Change a showtime",
             description =
-                    "Movie, start, language and format, only while nobody has booked. A missing field stays as it is. "
+                    "Movie, start, language and format, only while nobody has booked; holdMinutes alone also later. A "
+                            + "missing field stays as it is. "
                             + "A new start or movie gives a new end. The prices of the showtime stay as they are, also if the "
                             + "price list says something else for the new day: look at them. For another screen, delete it and "
                             + "create a new one.")
@@ -82,6 +83,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(value = ErrorCode.SHOWTIME_HAS_BOOKINGS, when = "somebody has booked, also if the hold has ended since")
     @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "it has begun")
+    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; context names the limits")
     @ApiError(value = ErrorCode.INVALID_START_TIME, when = "the new start is in the past or more than a year ahead")
     @ApiError(value = ErrorCode.SHOWTIMES_OVERLAP, when = "the screen is not free then")
     @PatchMapping("/{showtimeId}")

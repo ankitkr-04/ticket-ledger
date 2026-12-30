@@ -1,6 +1,7 @@
 package com.ticketledger.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +55,17 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     Optional<Owners> findOwners(@Param("id") UUID id);
 
     Optional<Refund> findByRequestKey(UUID requestKey);
+
+    /**
+     * What the customers of these bookings get instead of a ticket, at most one for each. Not a refused one, because
+     * the ticket is valid again then, and not a second charge, which says nothing about the ticket.
+     */
+    @Query("""
+            SELECT r FROM Refund r
+            WHERE r.booking.id IN :bookingIds
+              AND r.status <> RefundStatus.REFUSED AND r.kind <> RefundKind.DUPLICATE_PAYMENT
+            """)
+    List<Refund> findInsteadOfTickets(@Param("bookingIds") Collection<UUID> bookingIds);
 
     @Query("""
             SELECT r.id FROM Refund r

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -72,7 +73,7 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
     @Query("""
             SELECT new com.ticketledger.domain.repository.ShowtimeRepository$Summary(
                 s.id, s.version, c.id, c.name, m.id, m.title, s.language, s.format, s.startTime, s.endTime, s.freeAt,
-                s.status,
+                s.status, s.holdMinutes,
                 (SELECT COUNT(f) FROM Seat f WHERE f.showtime.id = s.id AND f.status = 'AVAILABLE'),
                 (SELECT COUNT(h) FROM Seat h WHERE h.showtime.id = s.id AND h.status = 'HELD'),
                 (SELECT COUNT(o) FROM Seat o WHERE o.showtime.id = s.id AND o.status = 'SOLD'),
@@ -93,7 +94,7 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
     @Query("""
             SELECT new com.ticketledger.domain.repository.ShowtimeRepository$Summary(
                 s.id, s.version, c.id, c.name, m.id, m.title, s.language, s.format, s.startTime, s.endTime, s.freeAt,
-                s.status,
+                s.status, s.holdMinutes,
                 (SELECT COUNT(f) FROM Seat f WHERE f.showtime.id = s.id AND f.status = 'AVAILABLE'),
                 (SELECT COUNT(h) FROM Seat h WHERE h.showtime.id = s.id AND h.status = 'HELD'),
                 (SELECT COUNT(o) FROM Seat o WHERE o.showtime.id = s.id AND o.status = 'SOLD'),
@@ -124,6 +125,7 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
             Instant endTime,
             Instant freeAt,
             ShowtimeStatus status,
+            @Nullable Integer holdMinutes,
             long free,
             long held,
             long sold,

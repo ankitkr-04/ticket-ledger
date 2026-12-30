@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
+import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.util.EmailUtil;
 
 public record RegisterRequest(
@@ -14,7 +15,7 @@ public record RegisterRequest(
 
         @NewPassword String password,
 
-        @Size(max = 255, message = "Full name must have at most 255 characters") @Nullable String fullName,
+        @Size(max = 255, message = "Full name must have at most 255 characters") @NoControlCharacters @Nullable String fullName,
 
         @Size(max = 2048, message = "Profile image URL must have at most 2048 characters") @Pattern(
                 flags = Pattern.Flag.CASE_INSENSITIVE,
