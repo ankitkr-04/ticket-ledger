@@ -125,8 +125,18 @@ public class RefundLedger {
         String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
         refundRepository.save(newRefund(RefundKind.SHOW_CANCELLED, booking, payment, reason));
         booking.transitionTo(BookingStatus.REFUND_REQUIRED);
-        booking.setSystemCancellationReason(reason);
         seatOwnershipService.release(booking.getId());
+        tellOfCancelledShow(booking, payment);
+    }
+
+    /**
+     * Does not touch a refund that runs already. The caller holds the locks on the payment and the booking, and the
+     * reason saved there says that the customer knows.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void tellOfCancelledShow(Booking booking, Payment payment) {
+        String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
+        booking.setSystemCancellationReason(reason);
         eventPublisher.publishEvent(new TicketOfCancelledShowEvent(
                 booking.getId(),
                 emailOfCustomer(booking),

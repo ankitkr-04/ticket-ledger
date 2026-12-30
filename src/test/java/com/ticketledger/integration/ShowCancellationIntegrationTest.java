@@ -16,10 +16,13 @@ import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -43,6 +46,7 @@ import tools.jackson.databind.JsonNode;
 
 /** A cinema cancels a show: everybody who has paid gets the money back, and nobody keeps or gets a ticket. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 @Sql("/sql/seed_test_data.sql")
 class ShowCancellationIntegrationTest {
 
@@ -111,6 +115,7 @@ class ShowCancellationIntegrationTest {
             assertThat(steps.column(ticket, "kind")).isEqualTo("SHOW_CANCELLED");
             assertThat(mailsTo(ticket)).containsExactly("SHOW_CANCELLED");
         }
+        assertThat(mailsTo(refunding)).containsExactly("SHOW_CANCELLED");
         for (Ticket free : List.of(held, opened, paid, completed)) {
             assertThat(bookings.seatStatus(free)).isEqualTo("AVAILABLE");
             assertThat(bookings.ownerOfSeat(free)).isNull();
@@ -283,6 +288,30 @@ class ShowCancellationIntegrationTest {
         AtOnce.run(List.of(this::endWaitingBookings, this::endWaitingBookings, this::endWaitingBookings));
 
         assertEachIsPaidBackOnce(tickets);
+    }
+
+    /** The money is on its way already, but nobody has told the customer to stay at home. */
+    @Test
+    void customerWhoseRefundRunsAlreadyIsToldOnce(CapturedOutput output) throws Exception {
+        steps.stripeIsUnclear();
+        List<Ticket> tickets = tickets(6);
+        for (Ticket ticket : tickets) {
+            steps.refund(ticket);
+        }
+        String refunds = bookings.text("SELECT string_agg(r::text, ' ' ORDER BY id) FROM refunds r");
+        cancelInTheTableOnly();
+
+        AtOnce.run(List.of(this::endWaitingBookings, this::endWaitingBookings, this::endWaitingBookings));
+        job.endWaitingBookings();
+
+        for (Ticket ticket : tickets) {
+            assertThat(mailsTo(ticket)).containsExactly("SHOW_CANCELLED");
+            assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");
+            assertThat(bookings.seatStatus(ticket)).isEqualTo("SOLD");
+        }
+        assertThat(bookings.text("SELECT string_agg(r::text, ' ' ORDER BY id) FROM refunds r"))
+                .isEqualTo(refunds);
+        assertThat(output).doesNotContain("was not ended");
     }
 
     @Test
