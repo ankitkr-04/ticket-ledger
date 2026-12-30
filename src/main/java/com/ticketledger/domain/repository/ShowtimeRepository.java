@@ -104,6 +104,13 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
             """)
     List<Summary> findSummaries(@Param("ids") Collection<UUID> ids);
 
+    /** With all that a customer sees of a show, also if any of it is hidden: old bookings need it. */
+    @Query("""
+            SELECT s FROM Showtime s JOIN FETCH s.movie JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE s.id IN :ids
+            """)
+    List<Showtime> findWithMovieAndTheater(@Param("ids") Collection<UUID> ids);
+
     record Summary(
             UUID id,
             Long version,
