@@ -364,8 +364,9 @@ class ShowtimePlanningIntegrationTest {
             plan.put("holdMinutes", minutes);
             Answer refused = api().post(adminToken(), path, plan);
             assertThat(refused.code()).isEqualTo("INVALID_REQUEST");
-            assertThat(refused.body().at("/context/minimum").asInt()).isEqualTo(5);
-            assertThat(refused.body().at("/context/maximum").asInt()).isEqualTo(15);
+            assertThat(refused.body().at("/errors/0/field").asString()).isEqualTo("holdMinutes");
+            assertThat(refused.body().at("/errors/0/message").asString()).contains("5 to 15 minutes");
+            assertThat(refused.body().has("context")).isFalse();
         }
         plan.put("holdMinutes", 15);
 
