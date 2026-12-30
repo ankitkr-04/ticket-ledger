@@ -114,6 +114,24 @@ class PublicSeatsIntegrationTest {
         }
     }
 
+    /** Without this a script on another origin gets the answer, but not its ETag. */
+    @Test
+    void appOnAnAllowedOriginMayReadTheEtag() throws Exception {
+        String show = cinema.onSale(inDays(2));
+
+        var allowed = get(show, "/seats/taken", "Origin", "http://localhost:3000");
+        var stranger = get(show, "/seats/taken", "Origin", "http://stranger.test");
+
+        assertThat(allowed.statusCode()).isEqualTo(200);
+        assertThat(allowed.headers().firstValue("ETag")).isPresent();
+        assertThat(String.join(", ", allowed.headers().allValues("Access-Control-Expose-Headers"))
+                        .split(", "))
+                .containsExactlyInAnyOrder("ETag", "Location");
+        assertThat(stranger.statusCode()).isEqualTo(403);
+        assertThat(stranger.headers().firstValue("Access-Control-Expose-Headers"))
+                .isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/seats", "/seats/taken"})
     void whoeverHasTheAnswerAlreadyGetsItOnlyAfterAChange(String path) throws Exception {
