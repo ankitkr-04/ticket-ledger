@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.config.CinemaProperties;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.enums.SeatStatus;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.SeatRepository.TakenSeat;
@@ -110,7 +111,14 @@ public class PublicShowtimeService {
                 .toList();
         long freeSeats =
                 showtimeRepository.findOffers(List.of(showtimeId)).getFirst().freeSeats();
-        return new PublicShowtimeResponse(ShowSummary.fromEntity(show), types, freeSeats, show.isBookable());
+        Theater theater = show.getScreen().getTheater();
+        return new PublicShowtimeResponse(
+                ShowSummary.fromEntity(show),
+                types,
+                freeSeats,
+                show.isBookable(),
+                cinemaProperties.maxSeatsPerCustomerOf(theater),
+                cinemaProperties.cancelBeforeOf(theater).toSeconds());
     }
 
     /** All queries see the same moment, so each seat finds its type in the list. */

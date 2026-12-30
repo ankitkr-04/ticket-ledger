@@ -132,6 +132,23 @@ class PublicShowsIntegrationTest {
         assertThat(texts(get("/showtimes/" + show).path("seatTypes"), "name")).containsExactly("Premium", "Standard");
     }
 
+    @Test
+    void aShowNamesTheRulesThatCountInItsCinema() {
+        String show = cinema.onSale(inDays(2));
+
+        JsonNode defaults = get("/showtimes/" + show);
+        assertThat(defaults.path("maxSeatsPerCustomer").asInt()).isEqualTo(10);
+        assertThat(defaults.path("cancelBefore").asLong()).isEqualTo(10_800);
+
+        jdbc.update(
+                "UPDATE theaters SET max_seats_per_customer = 4, cancel_before = interval '26 hours' WHERE id = ?::uuid",
+                Cinema.THEATER);
+
+        JsonNode own = get("/showtimes/" + show);
+        assertThat(own.path("maxSeatsPerCustomer").asInt()).isEqualTo(4);
+        assertThat(own.path("cancelBefore").asLong()).isEqualTo(93_600);
+    }
+
     /** One show, once hidden in each possible way. Its cinema and its movie stay, unless they are the hidden thing. */
     @ParameterizedTest(name = "{0}")
     @CsvSource({

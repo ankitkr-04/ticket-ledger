@@ -14,4 +14,10 @@ public record PublicShowtimeResponse(
         long freeSeats,
 
         @Schema(description = "False if the sale is paused or the show has begun")
-        boolean onSale) {}
+        boolean onSale,
+
+        @Schema(description = "Seats that one customer can have in this show, held and paid ones together")
+        int maxSeatsPerCustomer,
+
+        @Schema(description = "Rule of the cinema for cancelling, in seconds before the start")
+        long cancelBefore) {}

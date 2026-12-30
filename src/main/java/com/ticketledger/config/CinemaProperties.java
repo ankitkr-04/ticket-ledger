@@ -53,4 +53,14 @@ public record CinemaProperties(
         Integer own = theater.getBreakMinutes();
         return own == null ? breakAfterShow : Duration.ofMinutes(own);
     }
+
+    public int maxSeatsPerCustomerOf(Theater theater) {
+        Integer own = theater.getMaxSeatsPerCustomer();
+        return own == null ? maxSeatsPerCustomer : own;
+    }
+
+    public Duration cancelBeforeOf(Theater theater) {
+        Duration own = theater.getCancelBefore();
+        return own == null ? cancelBefore : own;
+    }
 }
