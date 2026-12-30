@@ -12,7 +12,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.ticketledger.domain.entity.Seat;
-import com.ticketledger.domain.enums.SeatStatus;
 
 public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
@@ -29,13 +28,7 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
     @Query("SELECT s FROM Seat s WHERE s.id IN :ids AND s.showtime.id = :showtimeId ORDER BY s.id")
     List<Seat> lockAllOfShowtime(@Param("ids") Collection<UUID> ids, @Param("showtimeId") UUID showtimeId);
 
-    /** Loads the tiers of seats that are locked already, in one query instead of one for each tier. */
-    @Query("SELECT s FROM Seat s JOIN FETCH s.tier WHERE s.id IN :ids ORDER BY s.id")
-    List<Seat> findWithTier(@Param("ids") Collection<UUID> ids);
-
-    List<Seat> findByShowtimeIdAndStatus(UUID showtimeId, SeatStatus status);
-
-    default List<Seat> findAvailableSeats(UUID showtimeId) {
-        return findByShowtimeIdAndStatus(showtimeId, SeatStatus.AVAILABLE);
-    }
+    /** Loads the types of seats that are locked already, in one query instead of one for each tier. */
+    @Query("SELECT s FROM Seat s JOIN FETCH s.seatType WHERE s.id IN :ids ORDER BY s.id")
+    List<Seat> findWithType(@Param("ids") Collection<UUID> ids);
 }

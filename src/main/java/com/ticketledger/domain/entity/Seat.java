@@ -1,6 +1,7 @@
 package com.ticketledger.domain.entity;
 
 import jakarta.persistence.*;
+import jakarta.persistence.Version;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -24,14 +25,25 @@ public class Seat extends BaseEntity {
     private Showtime showtime;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tier_id", nullable = false)
-    private SeatTier tier;
+    @JoinColumn(name = "seat_type_id", nullable = false)
+    private SeatType seatType;
 
-    @Column(name = "seat_row", nullable = false, length = 5)
+    @Column(name = "seat_row", nullable = false, length = 2)
     private String seatRow;
 
-    @Column(name = "seat_number", nullable = false, length = 5)
-    private String seatNumber;
+    @Column(name = "seat_number", nullable = false)
+    private int seatNumber;
+
+    /** Place in the picture, from the left. */
+    @Column(nullable = false)
+    private int x;
+
+    /** Place in the picture, from the canvas. */
+    @Column(nullable = false)
+    private int y;
+
+    @Column(nullable = false)
+    private boolean wheelchair;
 
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "seat_status")
@@ -41,4 +53,9 @@ public class Seat extends BaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
+
+    /** How people call it, for example F12. */
+    public String getName() {
+        return seatRow + seatNumber;
+    }
 }

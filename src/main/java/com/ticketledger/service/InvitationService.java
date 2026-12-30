@@ -127,7 +127,7 @@ public class InvitationService {
 
     private void requireTheaters(Collection<UUID> theaterIds) {
         Set<UUID> missing = new HashSet<>(theaterIds);
-        theaterRepository.findAllById(theaterIds).forEach(theater -> missing.remove(theater.getId()));
+        theaterRepository.findAllVisible(theaterIds).forEach(theater -> missing.remove(theater.getId()));
         if (!missing.isEmpty()) {
             throw new ApplicationException(ErrorCode.THEATER_NOT_FOUND, Map.of("missingIds", missing));
         }

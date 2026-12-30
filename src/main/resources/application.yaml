@@ -167,7 +167,6 @@ ticketledger:
 
   booking:
     hold-duration: 10m
-    base-price: 10.00
     currency: INR
     idempotency-key-ttl: 24h
     cleanup:
@@ -177,6 +176,11 @@ ticketledger:
       time-budget: 1m # All jobs share one thread. What is left waits for the next run.
       lock-at-least-for: 30s
       lock-at-most-for: 10m
+
+  cinema: # What counts where a cinema has not decided itself.
+    max-seats-per-booking: 10 # A cinema can choose up to 20.
+    cancel-before: 3h
+    break-after-show: 20m # For cleaning and advertising. Whole minutes.
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.

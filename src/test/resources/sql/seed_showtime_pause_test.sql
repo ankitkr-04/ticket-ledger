@@ -5,49 +5,55 @@ INSERT INTO movies (id, title, duration_minutes)
 VALUES ('01937b5c-9111-7000-8000-111111111111', 'Test Movie', 120);
 
 -- 2. Create a Theater
-INSERT INTO theaters (id, name, city)
-VALUES ('01937b5c-9000-7000-8000-000000000001', 'Test Theater', 'Test City');
+INSERT INTO theaters (id, name, city, time_zone)
+VALUES ('01937b5c-9000-7000-8000-000000000001', 'Test Theater', 'Test City', 'Asia/Kolkata');
 
 -- 3. Create a Screen
-INSERT INTO screens (id, theater_id, name, total_seats)
-VALUES ('01937b5c-9222-7000-8000-222222222222', '01937b5c-9000-7000-8000-000000000001', 'Screen 1', 50);
+INSERT INTO screens (id, theater_id, name)
+VALUES ('01937b5c-9222-7000-8000-222222222222', '01937b5c-9000-7000-8000-000000000001', 'Screen 1');
 
--- 4. Create a Seat Tier
-INSERT INTO seat_tiers (id, name, price_multiplier)
-VALUES ('01937b5c-9333-7000-8000-333333333333', 'Standard', 1.0);
+-- 4. Create a Seat Type
+INSERT INTO seat_types (id, theater_id, name)
+VALUES ('01937b5c-9333-7000-8000-333333333333', '01937b5c-9000-7000-8000-000000000001', 'Standard');
 
 -- 5. Create Showtimes
 -- Showtime A: Will have HELD bookings (can be paused)
-INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, status)
+INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, free_at, language, format, status)
 VALUES (
     '01937b5c-9444-7000-8000-000000000001',
     '01937b5c-9111-7000-8000-111111111111',
     '01937b5c-9222-7000-8000-222222222222',
     NOW() + INTERVAL '2 days',
     NOW() + INTERVAL '2 days' + INTERVAL '2 hours',
+    NOW() + INTERVAL '2 days' + INTERVAL '2 hours',
+    'Hindi',
+    'TWO_D',
     'ACTIVE'
 );
 
 -- Showtime B: Will have CONFIRMED bookings (cannot be paused)
-INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, status)
+INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, free_at, language, format, status)
 VALUES (
     '01937b5c-9444-7000-8000-000000000002',
     '01937b5c-9111-7000-8000-111111111111',
     '01937b5c-9222-7000-8000-222222222222',
     NOW() + INTERVAL '3 days',
     NOW() + INTERVAL '3 days' + INTERVAL '2 hours',
+    NOW() + INTERVAL '3 days' + INTERVAL '2 hours',
+    'Hindi',
+    'TWO_D',
     'ACTIVE'
 );
 
 -- 6. Create Seats for Showtime A (HELD seats)
-INSERT INTO seats (id, showtime_id, tier_id, seat_row, seat_number, status, version) VALUES
-('01937b5c-9555-7000-8000-000000000001', '01937b5c-9444-7000-8000-000000000001', '01937b5c-9333-7000-8000-333333333333', 'A', '1', 'HELD', 0),
-('01937b5c-9555-7000-8000-000000000002', '01937b5c-9444-7000-8000-000000000001', '01937b5c-9333-7000-8000-333333333333', 'A', '2', 'HELD', 0);
+INSERT INTO seats (id, showtime_id, seat_type_id, seat_row, seat_number, x, y, status, version) VALUES
+('01937b5c-9555-7000-8000-000000000001', '01937b5c-9444-7000-8000-000000000001', '01937b5c-9333-7000-8000-333333333333', 'A', 1, 1, 1, 'HELD', 0),
+('01937b5c-9555-7000-8000-000000000002', '01937b5c-9444-7000-8000-000000000001', '01937b5c-9333-7000-8000-333333333333', 'A', 2, 2, 1, 'HELD', 0);
 
 -- 7. Create Seats for Showtime B (SOLD seats)
-INSERT INTO seats (id, showtime_id, tier_id, seat_row, seat_number, status, version) VALUES
-('01937b5c-9555-7000-8000-000000000003', '01937b5c-9444-7000-8000-000000000002', '01937b5c-9333-7000-8000-333333333333', 'B', '1', 'SOLD', 0),
-('01937b5c-9555-7000-8000-000000000004', '01937b5c-9444-7000-8000-000000000002', '01937b5c-9333-7000-8000-333333333333', 'B', '2', 'SOLD', 0);
+INSERT INTO seats (id, showtime_id, seat_type_id, seat_row, seat_number, x, y, status, version) VALUES
+('01937b5c-9555-7000-8000-000000000003', '01937b5c-9444-7000-8000-000000000002', '01937b5c-9333-7000-8000-333333333333', 'B', 1, 1, 2, 'SOLD', 0),
+('01937b5c-9555-7000-8000-000000000004', '01937b5c-9444-7000-8000-000000000002', '01937b5c-9333-7000-8000-333333333333', 'B', 2, 2, 2, 'SOLD', 0);
 
 -- 8. Create Users (Admin and Customer)
 INSERT INTO users (id, email, password_hash, role) VALUES

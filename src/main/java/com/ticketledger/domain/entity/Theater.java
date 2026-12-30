@@ -1,12 +1,13 @@
 package com.ticketledger.domain.entity;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.time.Duration;
+import java.time.ZoneId;
 
 import jakarta.persistence.*;
 
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 
@@ -20,8 +21,6 @@ import lombok.Setter;
  */
 @Entity
 @Table(name = "theaters")
-@SQLDelete(sql = "UPDATE theaters SET deleted_at = NOW() WHERE id = ?")
-@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -34,11 +33,21 @@ public class Theater extends SoftDeletableEntity {
     private String city;
 
     @Column(columnDefinition = "TEXT")
-    private String address;
+    private @Nullable String address;
 
-    @OneToMany(mappedBy = "theater", cascade = CascadeType.ALL, orphanRemoval = true)
-    private Set<Screen> screens = new HashSet<>();
+    /** Decides on which weekday a show begins. */
+    @Column(name = "time_zone", nullable = false, length = 50)
+    private ZoneId timeZone;
 
-    @OneToMany(mappedBy = "theater", cascade = CascadeType.ALL, orphanRemoval = true)
-    private Set<AdminTheaterAccess> adminAccess = new HashSet<>();
+    /** After each show, for cleaning and advertising. Null, like the two below: the setting of the platform counts. */
+    @Column(name = "break_minutes")
+    private @Nullable Integer breakMinutes;
+
+    @Column(name = "max_seats_per_booking")
+    private @Nullable Integer maxSeatsPerBooking;
+
+    /** Customers can cancel until so long before the start. */
+    @JdbcTypeCode(SqlTypes.INTERVAL_SECOND)
+    @Column(name = "cancel_before", columnDefinition = "interval")
+    private @Nullable Duration cancelBefore;
 }

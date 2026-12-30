@@ -4,8 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 
@@ -18,8 +17,6 @@ import lombok.Setter;
  */
 @Entity
 @Table(name = "movies")
-@SQLDelete(sql = "UPDATE movies SET deleted_at = NOW() WHERE id = ?")
-@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -32,14 +29,18 @@ public class Movie extends SoftDeletableEntity {
     private int durationMinutes;
 
     @Column(columnDefinition = "TEXT")
-    private String description;
+    private @Nullable String description;
 
     @Column(name = "thumbnail_url", columnDefinition = "TEXT")
-    private String thumbnailUrl;
+    private @Nullable String thumbnailUrl;
 
     @Column(length = 100)
-    private String genre;
+    private @Nullable String genre;
 
     @Column(length = 50)
-    private String language;
+    private @Nullable String language;
+
+    /** As the country writes it, for example "UA 13+". */
+    @Column(name = "age_rating", length = 20)
+    private @Nullable String ageRating;
 }

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
@@ -62,7 +61,6 @@ class PaymentJobsTimeBudgetTest {
         when(repository.findEndedHolds(any(), any(), any())).thenReturn(List.of(slow, tooLate, mayWait, neverOpened));
         BookingProperties properties = new BookingProperties(
                 ANY,
-                BigDecimal.TEN,
                 Currency.getInstance("INR"),
                 ANY,
                 new BookingProperties.Cleanup(ANY, ANY, ANY, TIME_BUDGET, ANY, ANY));

@@ -1,13 +1,11 @@
 package com.ticketledger.config;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Currency;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -16,7 +14,6 @@ import org.springframework.validation.annotation.Validated;
 
 /**
  * @param holdDuration how long seats stay reserved while the customer pays
- * @param basePrice price of a seat before the multiplier of its tier
  * @param currency ISO 4217 code of every price
  * @param idempotencyKeyTtl how long a repeated request gets the stored response
  */
@@ -24,7 +21,6 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("ticketledger.booking")
 public record BookingProperties(
         @NotNull @DurationMin(minutes = 1) Duration holdDuration,
-        @NotNull @Positive BigDecimal basePrice,
         @NotNull Currency currency,
         @NotNull @DurationMin(minutes = 1) Duration idempotencyKeyTtl,
         @NotNull @Valid Cleanup cleanup) {

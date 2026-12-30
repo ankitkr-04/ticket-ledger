@@ -19,7 +19,7 @@ public class PaidBookings {
     public static final String AMOUNT = "250.00";
 
     private static final String THEATER = "01937b5c-a000-7000-8000-000000000001";
-    private static final String TIER = "01937b5c-a333-7000-8000-333333333333";
+    private static final String SEAT_TYPE = "01937b5c-a333-7000-8000-333333333333";
 
     private final JdbcTemplate jdbc;
     private final AtomicInteger seatNumber = new AtomicInteger();
@@ -109,8 +109,8 @@ public class PaidBookings {
 
     public void showBeganMinutesAgo(int minutes) {
         jdbc.update(
-                "UPDATE showtimes SET start_time = now() - make_interval(mins => ?), end_time = now() + interval '1 hour'"
-                        + " WHERE id = ?",
+                "UPDATE showtimes SET start_time = now() - make_interval(mins => ?), end_time = now() + interval '1 hour',"
+                        + " free_at = now() + interval '1 hour' WHERE id = ?",
                 minutes,
                 SHOWTIME);
     }
@@ -145,13 +145,15 @@ public class PaidBookings {
 
     private Ticket insert(String bookingStatus, String paymentStatus, String seatStatus) {
         UUID seat = UUID.randomUUID();
+        int number = seatNumber.getAndIncrement() % 999 + 1; // The counter lives as long as all test classes.
         jdbc.update(
-                "INSERT INTO seats (id, showtime_id, tier_id, seat_row, seat_number, status, version)"
-                        + " VALUES (?, ?, ?::uuid, 'R', ?, ?::seat_status, 0)",
+                "INSERT INTO seats (id, showtime_id, seat_type_id, seat_row, seat_number, x, y, status, version)"
+                        + " VALUES (?, ?, ?::uuid, 'R', ?, ?, 18, ?::seat_status, 0)",
                 seat,
                 SHOWTIME,
-                TIER,
-                String.valueOf(seatNumber.incrementAndGet()),
+                SEAT_TYPE,
+                number,
+                number,
                 seatStatus);
         return insertBooking(bookingStatus, paymentStatus, seat);
     }

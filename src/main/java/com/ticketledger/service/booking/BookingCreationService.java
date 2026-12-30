@@ -1,7 +1,6 @@
 package com.ticketledger.service.booking;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +24,7 @@ import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.entity.ShowtimePrice;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
@@ -33,6 +33,7 @@ import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.SeatRepository;
+import com.ticketledger.domain.repository.ShowtimePriceRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.BookingResponse;
@@ -57,6 +58,7 @@ public class BookingCreationService {
     private final UserRepository userRepository;
     private final PaymentRepository paymentRepository;
     private final BookingSeatRepository bookingSeatRepository;
+    private final ShowtimePriceRepository priceRepository;
 
     private final BookingProperties bookingProperties;
     private final PaymentProperties paymentProperties;
@@ -98,7 +100,7 @@ public class BookingCreationService {
     }
 
     private void setTheaterContext(UUID showtimeId) {
-        showtimeRepository.findTheaterIdById(showtimeId).ifPresent(requestContext::setTheaterId);
+        showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(requestContext::setTheaterId);
     }
 
     private List<Seat> reserveSeats(CreateBookingRequest request) {
@@ -106,7 +108,7 @@ public class BookingCreationService {
         List<Seat> lockedSeats = seatRepository.lockAllOfShowtime(sortedSeatIds, request.showtimeId());
         validateSeats(sortedSeatIds, lockedSeats, request.showtimeId());
         lockedSeats.forEach(seat -> seat.setStatus(SeatStatus.HELD));
-        return seatRepository.findWithTier(sortedSeatIds);
+        return seatRepository.findWithType(sortedSeatIds);
     }
 
     /** Locked before the seats, so that the showtime cannot be paused between this check and our commit. */
@@ -139,11 +141,18 @@ public class BookingCreationService {
     }
 
     private List<BookingSeat> createAndSaveBookingSeats(Booking booking, List<Seat> seats) {
+        // Read under the shared lock on the showtime, and whoever changes a price takes the exclusive one.
+        Map<UUID, BigDecimal> prices = priceRepository
+                .findOfShowtime(booking.getShowtime().getId())
+                .stream()
+                .collect(Collectors.toMap(price -> price.getSeatType().getId(), ShowtimePrice::getAmount));
         List<BookingSeat> bookingSeats = new ArrayList<>();
         for (Seat seat : seats) {
-            BigDecimal seatPrice = calculatePrice(seat);
-            BookingSeat bookingSeat = new BookingSeat(booking, seat, seatPrice);
-            bookingSeats.add(bookingSeat);
+            BigDecimal price = prices.get(seat.getSeatType().getId());
+            if (price == null) {
+                throw new IllegalStateException("Showtime is on sale without a price for seat " + seat.getId());
+            }
+            bookingSeats.add(new BookingSeat(booking, seat, price));
         }
         return bookingSeatRepository.saveAll(bookingSeats);
     }
@@ -172,13 +181,6 @@ public class BookingCreationService {
                 .map(IdempotencyKey::getResponseBody)
                 .orElseThrow();
         return jsonMapper.treeToValue(body, BookingResponse.class);
-    }
-
-    private BigDecimal calculatePrice(Seat seat) {
-        return bookingProperties
-                .basePrice()
-                .multiply(seat.getTier().getPriceMultiplier())
-                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private Payment createPendingPayment(Booking booking, BigDecimal amount) {

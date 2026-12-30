@@ -25,6 +25,8 @@ public enum ErrorCode {
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
     GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
     GOOGLE_LOGIN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "Nobody can log in with Google here"),
+    HAS_COMING_SHOWS(HttpStatus.CONFLICT, "Shows that are coming or still running need this"),
+    HAS_OPEN_REFUNDS(HttpStatus.CONFLICT, "Some refunds of this theatre are not finished"),
     IDEMPOTENCY_CONFLICT(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was already used for a different request"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
     INVITATION_ALREADY_ACCEPTED(HttpStatus.CONFLICT, "Somebody has already accepted this invitation"),
@@ -41,6 +43,7 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Invalid JSON format"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here"),
     MISSING_REQUEST_PARAMETER(HttpStatus.BAD_REQUEST, "A required parameter is missing"),
+    NAME_TAKEN(HttpStatus.CONFLICT, "This name is already in use"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
     NO_MORE_MAILS_TODAY(
             HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
@@ -58,6 +61,8 @@ public enum ErrorCode {
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
     SEATS_NOT_FOUND(HttpStatus.BAD_REQUEST, "Some seats do not exist"),
     SEAT_ALREADY_BOOKED(HttpStatus.CONFLICT, "Selected seats are already booked"),
+    SEAT_TYPE_IN_USE(HttpStatus.CONFLICT, "A seat plan or the price list still uses this seat type"),
+    SEAT_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "Seat type not found"),
     SECOND_FACTOR_INVALID(
             HttpStatus.BAD_REQUEST,
             "This code is wrong or was used before. Please wait for the next one in your app, or use a recovery code."),
@@ -77,6 +82,9 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
     USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+    VERSION_OUTDATED(
+            HttpStatus.CONFLICT,
+            "Somebody else has changed this in the meantime. Please read it again and repeat your change."),
     WARNING_NOT_CONFIRMED(
             HttpStatus.CONFLICT,
             "Read the warning. To go on anyway, send the request again with \"understood\": true."),

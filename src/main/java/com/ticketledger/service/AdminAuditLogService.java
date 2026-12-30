@@ -1,5 +1,6 @@
 package com.ticketledger.service;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Showtime;
+import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.RefundKind;
@@ -21,6 +23,8 @@ import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Joins the transaction of the change it describes, so that both are saved or neither. A transaction of its own would
@@ -34,12 +38,42 @@ public class AdminAuditLogService {
     private final AdminAuditLogRepository adminAuditLogRepository;
     private final UserRepository userRepository;
     private final AdminProperties adminProperties;
+    private final JsonMapper jsonMapper;
 
     public void logShowtimePaused(Showtime showtime, UUID adminId, String reason, UUID idempotencyKey) {
         AdminAuditLog entry = newEntry(adminId, AdminLogAction.PAUSE_SHOWTIME, reason);
         entry.setShowtime(showtime);
         entry.setTheater(showtime.getScreen().getTheater());
         entry.setIdempotencyKey(idempotencyKey.toString());
+        entry.finish(AdminLogStatus.COMPLETED);
+        adminAuditLogRepository.save(entry);
+    }
+
+    /**
+     * Daily work, for which nobody has to give a reason. Nothing is written if nothing has changed.
+     *
+     * @param before as the client sees it, or null for something new
+     * @param after the same, or null for something that is hidden now
+     */
+    public void logTheaterChange(
+            AdminLogAction action, Theater theater, UUID actorId, @Nullable Object before, @Nullable Object after) {
+        AdminAuditLog entry = newEntry(actorId, action, null);
+        entry.setTheater(theater);
+        saveChange(entry, before, after);
+    }
+
+    private void saveChange(AdminAuditLog entry, @Nullable Object before, @Nullable Object after) {
+        if (Objects.equals(before, after)) {
+            return;
+        }
+        ObjectNode details = jsonMapper.createObjectNode();
+        if (before != null) {
+            details.set("before", jsonMapper.valueToTree(before));
+        }
+        if (after != null) {
+            details.set("after", jsonMapper.valueToTree(after));
+        }
+        entry.setDetails(details);
         entry.finish(AdminLogStatus.COMPLETED);
         adminAuditLogRepository.save(entry);
     }
@@ -106,7 +140,7 @@ public class AdminAuditLogService {
         return entry;
     }
 
-    private AdminAuditLog newEntry(UUID actorId, AdminLogAction action, String reason) {
+    private AdminAuditLog newEntry(UUID actorId, AdminLogAction action, @Nullable String reason) {
         AdminAuditLog entry = new AdminAuditLog();
         entry.setAdminUser(userRepository.getReferenceById(actorId));
         entry.setAction(action);

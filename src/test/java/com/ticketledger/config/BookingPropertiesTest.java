@@ -2,7 +2,6 @@ package com.ticketledger.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Currency;
 import java.util.List;
@@ -35,7 +34,6 @@ class BookingPropertiesTest {
         Duration minute = Duration.ofMinutes(1);
         BookingProperties properties = new BookingProperties(
                 minute,
-                BigDecimal.TEN,
                 Currency.getInstance(currency),
                 minute,
                 new BookingProperties.Cleanup(minute, minute, extraTime, minute, minute, minute));

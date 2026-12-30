@@ -70,6 +70,13 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     List<UUID> findIdsByProviderTransactionId(
             @Param("provider") PaymentProvider provider, @Param("providerTransactionId") String providerTransactionId);
 
+    @Query("""
+            SELECT COUNT(r) > 0 FROM Refund r
+            WHERE r.booking.showtime.screen.theater.id = :theaterId
+              AND r.status IN (RefundStatus.OPEN, RefundStatus.PENDING, RefundStatus.NEEDS_PERSON)
+            """)
+    boolean existsUnfinishedInTheater(@Param("theaterId") UUID theaterId);
+
     long countByStatus(RefundStatus status);
 
     interface Owners {
