@@ -224,6 +224,10 @@ class RefundProcessingIntegrationTest {
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.ownerOfSeat(ticket)).isEqualTo(ticket.bookingId());
         assertThat(events.stream(BookingRefundEvent.class)).isEmpty();
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isNotNull())
+                .satisfies(alert -> assertThat(alert.message()).doesNotContain(ticket.transactionId(), "re_"));
     }
 
     @Test
@@ -239,7 +243,9 @@ class RefundProcessingIntegrationTest {
         steps.runJobWhenDue();
         steps.runJobWhenDue();
 
-        assertThat(events.stream(AdminAlertEvent.class)).hasSize(1);
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isNull());
         assertThat(steps.status(ticket)).isEqualTo("PENDING");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");
     }
@@ -275,7 +281,9 @@ class RefundProcessingIntegrationTest {
         steps.letHoursPass(bad, 25);
         steps.runJobWhenDue();
         steps.runJobWhenDue();
-        assertThat(events.stream(AdminAlertEvent.class)).hasSize(1);
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isNull());
     }
 
     @Test

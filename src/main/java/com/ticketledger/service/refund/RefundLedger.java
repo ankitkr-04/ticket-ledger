@@ -350,7 +350,7 @@ public class RefundLedger {
                 repeatLater(refund, "Stripe has a refund over only " + found.amount());
             }
         } else if (refund.getStatus() == RefundStatus.REFUSED) {
-            alert(
+            alertWhoCanSettle(
                     refund,
                     "Stripe pays a refund that it had refused",
                     "The ticket is valid again, and the customer gets the money as " + found.providerRefundId() + ".");
@@ -487,7 +487,7 @@ public class RefundLedger {
         refund.setFinishedAt(Instant.now());
         refund.getBooking().transitionTo(refund.getBookingStatusBefore());
         adminAuditLogService.logRefundFailed(refund, reason);
-        alert(
+        alertWhoAsked(
                 refund,
                 "Refund refused, the ticket is valid again",
                 reason + "\nDo not pay in Stripe's dashboard alone, because the ticket would stay valid. "
@@ -580,7 +580,7 @@ public class RefundLedger {
 
     private void alertOnce(Refund refund, String subject, String reason) {
         if (refund.getAlertedAt() == null) {
-            alert(refund, subject, reason);
+            alertWhoCanSettle(refund, subject, reason);
         }
     }
 
@@ -589,23 +589,25 @@ public class RefundLedger {
         alert(null, refund, subject, reason);
     }
 
-    private void alert(Refund refund, String subject, String reason) {
+    /** The admin of the cinema, who can ask for the refund again. */
+    private void alertWhoAsked(Refund refund, String subject, String reason) {
         alert(emailOfAdmin(refund), refund, subject, reason);
     }
 
-    /** @param recipient null for the alert address of the platform */
+    /** @param recipient null for the alert address of the platform, the only one that may read IDs of the provider */
     private void alert(@Nullable String recipient, Refund refund, String subject, String reason) {
         refund.setAlertedAt(Instant.now());
+        String atProvider =
+                recipient == null ? "Payment at Stripe: " + refund.getPayment().getProviderTransactionId() + "\n" : "";
         eventPublisher.publishEvent(new AdminAlertEvent(recipient, subject, """
                 Booking: %s
                 Refund: %s, %s %s
-                Payment at Stripe: %s
-                Reason: %s%s""".formatted(
+                %sReason: %s%s""".formatted(
                         refund.getBooking().getId(),
                         refund.getId(),
                         refund.getAmount(),
                         refund.getCurrency(),
-                        refund.getPayment().getProviderTransactionId(),
+                        atProvider,
                         reason,
                         isSecondCharge(refund) ? SECOND_CHARGE_HINT : "")));
     }
