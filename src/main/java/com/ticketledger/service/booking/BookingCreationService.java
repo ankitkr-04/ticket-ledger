@@ -145,7 +145,8 @@ public class BookingCreationService {
     private void requireWithinLimit(UUID userId, Showtime showtime, int wanted) {
         // Loads the movie, the screen and the theatre of this show in one query. The answer needs them too.
         showtimeRepository.findWithMovieAndTheater(List.of(showtime.getId()));
-        int maximum = cinemaProperties.maxSeatsOf(showtime.getScreen().getTheater());
+        int maximum =
+                cinemaProperties.maxSeatsPerCustomerOf(showtime.getScreen().getTheater());
         int alreadyYours = bookingRepository.countSeatsOf(userId, showtime.getId());
         if (alreadyYours + wanted > maximum) {
             throw new ApplicationException(

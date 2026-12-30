@@ -1,7 +1,6 @@
 package com.ticketledger.config;
 
 import java.time.Duration;
-import java.util.Objects;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -50,12 +49,18 @@ public record CinemaProperties(
         return breakAfterShow == null || breakAfterShow.equals(Duration.ofMinutes(breakAfterShow.toMinutes()));
     }
 
-    public int maxSeatsOf(Theater theater) {
-        return Objects.requireNonNullElse(theater.getMaxSeatsPerCustomer(), maxSeatsPerCustomer);
-    }
-
     public Duration breakOf(Theater theater) {
         Integer own = theater.getBreakMinutes();
         return own == null ? breakAfterShow : Duration.ofMinutes(own);
+    }
+
+    public int maxSeatsPerCustomerOf(Theater theater) {
+        Integer own = theater.getMaxSeatsPerCustomer();
+        return own == null ? maxSeatsPerCustomer : own;
+    }
+
+    public Duration cancelBeforeOf(Theater theater) {
+        Duration own = theater.getCancelBefore();
+        return own == null ? cancelBefore : own;
     }
 }

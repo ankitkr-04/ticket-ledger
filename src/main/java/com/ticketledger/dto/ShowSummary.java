@@ -51,12 +51,21 @@ public record ShowSummary(
             String city,
             @Nullable String address,
 
-            @Schema(example = "Asia/Kolkata") String timeZone) {}
+            @Schema(example = "Asia/Kolkata") String timeZone) {
+
+        public static TheaterSummary fromEntity(Theater theater) {
+            return new TheaterSummary(
+                    theater.getId(),
+                    theater.getName(),
+                    theater.getCity(),
+                    theater.getAddress(),
+                    theater.getTimeZone().getId());
+        }
+    }
 
     /** Needs the movie, the screen and the theatre, so load them with the show. */
     public static ShowSummary fromEntity(Showtime show) {
         Movie movie = show.getMovie();
-        Theater theater = show.getScreen().getTheater();
         return new ShowSummary(
                 show.getId(),
                 new MovieSummary(
@@ -65,12 +74,7 @@ public record ShowSummary(
                         movie.getThumbnailUrl(),
                         movie.getAgeRating(),
                         movie.getDurationMinutes()),
-                new TheaterSummary(
-                        theater.getId(),
-                        theater.getName(),
-                        theater.getCity(),
-                        theater.getAddress(),
-                        theater.getTimeZone().getId()),
+                TheaterSummary.fromEntity(show.getScreen().getTheater()),
                 show.getScreen().getName(),
                 show.getLanguage(),
                 show.getFormat(),
