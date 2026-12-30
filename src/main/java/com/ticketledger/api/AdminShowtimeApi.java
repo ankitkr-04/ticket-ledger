@@ -107,7 +107,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.VERSION_OUTDATED, when = AdminTheaterApi.OUTDATED)
     @ApiError(value = ErrorCode.SHOWTIME_HAS_BOOKINGS, when = "somebody has booked, also if the hold has ended since")
     @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "it has begun")
-    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; context names the limits")
+    @ApiError(value = ErrorCode.INVALID_REQUEST, when = "holdMinutes is not possible; errors names the limits")
     @ApiError(value = ErrorCode.INVALID_START_TIME, when = "the new start is in the past or more than a year ahead")
     @ApiError(value = ErrorCode.SHOWTIMES_OVERLAP, when = "the screen is not free then")
     @PatchMapping("/{showtimeId}")

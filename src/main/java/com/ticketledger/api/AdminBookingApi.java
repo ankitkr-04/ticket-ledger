@@ -5,6 +5,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import com.ticketledger.api.docs.ApiError;
 import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.dto.AdminBookingResponse;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.exception.ErrorCode;
@@ -28,6 +30,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @SecurityRequirement(name = OpenApiConfig.BEARER)
 @RequestMapping(RouteConstant.ADMIN_BOOKING_PATH)
 public interface AdminBookingApi {
+
+    @Operation(
+            summary = "Read a booking",
+            description = "With the customer, the show, each try to pay and all refunds. Also in a theatre that is "
+                    + "deleted.")
+    @ApiError(
+            value = ErrorCode.BOOKING_NOT_FOUND,
+            when = "the booking is unknown, or in a theatre where you have no access")
+    @GetMapping("/{bookingId}")
+    ResponseEntity<AdminBookingResponse> getBooking(@PathVariable UUID bookingId);
 
     @Operation(
             summary = "Refund a booking",

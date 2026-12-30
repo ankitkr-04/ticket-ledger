@@ -1,6 +1,7 @@
 package com.ticketledger.domain.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,10 @@ public interface PaymentAttemptRepository extends JpaRepository<PaymentAttempt, 
     boolean existsByProviderAndProviderAttemptId(PaymentProvider provider, String providerAttemptId);
 
     boolean existsByPaymentIdAndResult(UUID paymentId, AttemptResult result);
+
+    /** The oldest first, by when we heard of them. */
+    @Query("SELECT a FROM PaymentAttempt a WHERE a.payment.id = :paymentId ORDER BY a.id")
+    List<PaymentAttempt> findOfPayment(@Param("paymentId") UUID paymentId);
 
     /** For tries without an ID: two messages about the same one say the same time and reason. */
     @Query("""

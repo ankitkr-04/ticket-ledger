@@ -126,7 +126,7 @@ class PublicSeatsIntegrationTest {
         assertThat(allowed.headers().firstValue("ETag")).isPresent();
         assertThat(String.join(", ", allowed.headers().allValues("Access-Control-Expose-Headers"))
                         .split(", "))
-                .containsExactlyInAnyOrder("ETag", "Location");
+                .containsExactlyInAnyOrder("ETag", "Location", "Retry-After", "X-Request-ID");
         assertThat(stranger.statusCode()).isEqualTo(403);
         assertThat(stranger.headers().firstValue("Access-Control-Expose-Headers"))
                 .isEmpty();

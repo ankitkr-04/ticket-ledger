@@ -1,10 +1,12 @@
 package com.ticketledger.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -50,6 +52,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("systemUserId") UUID systemUserId,
             @Param("before") UUID before,
             Limit limit);
+
+    /** Not those who are deleted. */
+    @Query("""
+            SELECT new com.ticketledger.domain.repository.UserRepository$Person(u.id, u.fullName, u.email)
+            FROM User u WHERE u.id IN :ids
+            """)
+    List<Person> findPeople(@Param("ids") Collection<UUID> ids);
+
+    record Person(UUID id, @Nullable String fullName, String email) {}
 
     /** @return 0 if the password is another one by now */
     @Modifying
