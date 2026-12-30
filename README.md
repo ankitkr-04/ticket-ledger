@@ -8,6 +8,7 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 
 - **No double booking.** Seat rows are locked before their status is checked. In the test, five simultaneous requests for one seat give one booking and four conflicts.
 - **Safe retries.** Every booking carries an `Idempotency-Key`. A repeat returns the stored response, and the same key with a different body is rejected.
+- **Nobody pays another price than they saw.** A booking names the total and the start that were on the screen. If one has changed, nothing is held.
 - **Nobody loses a seat to a late payment.** If a payment is confirmed after the hold expired, the customer gets the seats only if all are still free, and otherwise the money back.
 - **A refund is never lost and never paid twice.** It is stored before Stripe is asked, repeated until the answer is clear, and given to a person after a day.
 - **A stolen password is not enough to refund.** Admin work needs an authenticator app, and each login can be ended at once.
@@ -21,8 +22,11 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | Two people book the same seat | Rows are locked with `SELECT ... FOR UPDATE`. One request gets 201, the others 409. |
 | Deadlock, or a lock held longer than 3 seconds | Retried up to 3 times, then 503 so the client can back off |
 | The client retries a booking | The first response is returned. No second booking. |
+| One customer books twice in a show at the same moment | One gets the seats. The other is told about the unpaid booking. |
+| An admin moves a show or changes a price while somebody books | The booking gets the old show or is refused, never a mixture |
 | Stripe sends the same success twice | The payment row is locked first, and a payment already successful is left alone |
 | The customer leaves without paying | A job closes the payment at Stripe, and only then releases the seats |
+| The customer cancels before paying | The payment is closed at Stripe first. If Stripe is silent, the seats stay held. |
 | The bank is still checking when the hold ends | The seats wait up to 5 more minutes, once |
 | A customer is charged twice for one booking | The second charge is paid back, and the ticket stays valid |
 | Payment succeeds after the hold expired | The customer gets the seats if all are still free |
@@ -35,6 +39,7 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | A refresh token comes twice | Somebody may have a copy, so the session ends |
 | Several servers run the same job | ShedLock lets one node run it |
 | Two shows overlap on one screen | A PostgreSQL exclusion constraint rejects the second |
+| The seat plan or the price list changes | Shows that exist keep their copies |
 
 All cases, and what is not covered yet, are in [failure recovery](docs/failure-recovery.md).
 
@@ -46,12 +51,13 @@ sequenceDiagram
     participant A as API
     participant DB as PostgreSQL
     participant S as Stripe
+    C->>A: GET /showtimes/{id}/seats, then /seats/taken every few seconds
     C->>A: POST /bookings with Idempotency-Key
     A->>DB: store key, lock seat rows
-    alt every seat AVAILABLE
+    alt every seat AVAILABLE, price and start as seen
         A->>DB: seats HELD, booking HELD, payment PENDING
         A-->>C: 201 with expiry time
-    else a seat is taken
+    else a seat is taken, or something has changed
         A-->>C: 409
     end
     C->>A: POST /bookings/{id}/payment
@@ -63,7 +69,7 @@ sequenceDiagram
     A->>DB: booking CONFIRMED, seats SOLD
 ```
 
-The hold lasts 10 minutes. Key, seats, booking and payment are written in one transaction, so a crash leaves all of them or none.
+The hold lasts 10 minutes, unless the theatre has chosen 5 to 15 for this show. Key, seats, booking and payment are written in one transaction, so a crash leaves all of them or none.
 
 ### Booking states
 
@@ -72,8 +78,10 @@ stateDiagram-v2
     [*] --> HELD
     HELD --> CONFIRMED: payment succeeded
     HELD --> EXPIRED: hold ran out
+    HELD --> CANCELLED: cancelled before paying
     EXPIRED --> CONFIRMED: late payment, seats still free
     EXPIRED --> REFUND_REQUIRED: late payment, a seat is taken
+    CANCELLED --> REFUND_REQUIRED: money came all the same
     REFUND_REQUIRED --> REFUNDED
     REFUND_REQUIRED --> REFUND_REQUIRED_MANUAL: refused or unclear
     CONFIRMED --> REFUND_INITIATED: admin refund
@@ -104,6 +112,8 @@ A second job keeps asking about every payment that is neither paid nor surely cl
 | Mails as rows in the database | A message broker | One commit decides about the change and its mail |
 | Sessions checked in the database | Tokens that are valid until they run out | Logout and lost rights work at once |
 | UUIDv7 keys | Random UUIDs | New rows land together in the index |
+| Each show has [copies of seats and prices](docs/decisions/017_a_show_copies_its_seats_and_prices.md) | Looking them up in the theatre | A change never touches a ticket that is sold |
+| [Two answers for the seat map](docs/decisions/018_the_seat_map_is_public_and_is_two_answers.md) | One with everything | The room is sent once, and every few seconds only the taken seats |
 | Exclusion constraint for showtimes | A check in Java | It also holds when two admins save at once |
 
 ## API
@@ -115,13 +125,15 @@ Base path `/api/v1`.
 | POST | `/auth/register`, `/auth/login`, `/auth/google`, `/auth/password/forgot`, `/auth/refresh` | Anyone |
 | POST | `/auth/logout`, `/auth/password`, `/auth/second-factor` | Signed in |
 | GET, DELETE | `/auth/sessions` | Signed in |
+| GET | `/cities`, `/theaters`, `/movies`, `/showtimes` | Anyone |
+| GET | `/showtimes/{id}/seats`, `/showtimes/{id}/seats/taken` | Anyone |
 | POST | `/bookings` | Signed in, with `Idempotency-Key` |
-| GET | `/bookings/{id}` | The customer who made it |
-| POST | `/bookings/{id}/payment` | The customer who made it |
+| GET | `/bookings`, `/bookings/{id}` | The customer who made them |
+| POST | `/bookings/{id}/payment`, `/bookings/{id}/cancel` | The customer who made it |
 | POST | `/webhooks/stripe` | Stripe, by signature |
 | POST | `/admin/bookings/{id}/refund` | Admin |
-| PATCH | `/admin/showtimes/{id}/status` | Admin |
-| | `/owner/...`: invitations, admins, access to theatres, security log | Owner |
+| | `/admin/...`: screens, seat plans, prices, movies, shows | Admin |
+| | `/owner/...`: theatres, invitations, admins and their access, security log | Owner |
 
 These are the most important ones; the [API guide](docs/api.md#endpoints) has all.
 
@@ -130,7 +142,8 @@ curl -X POST localhost:8080/api/v1/bookings \
   -H "Authorization: Bearer $TOKEN" \
   -H "Idempotency-Key: $(uuidgen)" \
   -H "Content-Type: application/json" \
-  -d '{"showtimeId": "<uuid>", "seatIds": ["<uuid>", "<uuid>"]}'
+  -d '{"showtimeId": "<uuid>", "seats": ["F11", "F12"],
+       "expected": {"total": {"amount": "500.00", "currency": "INR"}, "startTime": "2027-01-10T18:30:00+05:30"}}'
 ```
 
 Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
@@ -154,7 +167,7 @@ docker compose up -d
 ./gradlew bootRun
 ```
 
-Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails land in a mailbox at <http://localhost:8025>. Flyway creates the tables on the first start. [Getting started](docs/getting-started.md) shows how to load sample seats and make a first booking.
+Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails land in a mailbox at <http://localhost:8025>. Flyway creates the tables on the first start. [Getting started](docs/getting-started.md) goes from the empty database to a paid booking, through the API alone.
 
 ## Tests
 
@@ -162,12 +175,19 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails
 ./gradlew test    # needs Docker
 ```
 
-More than 700 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 900 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
 | `ConcurrencyIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
+| `BookingCancellationIntegrationTest` | Cancelling against a webhook, a job and the opening of the payment, late money |
+| `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits for one customer |
+| `FromNothingToAHoldIntegrationTest` | From no theatre to a held seat, through the API |
+| `ShowtimePlanningIntegrationTest`, `ShowtimeRaceIntegrationTest` | Drafts, copies, overlaps, admins against bookings |
+| `PriceLineTest`, `PriceListIntegrationTest`, `SeatPlanIntegrationTest` | Which price counts, wrong plans and lists, two admins at once |
+| `PublicShowsIntegrationTest`, `PublicSeatsIntegrationTest` | What visitors see, and what they never see |
+| `ForeignTheaterIntegrationTest` | Goes through every admin endpoint with an admin of another theatre |
 | `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Expired holds, asking Stripe first, the extra minutes, the 30-second buffer |
 | `PaymentOpeningIntegrationTest`, `PaymentFollowUpIntegrationTest` | Opening a payment, a silent provider, payments that are not surely closed |
 | `SecondChargeIntegrationTest` | A second charge never touches the ticket |
@@ -188,7 +208,7 @@ More than 700 tests. Integration tests run against real PostgreSQL through Testc
 ```
 src/main/java/com/ticketledger
 ├── api/          routes and API documentation as interfaces, controllers below
-├── service/      booking, refunds, accounts, mails, schedulers, payment gateway
+├── service/      booking, theatres and shows, refunds, accounts, mails, schedulers, payment gateway
 ├── payment/      Stripe webhook adapter
 ├── domain/       entities, repositories, events, state rules
 ├── security/     filter chains, tokens, passwords, rules for the second factor
@@ -202,7 +222,7 @@ docs/             guides, design documents, decision records
 This project is in development and has not run in production.
 
 - **No real money yet.** Paying and refunding were tried in Stripe's test mode, by hand. The automatic tests use a stand-in, there is no frontend to pay with, and cards are the only payment method.
-- **No endpoints yet** to browse films, showtimes and seats, to list or cancel bookings, or to create theatres and showtimes.
+- **Not built yet:** cancelling a paid booking or a whole show, tickets with a check at the entry, and changing or deleting one's own account.
 - **No load test yet.** Correctness under concurrency is tested; throughput is not measured.
 - **Mails are plain text.** Sending real ones and signing in with Google were tried by hand only once, with one mail service and one account.
 

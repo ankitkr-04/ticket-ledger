@@ -6,11 +6,13 @@ What is not built yet, and what is known to be wrong. The designs behind it were
 
 | | Feature | Design |
 |---|---|---|
-| 1 | List my bookings | [API](architecture/005_api_contracts.md) |
-| 2 | Browse showtimes and free seats | [API](architecture/005_api_contracts.md#6-get-available-seats) |
-| 3 | Admins create theatres, screens and showtimes | [API](architecture/008_admin_api_contracts.md) |
-| 4 | Customers cancel a booking | [Flow E](architecture/003_sequence_flows.md#flow-e-user-cancellation-the-refund) |
+| 1 | Customers cancel a paid booking and get the money back | [Flow E](architecture/003_sequence_flows.md#flow-e-user-cancellation-the-refund) |
+| 2 | Admins cancel a show, and everybody gets the money back | None yet |
+| 3 | Tickets with a code, and the check at the entry | None yet |
+| 4 | Own account: change the name and the email, delete the account | None yet |
 | 5 | Close showtimes that are over | [Flow F](architecture/003_sequence_flows.md#flow-f-showtime-expiry-the-gatekeeper) |
+
+What is there already for cancelling: each theatre can set until when (`cancel_before`), and a show tells customers. Only unpaid bookings can be [cancelled](api.md#cancelling).
 
 Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_made_in_java.md)), roles between customer and admin, passkeys, tracing, a load test, continuous integration.
 
@@ -22,6 +24,13 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 - An admin who gets `202` for a refund can follow it only by repeating the request. There is no address to read it from yet.
 - If a refund fails after it had succeeded and Stripe's message about it never reaches us, nobody notices.
 - Chargebacks are not noticed, because we do not listen to Stripe's messages about disputes.
+
+**Shows**
+
+- A paused show cannot go on sale again.
+- A movie that is added twice is there twice. Nobody is warned.
+- A show is on sale until the minute it begins. The sale cannot be closed earlier.
+- Nothing limits how often a program reads the public lists and the seat map.
 
 **Security**
 
