@@ -38,15 +38,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping(RouteConstant.ADMIN_SHOWTIME_PATH)
 public interface AdminShowtimeApi {
 
+    String NO_ACCESS = "the showtime is unknown, or in a theatre where you have no access";
+
     @Operation(
             summary = "Start or pause the sale of a showtime",
             description =
                     "ACTIVE puts a draft on sale and needs no reason. PAUSED stops the sale, releases seats that are "
                             + "only held, and needs a reason. A paused showtime cannot go on sale again yet. A repeat with the "
                             + "same key returns the first answer.")
-    @ApiError(
-            value = ErrorCode.SHOWTIME_NOT_FOUND,
-            when = "the showtime is unknown, or in a theatre where you have no access")
+    @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
     @ApiError(value = ErrorCode.SHOWTIME_HAS_SOLD_TICKETS, when = "tickets were sold, or a refund is not finished")
     @ApiError(value = ErrorCode.SHOWTIME_ALREADY_PAUSED, when = "it is paused already")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
@@ -62,8 +62,6 @@ public interface AdminShowtimeApi {
             @Parameter(description = "Choose a new UUID for each change and repeat it when you retry.")
                     @RequestHeader(RouteConstant.IDEMPOTENCY_KEY_HEADER)
                     UUID idempotencyKey);
-
-    String NO_ACCESS = "the showtime is unknown, or in a theatre where you have no access";
 
     @Operation(
             summary = "Read a showtime",

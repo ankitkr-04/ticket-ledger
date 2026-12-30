@@ -218,6 +218,20 @@ class ShowtimePlanningIntegrationTest {
         assertThat(cinema.startSale(show).code()).as("resuming comes later").isEqualTo("SHOWTIME_NOT_DRAFT");
     }
 
+    /** The first answer was lost on its way. */
+    @Test
+    void startOfTheSaleCanBeRepeatedWithTheSameKey() {
+        String show = cinema.draft(inDays(2));
+        String key = UUID.randomUUID().toString();
+
+        assertThat(startSaleWith(key, show)).isEqualTo(200);
+        assertThat(startSaleWith(key, show)).isEqualTo(200);
+        assertThat(startSaleWith(key, cinema.draft(inDays(3))))
+                .as("for another show")
+                .isEqualTo(422);
+        assertThat(count("admin_audit_log WHERE action = 'START_SALE'")).isEqualTo(1);
+    }
+
     @Test
     void draftThatHasBegunCannotGoOnSale() {
         String show = cinema.draft(inDays(2));
@@ -392,6 +406,18 @@ class ShowtimePlanningIntegrationTest {
         for (String wrong : List.of("?cursor=x", "?cursor=2027-01-10T00:00:00Z_x", "?from=today")) {
             assertThat(api().get(adminToken(), path + wrong).status()).as(wrong).isEqualTo(400);
         }
+    }
+
+    private int startSaleWith(String key, String show) {
+        return client.patch()
+                .uri("/api/v1/admin/showtimes/{id}/status", show)
+                .header("Authorization", "Bearer " + adminToken())
+                .header("Idempotency-Key", key)
+                .body(Map.of("status", "ACTIVE"))
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value();
     }
 
     private ApiCalls api() {
