@@ -54,6 +54,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.service.report.InternalTexts;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -591,7 +592,8 @@ public class RefundLedger {
 
     /** The admin of the cinema, who can ask for the refund again. */
     private void alertWhoAsked(Refund refund, String subject, String reason) {
-        alert(emailOfAdmin(refund), refund, subject, reason);
+        String admin = emailOfAdmin(refund);
+        alert(admin, refund, subject, admin == null ? reason : InternalTexts.withoutProviderIds(reason));
     }
 
     /** @param recipient null for the alert address of the platform, the only one that may read IDs of the provider */
