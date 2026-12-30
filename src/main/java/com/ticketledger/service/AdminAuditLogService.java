@@ -37,6 +37,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Transactional(propagation = Propagation.MANDATORY)
 public class AdminAuditLogService {
 
+    /** Before it stands what a person or our program gave as the reason, after it what went wrong. */
+    public static final String ERROR_MARK = " | ERROR: ";
+
     private final AdminAuditLogRepository adminAuditLogRepository;
     private final UserRepository userRepository;
     private final AdminProperties adminProperties;
@@ -149,7 +152,7 @@ public class AdminAuditLogService {
             case DUPLICATE_PAYMENT -> AdminLogAction.DUPLICATE_PAYMENT_REFUND;
         };
         AdminAuditLog entry = startedByAdminOr(refund, action);
-        entry.setReason(entry.getReason() + " | ERROR: " + error);
+        entry.setReason(entry.getReason() + ERROR_MARK + error);
         entry.finish(
                 refund.getStatus() == RefundStatus.NEEDS_PERSON
                         ? AdminLogStatus.PERMANENT_FAILURE

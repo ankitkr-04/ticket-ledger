@@ -54,9 +54,9 @@ Each try to pay is kept in `payment_attempts`, also if its message comes late or
 
 A message about a successful payment names another Stripe ID than the one we opened. This should not happen, because a booking has one payment. If it does, the charge gets a row of its own in `payments`, and a refund of the kind `DUPLICATE_PAYMENT` that is sent after the commit. It never gives a ticket, and never changes the booking, its seats or the first payment, whatever state they are in. If it cannot be paid back, a person is told, and the alert says that the ticket is not affected.
 
-### While the customer cancels
+### While the customer cancels a hold
 
-This is about a booking that is [not paid](booking-lifecycle.md#from-click-to-ticket). The payment is closed at Stripe before the seats are free.
+This is about a booking that is [not paid](booking-lifecycle.md#from-click-to-ticket). A paid one is a [refund](#while-money-goes-back). The payment is closed at Stripe before the seats are free.
 
 | What happens | What we do |
 |---|---|
@@ -68,15 +68,31 @@ This is about a booking that is [not paid](booking-lifecycle.md#from-click-to-ti
 | The customer cancels twice | The same answer. |
 | Money arrives all the same | It goes back by itself, also if the seats are still free: the customer did not want them any more. The next customer keeps the seat. A wrong amount goes to a person. |
 
+### While a show is cancelled
+
+The show is cancelled first, and then a job ends its bookings one by one ([why](decisions/019_cancelling_a_show_is_one_short_step.md)).
+
+| What happens | What we do |
+|---|---|
+| The server dies after the show was cancelled | The show is cancelled for good. The job looks each minute for bookings that still wait, and goes on. |
+| One booking cannot be ended | The error is in the log. The job goes on with the others and tries this one again in the next run. |
+| Two servers work on the same show | The booking is locked and looked at again, so each one is ended once. |
+| Somebody pays at this moment | If the show is cancelled already, there is no ticket and the money goes back. If the ticket came first, the job finds it and pays it back. |
+| A payment is still open | The follow-up job closes it. Money that comes before goes back. |
+| The customer cancels before the job has come to the booking | The same refund as by the job, also after the limit for cancelling. |
+| A refund was running already | It goes on, and there is no second one. The customer gets one mail that the show is cancelled. If Stripe refuses the refund, a person has to act. |
+| Stripe refuses the money for a cancelled show | `NEEDS_PERSON`. The ticket is never valid again. |
+
 ### While money goes back
 
 | What happens | What we do |
 |---|---|
-| Stripe does not answer, or answers with something that is not a clear no, such as 401, 409, 429 or 5xx | We do not know if the customer was paid. The refund stays `OPEN`, the admin gets 202, and a job goes on. |
-| Stripe accepts the refund but is not finished | `PENDING`, and the admin gets 202. This can take 45 days if our balance at Stripe is too low. After 24 hours a person is told once. |
-| Stripe refuses an admin refund, or it fails | `REFUSED`: the ticket is valid again, the admin is told and may try again with a new key. If the show began in the meantime, a person decides. |
+| Stripe does not answer, or answers with something that is not a clear no, such as 401, 409, 429 or 5xx | We do not know if the customer was paid. The refund stays `OPEN`, and a job goes on. An admin who asked for it gets 202. |
+| Stripe accepts the refund but is not finished | `PENDING`, also 202 for an admin. This can take 45 days if our balance at Stripe is too low. After 24 hours a person is told once. |
+| Stripe refuses an admin refund, or it fails | `REFUSED`: the ticket is valid again, the admin is told and may try again with a new key. If the show began or was cancelled in the meantime, a person decides. |
+| Stripe refuses the refund of a customer who has cancelled, or it fails | `REFUSED`: the ticket is valid again. **The customer gets a mail that says so**, and a person is told. If the show began or was cancelled in the meantime, a person decides. |
 | Stripe refuses an automatic refund, or it fails | `NEEDS_PERSON`: this customer has no ticket for the money, so we still owe it. |
-| No clear answer for 24 hours | `NEEDS_PERSON`, and a person is told. An admin's booking becomes `REFUND_FAILED` and keeps its seats. |
+| No clear answer for 24 hours | `NEEDS_PERSON`, and a person is told. A ticket that an admin or the customer gave back becomes `REFUND_FAILED` and keeps its seats. |
 | The server dies at any moment | The row is in the table. The job goes on with it once the reservation of two minutes is over. If many refunds wait, that takes longer. |
 | Stripe has paid, but we could not save it | The row stays open. The next attempt finds the refund at Stripe and saves it. |
 | Stripe says "already refunded" | We look the refund up and take its real status. |
@@ -86,6 +102,19 @@ This is about a booking that is [not paid](booking-lifecycle.md#from-click-to-ti
 | Stripe's messages arrive twice or in the wrong order | A refund that has failed never counts as paid again. Everything else that is finished stays as it is. |
 
 An attempt first asks Stripe which refunds the payment has, and sends the refund only if there is none. It uses **one Stripe idempotency key for the whole life of a refund**. Stripe may forget a key after 24 hours, so from 23 hours after the first call we only look and send nothing more. The pauses between attempts start at a minute and double up to an hour. Why it works like this: [decision 010](decisions/010_refunds_are_stored_and_repeated.md).
+
+#### Settled by hand
+
+If Stripe cannot pay, the owner pays in another way and [settles the refund](operations.md#who-is-still-owed-money). This is possible only for `NEEDS_PERSON`.
+
+| What happens | What we do |
+|---|---|
+| Stripe has paid after all | We ask once more before we save anything. The refund is finished as paid by Stripe, and the owner is told `ALREADY_PAID`. |
+| Stripe has paid only a part | 409 with the part and the rest, and nothing changes until the owner confirms. |
+| Stripe still works on it, or gives no clear answer | 503, and nothing changes. |
+| Two people settle at once, or Stripe's message comes in between | The first one counts. The other gets 409. |
+| Stripe reports a refund after it was settled | Nothing changes, but a person is told that the customer may be paid twice. If the refund at Stripe was the one named when settling, that is no surprise. |
+| Stripe reports that a refund failed after it was settled | Nothing changes, and a person is told. |
 
 ### While a mail goes out
 
@@ -158,7 +187,7 @@ flowchart TD
 
 - **All or nothing:** if one of several seats is taken, Anna gets all of the money back and no seat.
 - **Blocked by the theatre:** counts as taken. The money goes back, and the seat stays blocked.
-- **Paused or begun:** the money always goes back, also if the seats are free. This holds too if the customer paid in time and we learn of it only now: they never got a confirmation.
+- **Paused, cancelled or begun:** the money always goes back, also if the seats are free. This holds too if the customer paid in time and we learn of it only now: they never got a confirmation.
 - **The refund is saved with the decision and sent after the commit.** So a slow Stripe never keeps the seats locked, and a server that stops loses nothing.
 - **Traces:** `system_cancellation_reason` of the booking says why, and the audit log has an entry `AUTO_RECLAMATION_CONFLICT`.
 
@@ -172,6 +201,8 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, the lock order, the database guard |
 | `BookingCancellationIntegrationTest` | Cancelling against a webhook, the job and the opening of a payment, a silent Stripe, late money |
 | `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits, two requests of one customer |
+| `TicketCancellationIntegrationTest` | Customers cancel tickets: the limit, a refused refund, against an admin and against cancelling the show |
+| `ShowCancellationIntegrationTest`, `CancelledShowIntegrationTest` | A cancelled show with bookings in every state, a job that fails or runs twice, late money, and that it is final |
 | `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
 | `HiddenRowsIntegrationTest` | Refunds and late payments after theatre, screen, movie and show were deleted |
 | `PaymentOpeningIntegrationTest` | Opening twice, at once, by somebody else, too late, with a silent Stripe |
@@ -181,6 +212,7 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `PaymentAttemptIntegrationTest` | Each try to pay is stored once |
 | `AdminRefundIntegrationTest` | What an admin is told, repeated and simultaneous requests, twelve refunds with ten connections |
 | `RefundProcessingIntegrationTest` | Timeouts, lost servers, the 24 hours, alerts, one bad row among good ones |
+| `RefundSettlementIntegrationTest` | Settling by hand: twice, against Stripe's messages, without a clear answer, later messages |
 | `WebhookIntegrationTest` | Messages about payments: twice, at once, unreadable, over a wrong amount, for a deleted customer |
 | `RefundEventIntegrationTest` | Stripe's messages: twice, in any order, and a failure after a success |
 | `MailIntegrationTest`, `MailDeliveryTest` | A mail server that is away, refuses or answers late, two senders at once, giving up |

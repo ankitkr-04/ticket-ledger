@@ -3,7 +3,7 @@ package com.ticketledger.service.report;
 import java.util.regex.Pattern;
 
 /** Our jobs write down errors for whoever repairs them. Not all of that may leave the server. */
-final class InternalTexts {
+public final class InternalTexts {
 
     /** The class of an exception, and all that follows: its message can name tables and values. */
     private static final Pattern EXCEPTION = Pattern.compile("(?:\\b[a-z]\\w*\\.)+[A-Z]\\w*.*", Pattern.DOTALL);
@@ -17,7 +17,7 @@ final class InternalTexts {
         return EXCEPTION.matcher(text).replaceFirst("an error that stands in our log");
     }
 
-    static String withoutProviderIds(String text) {
+    public static String withoutProviderIds(String text) {
         return PROVIDER_ID.matcher(text).replaceAll("(ID hidden)");
     }
 }

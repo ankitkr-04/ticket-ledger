@@ -54,7 +54,9 @@ public interface ShowtimeApi {
                     @Nullable Instant to,
             @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
 
-    @Operation(summary = "Read a show", description = "Also one that is paused or has begun; onSale is false then.")
+    @Operation(
+            summary = "Read a show",
+            description = "Also one that is paused, cancelled or has begun; onSale is false then.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NOT_PUBLIC)
     @GetMapping("/{showtimeId}")
     ResponseEntity<PublicShowtimeResponse> getShow(@PathVariable UUID showtimeId);

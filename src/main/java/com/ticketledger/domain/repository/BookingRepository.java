@@ -120,10 +120,15 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """)
     int countWaiting(@Param("showtimeId") UUID showtimeId);
 
-    /** Bookings that somebody still has to end, because their show was cancelled. */
+    /**
+     * Bookings that somebody still has to end, because their show was cancelled. Also those whose refund runs already,
+     * until their customer was told: then the booking has a reason of the system.
+     */
     @Query("""
             SELECT b.id FROM Booking b
-            WHERE b.showtime.status = 'CANCELLED' AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED') AND b.id > :afterId
+            WHERE b.showtime.status = 'CANCELLED' AND b.id > :afterId
+              AND (b.status IN ('HELD', 'CONFIRMED', 'COMPLETED')
+                   OR (b.status = 'REFUND_INITIATED' AND b.systemCancellationReason IS NULL))
             ORDER BY b.id
             """)
     List<UUID> findWaitingInCancelledShows(@Param("afterId") UUID afterId, Limit limit);

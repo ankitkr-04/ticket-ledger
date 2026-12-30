@@ -126,6 +126,16 @@ public class RefundSteps {
                 .findRefund(any());
     }
 
+    /** All refunds of any payment, for the look before a person settles. */
+    public void stripeHas(ProviderRefund... refunds) {
+        doReturn(Optional.of(List.of(refunds))).when(gateway).findAllRefunds(any());
+    }
+
+    /** @param refundId null if the refund was made in the dashboard */
+    public static ProviderRefund providerRefund(String id, UUID refundId, GatewayStatus status, String amount) {
+        return new ProviderRefund(id, refundId, null, status, new BigDecimal(amount), null);
+    }
+
     public static RefundAnswer accepted(RefundOrder order, String providerRefundId, GatewayStatus status) {
         return new Accepted(new ProviderRefund(
                 providerRefundId,

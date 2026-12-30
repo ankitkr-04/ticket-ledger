@@ -15,6 +15,7 @@ import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.AuditLogEntry;
 import com.ticketledger.dto.ListResponse;
+import com.ticketledger.service.AdminAuditLogService;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;
@@ -62,13 +63,17 @@ public class AuditLogReports {
                         forOwner ? entry.getProviderRefundId() : null));
     }
 
-    /** Failed refunds append their last error to the reason. */
+    /** Failed refunds append their last error to the reason. What a person wrote before it stays as it is. */
     private static @Nullable String readable(@Nullable String reason, boolean forOwner) {
         if (reason == null) {
             return null;
         }
-        String text = InternalTexts.withoutExceptions(reason);
-        return forOwner ? text : InternalTexts.withoutProviderIds(text);
+        int mark = reason.indexOf(AdminAuditLogService.ERROR_MARK);
+        if (mark < 0) {
+            return reason;
+        }
+        String error = InternalTexts.withoutExceptions(reason.substring(mark));
+        return reason.substring(0, mark) + (forOwner ? error : InternalTexts.withoutProviderIds(error));
     }
 
     /** Reads only the foreign key, so it needs no query. */
