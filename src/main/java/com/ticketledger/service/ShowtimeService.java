@@ -63,6 +63,7 @@ public class ShowtimeService {
         if (showtime.isHidden()) {
             throw new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId));
         }
+        showtime.requireNotCancelled();
         if (showtime.getStatus() == ShowtimeStatus.DRAFT) {
             throw new ApplicationException(ErrorCode.SHOWTIME_CLOSED, Map.of("currentStatus", showtime.getStatus()));
         }

@@ -7,6 +7,6 @@ public record SeatDetails(
         @Schema(example = "F12") String name,
 
         @Schema(description = "Name of the seat type", example = "Premium")
-        String tier,
+        String seatType,
 
         Money price) {}

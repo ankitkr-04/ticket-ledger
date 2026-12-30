@@ -194,6 +194,12 @@ ticketledger:
     max-price-lines: 500 # In the price list of one cinema.
     plan-ahead: 365d # No show begins later than this from now. Catches a wrong year.
     seat-map-poll-after: 4s # So long an app waits before it asks again which seats are taken.
+    cancel-show: # The job that ends the bookings of cancelled shows.
+      interval: 1m
+      batch-size: 200 # Bookings.
+      time-budget: 1m # All jobs share one thread. What is left waits for the next run.
+      lock-at-least-for: 30s
+      lock-at-most-for: 10m
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.

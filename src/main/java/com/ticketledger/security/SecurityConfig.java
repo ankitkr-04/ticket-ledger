@@ -121,7 +121,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
                         // Here and not on each method, so that a forgotten annotation opens nothing.
-                        .requestMatchers(HttpMethod.POST, RouteConstant.ADMIN_BOOKING_PATH + "/*/refund")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                RouteConstant.ADMIN_BOOKING_PATH + "/*/refund",
+                                RouteConstant.ADMIN_SHOWTIME_PATH + "/*/cancel")
                         .access(secondFactor.shownNow("ADMIN", "OWNER"))
                         .requestMatchers(RouteConstant.ADMIN_PATH + "/**")
                         .access(secondFactor.shown("ADMIN", "OWNER"))

@@ -24,6 +24,7 @@ import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
+import com.ticketledger.domain.enums.SettlementMethod;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -104,6 +105,22 @@ public class Refund extends BaseEntity {
 
     @Column(name = "finished_at")
     private @Nullable Instant finishedAt;
+
+    /** Who paid the customer back outside of our program. Null, like the next two, if nobody had to. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "settled_by")
+    private @Nullable User settledBy;
+
+    @Column(name = "settled_at")
+    private @Nullable Instant settledAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "settled_how", length = 30)
+    private @Nullable SettlementMethod settledHow;
+
+    /** Names the payment, for example at the bank. */
+    @Column(name = "settled_reference")
+    private @Nullable String settledReference;
 
     @Version
     @Column(name = "version", nullable = false)

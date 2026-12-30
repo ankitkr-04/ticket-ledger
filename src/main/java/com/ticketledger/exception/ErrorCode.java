@@ -63,6 +63,8 @@ public enum ErrorCode {
             "The payment provider does not answer. Your seats stay held, so please try again."),
     PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
+    REFUND_NOT_OPEN_FOR_SETTLING(
+            HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),
     REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
@@ -78,12 +80,14 @@ public enum ErrorCode {
     SECOND_FACTOR_SETUP_REQUIRED(HttpStatus.FORBIDDEN, "Please set up an authenticator app for your account first"),
     SERVER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too many requests at the same time. Please try again in a moment."),
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
+    SHOWTIME_ALREADY_CANCELLED(HttpStatus.CONFLICT, "This showtime is cancelled, and that is final"),
     SHOWTIME_ALREADY_PAUSED(HttpStatus.CONFLICT, "Showtime is already paused"),
     SHOWTIME_CLOSED(HttpStatus.CONFLICT, "Showtime is not active"),
     SHOWTIME_HAS_BOOKINGS(
             HttpStatus.CONFLICT, "Somebody has booked this showtime already, so it stays as it was announced"),
     SHOWTIME_HAS_SOLD_TICKETS(
             HttpStatus.CONFLICT, "Cannot pause showtime with active sold tickets. Refund them first."),
+    SHOWTIME_IS_OVER(HttpStatus.CONFLICT, "This showtime is over already"),
     SHOWTIME_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft can be put on sale"),
     SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
     SHOWTIME_STARTED(HttpStatus.CONFLICT, "Showtime has already started"),
@@ -92,6 +96,7 @@ public enum ErrorCode {
             HttpStatus.CONFLICT,
             "The start of the show has changed, so nothing was reserved. Please check the new time."),
     THEATER_NOT_FOUND(HttpStatus.NOT_FOUND, "Theatre not found"),
+    TOO_LATE_TO_CANCEL(HttpStatus.CONFLICT, "It is too late to cancel this booking"),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please wait before you try again."),
     TOO_MANY_SEATS(HttpStatus.CONFLICT, "You cannot have so many seats in one show"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication failed"),

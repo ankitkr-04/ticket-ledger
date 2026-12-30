@@ -109,7 +109,7 @@ class ApiShapeIntegrationTest {
         assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
         assertThat(booking.at("/seats/0/name").asString()).isEqualTo(SEAT_1);
         assertThat(booking.at("/seats/1/name").asString()).isEqualTo(SEAT_2);
-        assertThat(booking.at("/seats/0").propertyNames()).containsExactlyInAnyOrder("name", "tier", "price");
+        assertThat(booking.at("/seats/0").propertyNames()).containsExactlyInAnyOrder("name", "seatType", "price");
         assertMoney(booking.get("total"));
         assertMoney(booking.at("/seats/0/price"));
     }

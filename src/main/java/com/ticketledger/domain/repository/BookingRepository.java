@@ -65,11 +65,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b.id FROM Booking b WHERE b.user.id = :userId AND b.showtime.id = :showtimeId AND b.status = 'HELD'")
     Optional<UUID> findUnpaid(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
 
-    /** Held or paid. A running refund counts, because the ticket is valid again if the refund fails. */
+    /**
+     * Held or paid. A running refund counts, because the ticket is valid again if it is refused. One that failed counts
+     * too, because the seats stay sold to this customer until a person has paid.
+     */
     @Query("""
             SELECT COUNT(bs) FROM BookingSeat bs JOIN bs.booking b
             WHERE b.user.id = :userId AND b.showtime.id = :showtimeId
-              AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED', 'REFUND_INITIATED')
+              AND b.status IN ('HELD', 'CONFIRMED', 'COMPLETED', 'REFUND_INITIATED', 'REFUND_FAILED')
             """)
     int countSeatsOf(@Param("userId") UUID userId, @Param("showtimeId") UUID showtimeId);
 

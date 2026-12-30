@@ -157,8 +157,13 @@ class SeatOwnershipIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"UPDATE showtimes SET status = 'PAUSED' WHERE id = ?", SHOW_HAS_BEGUN})
-    void latePayerIsRefundedWhenTheShowIsPausedOrHasBegun(String change) {
+    @ValueSource(
+            strings = {
+                "UPDATE showtimes SET status = 'PAUSED' WHERE id = ?",
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id = ?",
+                SHOW_HAS_BEGUN
+            })
+    void latePayerIsRefundedWhenTheShowIsNotOnSale(String change) {
         refundsWork();
         Hold anna = holdThatRanOut("anna", S1);
         jdbc.update(change, SHOWTIME);

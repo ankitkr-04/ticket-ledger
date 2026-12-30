@@ -47,7 +47,7 @@ public class AdminShowtimeController implements AdminShowtimeApi {
                     case PAUSED ->
                         showtimeService.pauseShowtime(
                                 showtimeId, Objects.requireNonNull(request.reason()), adminId, idempotencyKey);
-                    case DRAFT -> throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
+                    case DRAFT, CANCELLED -> throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
                 });
     }
 
