@@ -10,6 +10,8 @@ import java.util.function.Predicate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
@@ -25,6 +27,8 @@ import com.ticketledger.support.Logins;
 /** Goes through all endpoints that the application has, so a new one is checked without a change here. */
 @IntegrationTest
 class EndpointAccessIntegrationTest {
+
+    private static final String ID = "01937b5c-4444-7000-8000-00000000dead";
 
     private record Endpoint(HttpMethod method, String path) {}
 
@@ -53,11 +57,52 @@ class EndpointAccessIntegrationTest {
 
     @Test
     void everythingThatIsNotPublicNeedsAToken() {
-        List<Endpoint> closed = endpoints(path -> !isPublic(path));
+        List<Endpoint> closed = endpoints(path -> true).stream()
+                .filter(endpoint -> !isPublic(endpoint))
+                .toList();
 
         assertThat(closed)
                 .hasSizeGreaterThan(5)
                 .allSatisfy(endpoint -> assertThat(status(endpoint, null)).isEqualTo(401));
+    }
+
+    /** 404 while there is no such endpoint or no such row. A token that is no good must not disturb either. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/cities",
+                "/theaters",
+                "/theaters/" + ID,
+                "/movies",
+                "/movies/" + ID,
+                "/showtimes",
+                "/showtimes/" + ID,
+                "/showtimes/" + ID + "/seats",
+                "/showtimes/" + ID + "/seats/taken"
+            })
+    void whatEverybodyMaySeeIsOnlyOpenForReading(String path) {
+        assertThat(api.get(null, "/api/v1" + path).status()).isNotIn(401, 403);
+        assertThat(api.get("not-a-token", "/api/v1" + path).status()).isNotIn(401, 403);
+        for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+            assertThat(api.send(method, null, "/api/v1" + path, null).status())
+                    .as("%s", method)
+                    .isEqualTo(401);
+        }
+    }
+
+    /** What is added there later is closed until somebody opens it. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/cities/Pune",
+                "/theaters/" + ID + "/screens",
+                "/movies/" + ID + "/reviews",
+                "/showtimes/" + ID + "/bookings",
+                "/showtimes/" + ID + "/seats/held",
+                "/showtimes/" + ID + "/seats/taken/names"
+            })
+    void pathsBesideThePublicOnesNeedAToken(String path) {
+        assertThat(api.get(null, "/api/v1" + path).status()).isEqualTo(401);
     }
 
     @Test
@@ -103,7 +148,7 @@ class EndpointAccessIntegrationTest {
             String token = logins.tokenOf(role);
             jdbc.update("UPDATE sessions SET second_factor_at = NULL, half_open = TRUE");
 
-            assertThat(endpoints(path -> !isPublic(path) && !open.contains(path)))
+            assertThat(endpoints(path -> !open.contains(path)).stream().filter(endpoint -> !isPublic(endpoint)))
                     .hasSizeGreaterThan(20)
                     .allSatisfy(endpoint -> assertThat(refusal(endpoint, token)).isEqualTo("SECOND_FACTOR_REQUIRED"));
             assertThat(api.get(token, "/api/v1/forgotten").code())
@@ -187,8 +232,14 @@ class EndpointAccessIntegrationTest {
         return found;
     }
 
-    private static boolean isPublic(String path) {
+    private static boolean isPublic(Endpoint endpoint) {
+        return matches(SecurityConfig.PUBLIC_PATHS, endpoint.path())
+                || (endpoint.method().equals(HttpMethod.GET)
+                        && matches(SecurityConfig.PUBLIC_TO_READ, endpoint.path()));
+    }
+
+    private static boolean matches(String[] patterns, String path) {
         var matcher = new AntPathMatcher();
-        return Arrays.stream(SecurityConfig.PUBLIC_PATHS).anyMatch(pattern -> matcher.match(pattern, path));
+        return Arrays.stream(patterns).anyMatch(pattern -> matcher.match(pattern, path));
     }
 }

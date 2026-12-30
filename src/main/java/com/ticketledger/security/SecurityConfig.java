@@ -60,6 +60,19 @@ public class SecurityConfig {
         "/v3/api-docs/**",
     };
 
+    /** Only GET. Each path is written out, so that a new one below them is not open by accident. */
+    static final String[] PUBLIC_TO_READ = {
+        RouteConstant.CITY_PATH,
+        RouteConstant.THEATER_PATH,
+        RouteConstant.THEATER_PATH + "/{id}",
+        RouteConstant.MOVIE_PATH,
+        RouteConstant.MOVIE_PATH + "/{id}",
+        RouteConstant.SHOWTIME_PATH,
+        RouteConstant.SHOWTIME_PATH + "/{id}",
+        RouteConstant.SHOWTIME_PATH + "/{id}/seats",
+        RouteConstant.SHOWTIME_PATH + "/{id}/seats/taken",
+    };
+
     private static final String[] DANGEROUS_FOR_THE_ACCOUNT = {
         RouteConstant.AUTH_PATH + "/password",
         RouteConstant.AUTH_PATH + "/authenticator",
@@ -74,7 +87,8 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain publicChain(HttpSecurity http) {
-        return stateless(http.securityMatcher(PUBLIC_PATHS))
+        return stateless(http.securityMatchers(requests ->
+                        requests.requestMatchers(PUBLIC_PATHS).requestMatchers(HttpMethod.GET, PUBLIC_TO_READ)))
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .build();
     }
