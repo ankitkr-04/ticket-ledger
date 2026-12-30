@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -51,13 +52,19 @@ public class RequestSizeFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        boolean webhook = request.getRequestURI().startsWith(RouteConstant.WEBHOOK_PATH + "/");
-        long limit = (webhook ? properties.maxWebhookSize() : properties.maxSize()).toBytes();
+        long limit = limitFor(request.getRequestURI()).toBytes();
         if (request.getContentLengthLong() > limit) {
             exceptionResolver.resolveException(request, response, null, tooLarge(request, limit));
             return;
         }
         chain.doFilter(new LimitedRequest(request, limit), response);
+    }
+
+    private DataSize limitFor(String path) {
+        if (path.startsWith(RouteConstant.WEBHOOK_PATH + "/")) {
+            return properties.maxWebhookSize();
+        }
+        return path.startsWith(RouteConstant.ADMIN_PATH + "/") ? properties.maxAdminSize() : properties.maxSize();
     }
 
     /** Logged with the path, because a webhook that we refuse can be a payment that we never hear about. */

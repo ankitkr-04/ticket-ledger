@@ -1,8 +1,11 @@
 package com.ticketledger.config;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
@@ -12,11 +15,25 @@ import org.springframework.validation.annotation.Validated;
 
 import com.ticketledger.domain.enums.PaymentProvider;
 
-/** @param provider gets each new payment; the ones before stay where they are */
+/**
+ * @param provider gets each new payment; the ones before stay where they are
+ * @param minimumAmount lowest price of a seat; high enough that the provider never refuses it as too small
+ * @param maximumAmount highest price of a seat
+ */
 @Validated
 @ConfigurationProperties("ticketledger.payment")
 public record PaymentProperties(
-        @NotNull PaymentProvider provider, @NotNull @Valid FollowUp followUp) {
+        @NotNull PaymentProvider provider,
+
+        @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal minimumAmount,
+
+        @NotNull @Positive @Digits(integer = 8, fraction = 2) BigDecimal maximumAmount,
+
+        @NotNull @Valid FollowUp followUp) {
+
+    @AssertTrue(message = "must not be above the maximum amount") boolean isMinimumAmountBelowMaximum() {
+        return minimumAmount == null || maximumAmount == null || minimumAmount.compareTo(maximumAmount) <= 0;
+    }
 
     /**
      * @param interval pause between two runs of the job that asks about payments whose hold has ended

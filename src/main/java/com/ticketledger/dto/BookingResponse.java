@@ -32,8 +32,8 @@ public record BookingResponse(
                 .map(bookingSeat -> new SeatDetails(
                         bookingSeat.getSeat().getId(),
                         bookingSeat.getSeat().getSeatRow(),
-                        bookingSeat.getSeat().getSeatNumber(),
-                        bookingSeat.getSeat().getTier().getName(),
+                        String.valueOf(bookingSeat.getSeat().getSeatNumber()),
+                        bookingSeat.getSeat().getSeatType().getName(),
                         new Money(bookingSeat.getPriceAtBooking(), currency)))
                 .toList();
 

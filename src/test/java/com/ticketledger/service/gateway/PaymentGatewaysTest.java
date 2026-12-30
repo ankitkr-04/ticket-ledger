@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 
@@ -35,6 +36,9 @@ class PaymentGatewaysTest {
 
     private static PaymentProperties newPaymentsGoTo(String provider) {
         return new PaymentProperties(
-                PaymentProvider.valueOf(provider), new PaymentProperties.FollowUp(ANY, 1, ANY, ANY, ANY, ANY, ANY));
+                PaymentProvider.valueOf(provider),
+                BigDecimal.ONE,
+                BigDecimal.TEN,
+                new PaymentProperties.FollowUp(ANY, 1, ANY, ANY, ANY, ANY, ANY));
     }
 }

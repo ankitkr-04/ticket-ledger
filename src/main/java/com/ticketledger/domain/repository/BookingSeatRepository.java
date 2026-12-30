@@ -17,10 +17,10 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Bookin
 
     /** With all that an answer shows, in one query. */
     @Query("""
-            SELECT bs FROM BookingSeat bs JOIN FETCH bs.seat s JOIN FETCH s.tier
-            WHERE bs.booking.id = :bookingId ORDER BY s.seatRow, s.seatNumber
+            SELECT bs FROM BookingSeat bs JOIN FETCH bs.seat s JOIN FETCH s.seatType
+            WHERE bs.booking.id = :bookingId ORDER BY LENGTH(s.seatRow), s.seatRow, s.seatNumber
             """)
-    List<BookingSeat> findWithSeatAndTier(@Param("bookingId") UUID bookingId);
+    List<BookingSeat> findWithSeatAndType(@Param("bookingId") UUID bookingId);
 
     /** Also the seats that the booking has lost since. */
     @Query("SELECT bs.seat.id FROM BookingSeat bs WHERE bs.booking.id = :bookingId")

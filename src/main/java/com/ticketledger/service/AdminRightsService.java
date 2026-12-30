@@ -83,7 +83,7 @@ public class AdminRightsService {
         if (user.getRole() != UserRole.ADMIN && !userId.equals(ownerId)) {
             throw new ApplicationException(ErrorCode.USER_IS_NOT_ADMIN);
         }
-        requireTheater(theaterId);
+        requireTheater(theaterRepository.findVisibleId(theaterId).isPresent(), theaterId);
         giveMissing(user, Set.of(theaterId), ownerId);
     }
 
@@ -91,7 +91,8 @@ public class AdminRightsService {
     @Transactional
     public void take(UUID theaterId, UUID userId, UUID ownerId) {
         User user = lockUser(userId);
-        requireTheater(theaterId);
+        // Also if it is hidden: the person could still pay money back there.
+        requireTheater(theaterRepository.existsById(theaterId), theaterId);
         accessRepository.findActiveOfUser(userId).stream()
                 .filter(access -> access.getTheater().getId().equals(theaterId))
                 .forEach(access -> {
@@ -121,7 +122,7 @@ public class AdminRightsService {
                 .map(access -> access.getTheater().getId())
                 .collect(Collectors.toSet());
         var given = new ArrayList<Theater>();
-        for (Theater theater : theaterRepository.findAllById(theaterIds)) {
+        for (Theater theater : theaterRepository.findAllVisible(theaterIds)) {
             if (existing.contains(theater.getId())) {
                 continue;
             }
@@ -157,8 +158,8 @@ public class AdminRightsService {
                 .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND, Map.of("userId", userId)));
     }
 
-    private void requireTheater(UUID theaterId) {
-        if (!theaterRepository.existsById(theaterId)) {
+    private static void requireTheater(boolean exists, UUID theaterId) {
+        if (!exists) {
             throw new ApplicationException(ErrorCode.THEATER_NOT_FOUND, Map.of("missingIds", List.of(theaterId)));
         }
     }

@@ -16,6 +16,14 @@ public record ApiCalls(RestTestClient client) {
         public String code() {
             return body == null ? null : body.path("code").asString();
         }
+
+        public String id() {
+            return body.path("id").asString();
+        }
+
+        public long version() {
+            return body.path("version").asLong();
+        }
     }
 
     public Answer get(String token, String path) {
@@ -28,6 +36,14 @@ public record ApiCalls(RestTestClient client) {
 
     public Answer put(String token, String path) {
         return send(HttpMethod.PUT, token, path, null);
+    }
+
+    public Answer put(String token, String path, Object body) {
+        return send(HttpMethod.PUT, token, path, body);
+    }
+
+    public Answer patch(String token, String path, Object body) {
+        return send(HttpMethod.PATCH, token, path, body);
     }
 
     public Answer delete(String token, String path) {

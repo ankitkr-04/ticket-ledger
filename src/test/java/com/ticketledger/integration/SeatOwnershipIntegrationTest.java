@@ -65,7 +65,7 @@ class SeatOwnershipIntegrationTest {
     private static final UUID S2 = UUID.fromString("88888888-8888-8888-8888-888888888882");
     private static final UUID SEAT_OF_ANOTHER_SHOW = UUID.fromString("01937b5c-a555-7000-8000-555555555551");
     private static final String SHOW_HAS_BEGUN =
-            "UPDATE showtimes SET start_time = now() - interval '5 minutes', end_time = now() + interval '1 hour' WHERE id = ?";
+            "UPDATE showtimes SET start_time = now() - interval '5 minutes', end_time = now() + interval '1 hour', free_at = now() + interval '1 hour' WHERE id = ?";
     private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     @Autowired

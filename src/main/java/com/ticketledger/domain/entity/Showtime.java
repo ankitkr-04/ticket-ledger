@@ -6,11 +6,10 @@ import java.util.Map;
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
+import com.ticketledger.domain.enums.MovieFormat;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -21,8 +20,6 @@ import lombok.Setter;
 
 @Entity
 @Table(name = "showtimes")
-@SQLDelete(sql = "UPDATE showtimes SET deleted_at = NOW() WHERE id = ?")
-@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -42,20 +39,36 @@ public class Showtime extends SoftDeletableEntity {
     @Column(name = "end_time", nullable = false)
     private Instant endTime;
 
+    /** When the next show may begin: the end and the break of the cinema. */
+    @Column(name = "free_at", nullable = false)
+    private Instant freeAt;
+
+    @Column(nullable = false, length = 50)
+    private String language;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MovieFormat format;
+
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "showtime_status")
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    private ShowtimeStatus status = ShowtimeStatus.ACTIVE;
+    private ShowtimeStatus status = ShowtimeStatus.DRAFT;
 
     public boolean isBookable() {
-        return status == ShowtimeStatus.ACTIVE && !hasStarted();
+        return status == ShowtimeStatus.ACTIVE && !isHidden() && !hasStarted();
     }
 
-    private boolean hasStarted() {
+    public boolean hasStarted() {
         return startTime.isBefore(Instant.now());
     }
 
     public void checkBookable() {
+        // A customer hears nothing of a draft, and nothing of a show that was deleted.
+        if (isHidden() || status == ShowtimeStatus.DRAFT) {
+            throw new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", getId()));
+        }
+
         if (this.status != ShowtimeStatus.ACTIVE) {
             throw new ApplicationException(ErrorCode.SHOWTIME_CLOSED, Map.of("currentStatus", status));
         }

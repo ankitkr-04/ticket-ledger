@@ -28,4 +28,12 @@ public interface AdminTheaterAccessRepository extends JpaRepository<AdminTheater
             ORDER BY t.name, t.id
             """)
     List<AdminTheaterAccess> findActiveWithTheater(@Param("userIds") Collection<UUID> userIds);
+
+    /** Without cinemas that are hidden, although the right for refunds there goes on. */
+    @Query("""
+            SELECT a FROM AdminTheaterAccess a JOIN FETCH a.theater t
+            WHERE a.user.id = :userId AND a.revokedAt IS NULL AND t.deletedAt IS NULL
+            ORDER BY t.name, t.id
+            """)
+    List<AdminTheaterAccess> findActiveInVisibleTheaters(@Param("userId") UUID userId);
 }

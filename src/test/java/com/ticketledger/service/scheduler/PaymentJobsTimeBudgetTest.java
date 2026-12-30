@@ -41,7 +41,10 @@ class PaymentJobsTimeBudgetTest {
     private final BookingPaymentService paymentService = mock(BookingPaymentService.class);
     private final BookingExpirationService expirationService = mock(BookingExpirationService.class);
     private final PaymentProperties paymentProperties = new PaymentProperties(
-            PaymentProvider.STRIPE, new PaymentProperties.FollowUp(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY));
+            PaymentProvider.STRIPE,
+            BigDecimal.ONE,
+            BigDecimal.TEN,
+            new PaymentProperties.FollowUp(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY));
     private final PaymentGateways gateways = new PaymentGateways(Map.of("STRIPE", gateway), paymentProperties);
 
     @BeforeEach
@@ -62,7 +65,6 @@ class PaymentJobsTimeBudgetTest {
         when(repository.findEndedHolds(any(), any(), any())).thenReturn(List.of(slow, tooLate, mayWait, neverOpened));
         BookingProperties properties = new BookingProperties(
                 ANY,
-                BigDecimal.TEN,
                 Currency.getInstance("INR"),
                 ANY,
                 new BookingProperties.Cleanup(ANY, ANY, ANY, TIME_BUDGET, ANY, ANY));

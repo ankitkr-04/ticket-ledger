@@ -30,8 +30,14 @@ public final class Pages {
 
     /** @param found what a query with {@link #LIMIT} has found */
     public static <E, R> ListResponse<R> answer(List<E> found, Function<E, UUID> id, Function<E, R> toResponse) {
+        return answerWithCursor(found, row -> id.apply(row).toString(), toResponse);
+    }
+
+    /** For a list in another order, whose cursor has to say more than an ID. */
+    public static <E, R> ListResponse<R> answerWithCursor(
+            List<E> found, Function<E, String> cursor, Function<E, R> toResponse) {
         List<E> page = found.subList(0, Math.min(SIZE, found.size()));
-        String next = found.size() > SIZE ? id.apply(page.getLast()).toString() : null;
+        String next = found.size() > SIZE ? cursor.apply(page.getLast()) : null;
         return new ListResponse<>(page.stream().map(toResponse).toList(), next);
     }
 }

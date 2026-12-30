@@ -66,4 +66,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.showtime.id = :showtimeId AND b.status = 'HELD' ORDER BY b.id")
     List<Booking> findHeldBookingsByShowtimeIdWithLock(@Param("showtimeId") UUID showtimeId);
+
+    /** In any state: also a hold that has ended was a promise about this show. */
+    boolean existsByShowtimeId(UUID showtimeId);
 }

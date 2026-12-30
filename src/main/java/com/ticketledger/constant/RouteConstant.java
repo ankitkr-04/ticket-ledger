@@ -11,8 +11,14 @@ public final class RouteConstant {
     public static final String BOOKING_PATH = API_BASE + "/bookings";
     public static final String ADMIN_PATH = API_BASE + "/admin";
     public static final String ADMIN_BOOKING_PATH = ADMIN_PATH + "/bookings";
+    public static final String ADMIN_THEATER_PATH = ADMIN_PATH + "/theaters";
+    public static final String ADMIN_SCREEN_PATH = ADMIN_PATH + "/screens";
+    public static final String ADMIN_MOVIE_PATH = ADMIN_PATH + "/movies";
     public static final String ADMIN_SHOWTIME_PATH = ADMIN_PATH + "/showtimes";
     public static final String OWNER_PATH = API_BASE + "/owner";
+    public static final String OWNER_THEATER_PATH = OWNER_PATH + "/theaters";
+    public static final String OWNER_MOVIE_PATH = OWNER_PATH + "/movies";
+    public static final String ME_PATH = API_BASE + "/me";
     public static final String INVITATION_PATH = API_BASE + "/invitations";
     public static final String WEBHOOK_PATH = API_BASE + "/webhooks";
 

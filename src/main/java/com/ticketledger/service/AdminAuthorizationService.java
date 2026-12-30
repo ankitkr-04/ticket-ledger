@@ -11,7 +11,9 @@ import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.BookingRepository;
+import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
+import com.ticketledger.domain.repository.TheaterRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.context.BookingRequestContext;
@@ -31,12 +33,34 @@ import lombok.extern.slf4j.Slf4j;
 public class AdminAuthorizationService {
 
     private final AdminTheaterAccessRepository adminTheaterAccessRepository;
+    private final TheaterRepository theaterRepository;
+    private final ScreenRepository screenRepository;
     private final ShowtimeRepository showtimeRepository;
     private final BookingRepository bookingRepository;
     private final BookingRequestContext requestContext;
     private final SecurityEvents securityEvents;
 
     /** @return the ID of the caller */
+    public UUID requireForTheater(TheaterAction action, UUID theaterId) {
+        return require(
+                action,
+                theaterRepository.findVisibleId(theaterId),
+                () -> new ApplicationException(ErrorCode.THEATER_NOT_FOUND, Map.of("theaterId", theaterId)));
+    }
+
+    /** @return the ID of the caller */
+    public UUID requireForScreen(TheaterAction action, UUID screenId) {
+        return require(
+                action,
+                screenRepository.findTheaterIdOfVisible(screenId),
+                () -> new ApplicationException(ErrorCode.SCREEN_NOT_FOUND, Map.of("screenId", screenId)));
+    }
+
+    /**
+     * Also in a theatre that is hidden, because its customers can still get their money back.
+     *
+     * @return the ID of the caller
+     */
     public UUID requireForBooking(TheaterAction action, UUID bookingId) {
         return require(
                 action,
@@ -48,7 +72,7 @@ public class AdminAuthorizationService {
     public UUID requireForShowtime(TheaterAction action, UUID showtimeId) {
         return require(
                 action,
-                showtimeRepository.findTheaterIdById(showtimeId),
+                showtimeRepository.findTheaterIdOfVisible(showtimeId),
                 () -> new ApplicationException(ErrorCode.SHOWTIME_NOT_FOUND, Map.of("showtimeId", showtimeId)));
     }
 

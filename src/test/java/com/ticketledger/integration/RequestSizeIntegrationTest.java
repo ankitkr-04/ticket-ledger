@@ -72,6 +72,14 @@ class RequestSizeIntegrationTest {
         assertThat(answer.body()).contains("INVALID_WEBHOOK_SIGNATURE");
     }
 
+    /** 401, because the login is missing: the size alone would have been fine. */
+    @ParameterizedTest
+    @CsvSource({"255, 401", "257, 413"})
+    void adminsMaySendAWholeSeatPlan(int kilobytes, int status) throws Exception {
+        assertThat(post("/api/v1/admin/theaters", kilobytes * 1024, true).statusCode())
+                .isEqualTo(status);
+    }
+
     /** The body never ends, so there is an answer only if nobody reads all of it before the request is refused. */
     @ParameterizedTest
     @CsvSource({

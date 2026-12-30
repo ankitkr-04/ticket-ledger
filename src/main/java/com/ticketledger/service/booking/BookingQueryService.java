@@ -34,7 +34,7 @@ public class BookingQueryService {
                         () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
         return BookingResponse.fromEntity(
                 booking,
-                bookingSeatRepository.findWithSeatAndTier(bookingId),
+                bookingSeatRepository.findWithSeatAndType(bookingId),
                 paymentRepository.findOpenedByUs(bookingId).orElseThrow());
     }
 }
