@@ -1,0 +1,124 @@
+package com.ticketledger.api;
+
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import com.ticketledger.api.docs.ApiError;
+import com.ticketledger.config.OpenApiConfig;
+import com.ticketledger.constant.RouteConstant;
+import com.ticketledger.dto.ChangeSeatTypeRequest;
+import com.ticketledger.dto.ChangeTheaterRulesRequest;
+import com.ticketledger.dto.CreateScreenRequest;
+import com.ticketledger.dto.CreateSeatTypeRequest;
+import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.ScreenResponse;
+import com.ticketledger.dto.SeatTypeResponse;
+import com.ticketledger.dto.TheaterResponse;
+import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.security.AuthenticatedUser;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@Tag(name = "Admin")
+@SecurityRequirement(name = OpenApiConfig.BEARER)
+@RequestMapping(RouteConstant.ADMIN_THEATER_PATH)
+public interface AdminTheaterApi {
+
+    String NO_ACCESS = "the theatre is unknown, or you have no access to it";
+    String OUTDATED = "somebody has changed it since you read it";
+
+    @Operation(summary = "List your theatres", description = "Newest first, at most 100 at a time.")
+    @GetMapping
+    ResponseEntity<ListResponse<TheaterResponse>> listTheaters(
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor,
+            @Parameter(hidden = true) AuthenticatedUser currentUser);
+
+    @Operation(summary = "Read a theatre")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @GetMapping("/{theaterId}")
+    ResponseEntity<TheaterResponse> getTheater(@PathVariable UUID theaterId);
+
+    @Operation(
+            summary = "Change the rules of a theatre",
+            description = "The break after a show, the most seats per booking, and until when customers can cancel. A "
+                    + "missing field stays as it is; null goes back to the default of the platform. Name and address "
+                    + "belong to the owner.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = OUTDATED)
+    @PatchMapping("/{theaterId}")
+    ResponseEntity<TheaterResponse> changeTheaterRules(
+            @PathVariable UUID theaterId, @Valid @RequestBody ChangeTheaterRulesRequest request);
+
+    @Operation(summary = "List the screens of a theatre", description = "Newest first, at most 100 at a time.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @GetMapping("/{theaterId}/screens")
+    ResponseEntity<ListResponse<ScreenResponse>> listScreens(
+            @PathVariable UUID theaterId,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+
+    @Operation(summary = "Create a screen", description = "Without seats. Save its seat plan next.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.NAME_TAKEN, when = "the theatre already has a screen with this name")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/{theaterId}/screens")
+    ResponseEntity<ScreenResponse> createScreen(
+            @PathVariable UUID theaterId, @Valid @RequestBody CreateScreenRequest request);
+
+    @Operation(
+            summary = "List the seat types of a theatre",
+            description = "For example Premium and Regular. Newest first, at most 100 at a time.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @GetMapping("/{theaterId}/seat-types")
+    ResponseEntity<ListResponse<SeatTypeResponse>> listSeatTypes(
+            @PathVariable UUID theaterId,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+
+    @Operation(summary = "Create a seat type")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.NAME_TAKEN, when = "the theatre already has a seat type with this name")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/{theaterId}/seat-types")
+    ResponseEntity<SeatTypeResponse> createSeatType(
+            @PathVariable UUID theaterId, @Valid @RequestBody CreateSeatTypeRequest request);
+
+    @Operation(
+            summary = "Rename a seat type",
+            description = "Shows and bookings that exist have the new name too. A missing name stays as it is.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SEAT_TYPE_NOT_FOUND, when = "this theatre has no such seat type")
+    @ApiError(value = ErrorCode.VERSION_OUTDATED, when = OUTDATED)
+    @ApiError(value = ErrorCode.NAME_TAKEN, when = "the theatre already has a seat type with this name")
+    @PatchMapping("/{theaterId}/seat-types/{seatTypeId}")
+    ResponseEntity<SeatTypeResponse> changeSeatType(
+            @PathVariable UUID theaterId,
+            @PathVariable UUID seatTypeId,
+            @Valid @RequestBody ChangeSeatTypeRequest request);
+
+    @Operation(
+            summary = "Delete a seat type",
+            description =
+                    "Shows and bookings that exist keep it. Take it out of the seat plans and the price list first.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.SEAT_TYPE_NOT_FOUND, when = "this theatre has no such seat type")
+    @ApiError(value = ErrorCode.SEAT_TYPE_IN_USE, when = "a seat plan or a line of the price list has it")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/{theaterId}/seat-types/{seatTypeId}")
+    ResponseEntity<Void> deleteSeatType(@PathVariable UUID theaterId, @PathVariable UUID seatTypeId);
+}

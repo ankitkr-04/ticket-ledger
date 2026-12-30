@@ -4,6 +4,7 @@ import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomize
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.type.LogicalType;
@@ -20,5 +21,11 @@ public class JsonConfig {
                         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail)
                         .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
                         .setCoercion(CoercionInputShape.Float, CoercionAction.Fail));
+    }
+
+    /** Otherwise a field of a PATCH that was not sent looks like one that was sent as null, and would be emptied. */
+    @Bean
+    public JsonMapperBuilderCustomizer missingIsNotNull() {
+        return mapper -> mapper.enable(DeserializationFeature.USE_NULL_FOR_MISSING_REFERENCE_VALUES);
     }
 }
