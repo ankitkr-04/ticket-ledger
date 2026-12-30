@@ -3,10 +3,10 @@ package com.ticketledger.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -114,8 +114,8 @@ class TicketCancellationIntegrationTest {
     @CsvSource({
         ", 180, 1, Asia/Kolkata, true",
         ", 180, -1, Asia/Kolkata, false",
-        "26, 1560, 1, Asia/Kolkata, true",
-        "26, 1560, -1, Asia/Kolkata, false",
+        "30, 1800, 1, Asia/Kolkata, true",
+        "30, 1800, -1, Asia/Kolkata, false",
         "0, 0, 1, America/New_York, true",
         "0, 0, -1, America/New_York, false",
         ", 180, 1, Pacific/Kiritimati, true",
@@ -189,15 +189,17 @@ class TicketCancellationIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void refusedRefundNeedsAPersonIfTheTicketIsWorthNothingAnyMore(boolean showIsCancelled) {
-        when(gateway.refund(any())).thenAnswer(call -> {
-            if (showIsCancelled) {
-                cancelShowInTheTableOnly();
-            } else {
-                jdbc.update("UPDATE refunds SET created_at = now() - interval '10 minutes'");
-                bookings.showBeganMinutesAgo(5);
-            }
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.FAILED);
-        });
+        doAnswer(call -> {
+                    if (showIsCancelled) {
+                        cancelShowInTheTableOnly();
+                    } else {
+                        jdbc.update("UPDATE refunds SET created_at = now() - interval '10 minutes'");
+                        bookings.showBeganMinutesAgo(5);
+                    }
+                    return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.FAILED);
+                })
+                .when(gateway)
+                .refund(any());
         Ticket ticket = bookings.ticket();
 
         cancel(ticket);
@@ -336,11 +338,10 @@ class TicketCancellationIntegrationTest {
     }
 
     private void showBeginsIn(int minutes) {
-        jdbc.update(
-                "UPDATE showtimes SET start_time = now() + make_interval(mins => ?),"
-                        + " end_time = now() + interval '3 days', free_at = now() + interval '3 days' WHERE id = ?",
-                minutes,
-                PaidBookings.SHOWTIME);
+        jdbc.update("""
+                UPDATE showtimes SET start_time = t, end_time = t + interval '1 hour', free_at = t + interval '1 hour'
+                FROM (SELECT now() + make_interval(mins => ?) AS t) begin WHERE id = ?
+                """, minutes, PaidBookings.SHOWTIME);
     }
 
     private void cancelShowInTheTableOnly() {

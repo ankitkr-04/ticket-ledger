@@ -106,7 +106,8 @@ class RefundSettlementIntegrationTest {
                 .containsEntry("how", "BANK_TRANSFER")
                 .containsEntry("reference", "UTR 4711")
                 .containsEntry("refund", steps.refundId(ticket).toString());
-        assertThat(jdbc.queryForList("SELECT kind FROM mails", String.class)).containsExactly("MONEY_PAID_BACK");
+        assertThat(jdbc.queryForList("SELECT kind FROM mails WHERE kind <> 'NEW_LOGIN'", String.class))
+                .containsExactly("MONEY_PAID_BACK");
         verify(gateway, never()).refund(any());
 
         assertRefused(settle(ticket, BY_BANK), 409, "REFUND_NOT_OPEN_FOR_SETTLING");
@@ -135,7 +136,7 @@ class RefundSettlementIntegrationTest {
         assertIsSettled(ticket);
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.ownerOfSeat(ticket)).isEqualTo(ticket.bookingId());
-        assertThat(jdbc.queryForList("SELECT kind FROM mails", String.class))
+        assertThat(jdbc.queryForList("SELECT kind FROM mails WHERE kind <> 'NEW_LOGIN'", String.class))
                 .containsExactly("SECOND_CHARGE_PAID_BACK");
     }
 

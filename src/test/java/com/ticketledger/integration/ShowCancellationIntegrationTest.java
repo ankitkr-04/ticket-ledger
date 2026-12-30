@@ -163,8 +163,8 @@ class ShowCancellationIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "a draft, 'status = ''DRAFT''', SHOWTIME_CLOSED",
-        "over, 'start_time = now() - interval ''2 hours'', end_time = now() - interval ''1 second''', SHOWTIME_IS_OVER",
-        "running, 'start_time = now() - interval ''2 hours'', end_time = now() + interval ''1 minute''', ",
+        "over, 'start_time = now() - interval ''2 hours'', end_time = now() - interval ''1 second'', free_at = now()', SHOWTIME_IS_OVER",
+        "running, 'start_time = now() - interval ''2 hours'', end_time = now() + interval ''1 minute'', free_at = now() + interval ''1 minute''', ",
         "paused, 'status = ''PAUSED''', "
     })
     void showCanBeCancelledFromItsSaleToItsEnd(String name, String change, String refusal) {
