@@ -54,7 +54,7 @@ class AdminSecurityIntegrationTest {
                 .expectBody()
                 .jsonPath("$.code")
                 .isEqualTo("SHOWTIME_NOT_FOUND");
-        AdminRefundRequest refundRequest = new AdminRefundRequest("Malicious Refund");
+        AdminRefundRequest refundRequest = new AdminRefundRequest("Malicious Refund", null);
 
         restClient
                 .post()

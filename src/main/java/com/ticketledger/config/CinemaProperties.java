@@ -1,6 +1,7 @@
 package com.ticketledger.config;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -14,6 +15,7 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.Theater;
 
 /**
@@ -67,9 +69,14 @@ public record CinemaProperties(
         return own == null ? cancelBefore : own;
     }
 
+    /** The last moment in which customers can cancel. */
+    public Instant cancellableUntil(Showtime show) {
+        return show.getStartTime().minus(cancelBeforeOf(show.getScreen().getTheater()));
+    }
+
     /**
      * @param interval pause between two runs
-     * @param batchSize most bookings handled in one run
+     * @param batchSize most bookings ended in one run, not counting those that fail
      * @param timeBudget after this time a run starts with no further booking, because the other jobs wait for the same
      *     thread
      * @param lockAtLeastFor shortest time one server keeps the job lock

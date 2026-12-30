@@ -60,9 +60,10 @@ public enum ErrorCode {
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "No matching payment found"),
     PAYMENT_PROVIDER_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
-            "The payment provider does not answer. Your seats stay held, so please try again."),
+            "The payment provider gives no clear answer. Nothing has changed, so please try again."),
     PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
+    REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "Refund not found"),
     REFUND_NOT_OPEN_FOR_SETTLING(
             HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),
     REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
@@ -88,7 +89,7 @@ public enum ErrorCode {
     SHOWTIME_HAS_SOLD_TICKETS(
             HttpStatus.CONFLICT, "Cannot pause showtime with active sold tickets. Refund them first."),
     SHOWTIME_IS_OVER(HttpStatus.CONFLICT, "This showtime is over already"),
-    SHOWTIME_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft can be put on sale"),
+    SHOWTIME_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft or a paused showtime can be put on sale"),
     SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
     SHOWTIME_STARTED(HttpStatus.CONFLICT, "Showtime has already started"),
     SHOWTIMES_OVERLAP(HttpStatus.CONFLICT, "Another showtime uses this screen at that time"),

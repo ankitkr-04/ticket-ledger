@@ -20,6 +20,7 @@ import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
+import com.ticketledger.domain.enums.SettlementMethod;
 import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.UserRepository;
 
@@ -41,8 +42,10 @@ public class AdminAuditLogService {
     private final AdminProperties adminProperties;
     private final JsonMapper jsonMapper;
 
-    public void logShowtimePaused(Showtime showtime, UUID adminId, String reason, UUID idempotencyKey) {
-        AdminAuditLog entry = newEntry(adminId, AdminLogAction.PAUSE_SHOWTIME, reason);
+    /** For a change that customers notice, so the admin has to give a reason. */
+    public void logShowtimeStopped(
+            AdminLogAction action, Showtime showtime, UUID adminId, String reason, UUID idempotencyKey) {
+        AdminAuditLog entry = newEntry(adminId, action, reason);
         entry.setShowtime(showtime);
         entry.setTheater(showtime.getScreen().getTheater());
         entry.setIdempotencyKey(idempotencyKey.toString());
@@ -116,6 +119,25 @@ public class AdminAuditLogService {
                 : AdminLogAction.REFUND;
         AdminAuditLog entry = startedByAdminOr(refund, action);
         entry.setProviderRefundId(providerRefundId);
+        entry.finish(AdminLogStatus.COMPLETED);
+        adminAuditLogRepository.save(entry);
+    }
+
+    /**
+     * Who has paid the customer, how, and what names that payment. Admins of the cinema read the log too, and they do
+     * not see IDs of the provider, so such a reference stands only in the refund.
+     */
+    public void logRefundSettled(Refund refund, UUID ownerId) {
+        AdminAuditLog entry =
+                newBookingEntry(refund.getBooking(), ownerId, AdminLogAction.SETTLE_REFUND, refund.getReason());
+        entry.setProvider(refund.getPayment().getProvider());
+        ObjectNode details = jsonMapper.createObjectNode();
+        details.put("refundId", refund.getId().toString());
+        details.put("how", String.valueOf(refund.getSettledHow()));
+        if (refund.getSettledHow() != SettlementMethod.PROVIDER_DASHBOARD && refund.getSettledReference() != null) {
+            details.put("reference", refund.getSettledReference());
+        }
+        entry.setDetails(details);
         entry.finish(AdminLogStatus.COMPLETED);
         adminAuditLogRepository.save(entry);
     }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,6 +120,32 @@ class ShowtimeRaceIntegrationTest {
         }
         assertThat(count("bookings b JOIN showtimes s ON s.id = b.showtime_id WHERE s.deleted_at IS NOT NULL"))
                 .isZero();
+    }
+
+    @Test
+    void nobodyKeepsAHoldInACancelledShow() throws Exception {
+        for (int round = 1; round <= ROUNDS; round++) {
+            String show = cinema.onSale(inDays(round));
+
+            List<Answer> answers =
+                    AtOnce.run(List.of(() -> cinema.book(show, "A1"), () -> cinema.cancel(show, "Projector")));
+
+            Answer booked = answers.getFirst();
+            assertThat(answers.getLast().status()).isEqualTo(200);
+            int waiting = answers.getLast().body().path("waitingBookings").asInt();
+            if (booked.status() == 201) {
+                assertThat(waiting).isEqualTo(1);
+            } else {
+                assertThat(booked.code()).isEqualTo("SHOWTIME_CLOSED");
+                assertThat(waiting).isZero();
+            }
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .untilAsserted(
+                            () -> assertThat(cinema.seatsThatAreNotFree(show)).isEmpty());
+            assertThat(count("bookings WHERE status = 'HELD' AND showtime_id = '" + show + "'"))
+                    .isZero();
+        }
     }
 
     @Test

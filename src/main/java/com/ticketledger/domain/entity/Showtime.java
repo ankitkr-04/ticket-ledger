@@ -67,6 +67,17 @@ public class Showtime extends SoftDeletableEntity {
     @Column(name = "cancel_reason", length = 500)
     private @Nullable String cancelReason;
 
+    /** The three fields belong together, and the database checks it. */
+    public void cancel(String reason) {
+        status = ShowtimeStatus.CANCELLED;
+        cancelledAt = Instant.now();
+        cancelReason = reason;
+    }
+
+    public boolean isCancelled() {
+        return status == ShowtimeStatus.CANCELLED;
+    }
+
     public boolean isBookable() {
         return status == ShowtimeStatus.ACTIVE && !isHidden() && !hasStarted();
     }
@@ -77,7 +88,7 @@ public class Showtime extends SoftDeletableEntity {
 
     /** Nothing about it changes any more: its customers were told, and the screen may have another show. */
     public void requireNotCancelled() {
-        if (status == ShowtimeStatus.CANCELLED) {
+        if (isCancelled()) {
             throw new ApplicationException(ErrorCode.SHOWTIME_ALREADY_CANCELLED);
         }
     }

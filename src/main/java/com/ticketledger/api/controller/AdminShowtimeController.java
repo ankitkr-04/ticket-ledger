@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketledger.api.AdminShowtimeApi;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.enums.TheaterAction;
+import com.ticketledger.dto.CancelShowtimeRequest;
+import com.ticketledger.dto.CancelledShowtimeResponse;
 import com.ticketledger.dto.ChangeBlockedSeatsRequest;
 import com.ticketledger.dto.ChangeShowtimePricesRequest;
 import com.ticketledger.dto.ChangeShowtimeRequest;
@@ -49,6 +51,13 @@ public class AdminShowtimeController implements AdminShowtimeApi {
                                 showtimeId, Objects.requireNonNull(request.reason()), adminId, idempotencyKey);
                     case DRAFT, CANCELLED -> throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
                 });
+    }
+
+    @Override
+    public ResponseEntity<CancelledShowtimeResponse> cancelShowtime(
+            UUID showtimeId, CancelShowtimeRequest request, UUID idempotencyKey) {
+        UUID adminId = authorization.requireForShowtime(TheaterAction.CANCEL_SHOWTIME, showtimeId);
+        return ResponseEntity.ok(showtimeService.cancel(showtimeId, request.reason(), adminId, idempotencyKey));
     }
 
     @Override

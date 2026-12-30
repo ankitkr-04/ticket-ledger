@@ -109,7 +109,8 @@ public class BookingCreationService {
                 .toList());
         Payment payment = createPendingPayment(booking, total);
 
-        BookingResponse response = BookingResponse.of(payment, bookingSeats, null);
+        BookingResponse response =
+                BookingResponse.of(payment, bookingSeats, null, cinemaProperties.cancellableUntil(showtime));
         saveIdempotencyResponse(idempotencyKey, response);
 
         return response;

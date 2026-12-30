@@ -89,7 +89,8 @@ class ApiShapeIntegrationTest {
         assertThat(answer.getStatus().value()).isEqualTo(201);
         JsonNode booking = answer.getResponseBody();
         assertThat(booking.propertyNames())
-                .containsExactlyInAnyOrder("bookingId", "status", "expiresAt", "show", "seats", "total", "payment");
+                .containsExactlyInAnyOrder(
+                        "bookingId", "status", "expiresAt", "cancellableUntil", "show", "seats", "total", "payment");
         assertThat(booking.get("payment").propertyNames()).containsExactlyInAnyOrder("paymentId", "provider", "status");
         assertMoney(booking.get("total"));
         assertMoney(booking.at("/seats/0/price"));

@@ -43,18 +43,19 @@ public class BookingRefundService {
 
     private record Request(UUID refundId, boolean isRepeat) {}
 
-    public RefundResponse refund(UUID bookingId, String reason, UUID adminId, UUID idempotencyKey) {
+    /** @param understood whether the admin has read why this refund is unusual */
+    public RefundResponse refund(UUID bookingId, String reason, boolean understood, UUID adminId, UUID idempotencyKey) {
         Request request = Objects.requireNonNull(
-                transactionTemplate.execute(status -> request(bookingId, reason, adminId, idempotencyKey)));
+                transactionTemplate.execute(status -> request(bookingId, reason, understood, adminId, idempotencyKey)));
         if (!request.isRepeat()) {
             refundProcessor.process(request.refundId());
         }
         return answer(bookingId, request.refundId());
     }
 
-    private Request request(UUID bookingId, String reason, UUID adminId, UUID idempotencyKey) {
+    private Request request(UUID bookingId, String reason, boolean understood, UUID adminId, UUID idempotencyKey) {
         // Equal requests at the same time wait here for each other. The result is not needed: the refund itself says
-        // whether this is a repeat, also after the key was deleted.
+        // whether this is a repeat, also after the key was deleted. "understood" does not change what is asked for.
         String requestHash =
                 CryptoUtil.sha256(String.join("|", "refund", adminId.toString(), bookingId.toString(), reason));
         idempotencyService.lock(idempotencyKey, adminId, requestHash);
@@ -80,8 +81,25 @@ public class BookingRefundService {
                 .findFirst()
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.PAYMENT_NOT_FOUND, Map.of("bookingId", bookingId)));
+        if (!understood) {
+            requireNoWarning(booking);
+        }
 
         return new Request(refundLedger.requestByAdmin(booking, payment, reason, adminId, idempotencyKey), false);
+    }
+
+    /** The customer may have seen the film and would get the money all the same. */
+    private static void requireNoWarning(Booking booking) {
+        if (booking.getStatus() == BookingStatus.COMPLETED) {
+            throw warning("The booking is completed, so the customer has probably seen the show.");
+        }
+        if (booking.getShowtime().hasStarted()) {
+            throw warning("The show has begun, so the customer may be watching it or has seen it.");
+        }
+    }
+
+    private static ApplicationException warning(String text) {
+        return new ApplicationException(ErrorCode.WARNING_NOT_CONFIRMED, Map.of("warning", text));
     }
 
     private static void requireSameRequest(Refund earlier, UUID bookingId, String reason, UUID adminId) {

@@ -29,6 +29,12 @@ public record BookingResponse(
 
         @Schema(description = "End of the hold. It never moves.") @Nullable Instant expiresAt,
 
+        @Schema(
+                description =
+                        "Until then you can cancel the ticket and get all your money back. While you hold the seats: "
+                                + "until then you could cancel after paying. Left out if this is not possible any more.")
+        @Nullable Instant cancellableUntil,
+
         @Nullable Instant confirmedAt,
         @Nullable Instant cancelledAt,
         ShowSummary show,
@@ -41,14 +47,17 @@ public record BookingResponse(
     /**
      * @param payment the one that we opened, with its booking and all that a customer sees of the show
      * @param refund neither a refused one nor one of a second charge
+     * @param cancellableUntil the last moment for this show, also if it is over or the booking is no ticket
      */
-    public static BookingResponse of(Payment payment, Collection<BookingSeat> seats, @Nullable Refund refund) {
+    public static BookingResponse of(
+            Payment payment, Collection<BookingSeat> seats, @Nullable Refund refund, Instant cancellableUntil) {
         Booking booking = payment.getBooking();
         String currency = payment.getCurrency();
         return new BookingResponse(
                 booking.getId(),
                 booking.getStatus(),
                 booking.getLockedUntil(),
+                isCancellable(booking) && !cancellableUntil.isBefore(Instant.now()) ? cancellableUntil : null,
                 booking.getConfirmedAt(),
                 booking.getCancelledAt(),
                 ShowSummary.fromEntity(booking.getShowtime()),
@@ -67,6 +76,12 @@ public record BookingResponse(
                         payment.getMethod(),
                         payment.getProviderCapturedAt()),
                 refund == null ? null : RefundDetails.fromEntity(refund));
+    }
+
+    private static boolean isCancellable(Booking booking) {
+        boolean isTicketOrHold =
+                booking.getStatus() == BookingStatus.CONFIRMED || booking.getStatus() == BookingStatus.HELD;
+        return isTicketOrHold && !booking.getShowtime().isCancelled();
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

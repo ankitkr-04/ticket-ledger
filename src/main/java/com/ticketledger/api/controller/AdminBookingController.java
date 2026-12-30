@@ -1,12 +1,13 @@
 package com.ticketledger.api.controller;
 
+import java.net.URI;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.api.AdminBookingApi;
+import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
@@ -32,10 +33,14 @@ public class AdminBookingController implements AdminBookingApi {
 
         UUID adminId = adminAuthorizationService.requireForBooking(TheaterAction.REFUND_BOOKING, bookingId);
 
-        RefundResponse response = bookingRefundService.refund(bookingId, request.reason(), adminId, idempotencyKey);
+        RefundResponse response = bookingRefundService.refund(
+                bookingId, request.reason(), Boolean.TRUE.equals(request.understood()), adminId, idempotencyKey);
 
-        HttpStatus status =
-                response.status() == RefundResponse.Status.IN_PROGRESS ? HttpStatus.ACCEPTED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(response);
+        if (response.status() == RefundResponse.Status.IN_PROGRESS) {
+            return ResponseEntity.accepted()
+                    .location(URI.create(RouteConstant.ADMIN_BOOKING_PATH + "/" + bookingId))
+                    .body(response);
+        }
+        return ResponseEntity.ok(response);
     }
 }

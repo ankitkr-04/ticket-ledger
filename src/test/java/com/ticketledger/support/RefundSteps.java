@@ -55,11 +55,21 @@ public class RefundSteps {
     }
 
     public EntityExchangeResult<JsonNode> refund(Ticket ticket, String key, String reason, String adminEmail) {
+        return refund(ticket, key, reason, adminEmail, false);
+    }
+
+    /** The admin has read the warning that this refund is unusual. */
+    public EntityExchangeResult<JsonNode> refundAllTheSame(Ticket ticket, String key) {
+        return refund(ticket, key, REASON, PaidBookings.ADMIN_EMAIL, true);
+    }
+
+    private EntityExchangeResult<JsonNode> refund(
+            Ticket ticket, String key, String reason, String adminEmail, boolean understood) {
         return client.post()
                 .uri("/api/v1/admin/bookings/{id}/refund", ticket.bookingId())
                 .header("Authorization", "Bearer " + logins.tokenOf(adminEmail))
                 .header("Idempotency-Key", key)
-                .body(Map.of("reason", reason))
+                .body(understood ? Map.of("reason", reason, "understood", true) : Map.of("reason", reason))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();
