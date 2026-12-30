@@ -175,7 +175,7 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails
 ./gradlew test    # needs Docker
 ```
 
-More than 900 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 1,000 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
 
 | Suite | Checks |
 |---|---|
