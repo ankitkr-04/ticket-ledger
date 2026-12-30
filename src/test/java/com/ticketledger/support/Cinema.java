@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -26,12 +27,14 @@ public final class Cinema {
 
     private final ApiCalls api;
     private final JdbcTemplate jdbc;
+    private final Logins logins;
     private final String admin;
     private final String customer;
 
     public Cinema(RestTestClient client, JdbcTemplate jdbc, Logins logins) {
         this.api = new ApiCalls(client);
         this.jdbc = jdbc;
+        this.logins = logins;
         this.admin = logins.tokenOf("admina@example.com");
         this.customer = logins.tokenOf("customer@example.com");
         jdbc.update("DELETE FROM showtimes WHERE screen_id = ?::uuid", SCREEN);
@@ -122,8 +125,19 @@ public final class Cinema {
 
     /** @param seats their names */
     public Answer book(String show, String... seats) {
+        return bookAs(customer, show, seats);
+    }
+
+    public Answer bookAs(String token, String show, String... seats) {
         List<String> ids = Arrays.stream(seats).map(seat -> seatId(show, seat)).toList();
-        return api.post(customer, "/api/v1/bookings", Map.of("showtimeId", show, "seatIds", ids));
+        return api.post(token, "/api/v1/bookings", Map.of("showtimeId", show, "seatIds", ids));
+    }
+
+    /** @return the token of a new customer */
+    public String otherCustomer() {
+        String email = UUID.randomUUID() + "@example.com";
+        jdbc.update("INSERT INTO users (email, password_hash, role) VALUES (?, 'unused', 'CUSTOMER')", email);
+        return logins.tokenOf(email);
     }
 
     public String seatId(String show, String name) {

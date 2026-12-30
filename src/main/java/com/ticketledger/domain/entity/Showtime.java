@@ -7,6 +7,7 @@ import jakarta.persistence.*;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 import com.ticketledger.domain.enums.MovieFormat;
@@ -49,6 +50,10 @@ public class Showtime extends SoftDeletableEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private MovieFormat format;
+
+    /** How long seats stay reserved while the customer pays. Null: the setting of the platform counts. */
+    @Column(name = "hold_minutes")
+    private @Nullable Integer holdMinutes;
 
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "showtime_status")

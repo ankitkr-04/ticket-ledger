@@ -167,7 +167,9 @@ ticketledger:
     allow-credentials: true
 
   booking:
-    hold-duration: 10m
+    hold-duration: 10m # A show can have its own one, between the two below.
+    shortest-hold: 5m
+    longest-hold: 15m
     currency: INR
     idempotency-key-ttl: 24h
     cleanup:
@@ -179,12 +181,13 @@ ticketledger:
       lock-at-most-for: 10m
 
   cinema: # What counts where a cinema has not decided itself.
-    max-seats-per-booking: 10 # A cinema can choose up to 20.
+    max-seats-per-customer: 10 # In one show, held and paid ones together. A cinema can choose up to 20.
     cancel-before: 3h
     break-after-show: 20m # For cleaning and advertising. Whole minutes.
     max-seats-per-screen: 1000
     max-price-lines: 500 # In the price list of one cinema.
     plan-ahead: 365d # No show begins later than this from now. Catches a wrong year.
+    seat-map-poll-after: 4s # So long an app waits before it asks again which seats are taken.
 
   payment:
     provider: STRIPE # Gets each new payment. The ones before stay with the provider they were made for.

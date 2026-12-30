@@ -16,6 +16,8 @@ public enum ErrorCode {
     API_ERROR(HttpStatus.BAD_REQUEST, "The request could not be handled"),
     AUTHENTICATOR_SETUP_OVER(
             HttpStatus.CONFLICT, "There is no set-up to finish. Please start again with a new code by mail."),
+    BOOKING_NOT_CANCELLABLE(
+            HttpStatus.CONFLICT, "This booking cannot be cancelled. Read the booking to see how it stands."),
     BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Booking not found"),
     BOOKING_NOT_PAYABLE(HttpStatus.CONFLICT, "This booking cannot be paid now. Read the booking to see how it stands."),
     CANNOT_BE_SWITCHED_OFF(HttpStatus.CONFLICT, "This cannot be switched off for your account"),
@@ -60,6 +62,7 @@ public enum ErrorCode {
     PAYMENT_PROVIDER_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "The payment provider does not answer. Your seats stay held, so please try again."),
+    PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
     REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
@@ -86,9 +89,15 @@ public enum ErrorCode {
     SHOWTIME_NOT_FOUND(HttpStatus.NOT_FOUND, "Showtime not found"),
     SHOWTIME_STARTED(HttpStatus.CONFLICT, "Showtime has already started"),
     SHOWTIMES_OVERLAP(HttpStatus.CONFLICT, "Another showtime uses this screen at that time"),
+    SHOW_CHANGED(
+            HttpStatus.CONFLICT,
+            "The start of the show has changed, so nothing was reserved. Please check the new time."),
     THEATER_NOT_FOUND(HttpStatus.NOT_FOUND, "Theatre not found"),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please wait before you try again."),
+    TOO_MANY_SEATS(HttpStatus.CONFLICT, "You cannot have so many seats in one show"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication failed"),
+    UNPAID_BOOKING_EXISTS(
+            HttpStatus.CONFLICT, "You already have an unpaid booking for this show. Please pay or cancel it first."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
     USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),

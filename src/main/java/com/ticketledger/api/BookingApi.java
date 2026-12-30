@@ -37,6 +37,7 @@ public interface BookingApi {
             description = "Reserves the seats for a limited time. All seats are held, or none. "
                     + "Then open the payment with POST /bookings/{bookingId}/payment.")
     @ApiError(value = ErrorCode.SEAT_ALREADY_BOOKED, when = "a seat is held or sold")
+    @ApiError(value = ErrorCode.UNPAID_BOOKING_EXISTS, when = "you hold other seats in this show; pay or cancel them")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = "the showtime is unknown")
     @ApiError(value = ErrorCode.SEATS_NOT_FOUND, when = "a seat is unknown")

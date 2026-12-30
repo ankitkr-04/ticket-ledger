@@ -23,7 +23,10 @@ public record TheaterResponse(
 
         @Schema(description = "Decided by this cinema. Left out: the default below counts.") @Nullable Integer breakMinutes,
 
-        @Schema(description = "Decided by this cinema. Left out: the default below counts.") @Nullable Integer maxSeatsPerBooking,
+        @Schema(
+                description = "Seats that one customer can have in one show, held and paid ones together. "
+                        + "Decided by this cinema. Left out: the default below counts.")
+        @Nullable Integer maxSeatsPerCustomer,
 
         @Schema(
                 description =
@@ -36,7 +39,7 @@ public record TheaterResponse(
         long version) {
 
     /** What counts where the cinema has not decided itself. */
-    public record Defaults(long breakMinutes, int maxSeatsPerBooking, long cancelBefore) {}
+    public record Defaults(long breakMinutes, int maxSeatsPerCustomer, long cancelBefore) {}
 
     public static TheaterResponse fromEntity(Theater theater, CinemaProperties defaults) {
         Duration cancelBefore = theater.getCancelBefore();
@@ -47,11 +50,11 @@ public record TheaterResponse(
                 theater.getAddress(),
                 theater.getTimeZone().getId(),
                 theater.getBreakMinutes(),
-                theater.getMaxSeatsPerBooking(),
+                theater.getMaxSeatsPerCustomer(),
                 cancelBefore == null ? null : cancelBefore.toSeconds(),
                 new Defaults(
                         defaults.breakAfterShow().toMinutes(),
-                        defaults.maxSeatsPerBooking(),
+                        defaults.maxSeatsPerCustomer(),
                         defaults.cancelBefore().toSeconds()),
                 theater.getVersion());
     }

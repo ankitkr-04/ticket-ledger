@@ -51,8 +51,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     Optional<Booking> findByIdAndUserId(UUID id, UUID userId);
 
-    List<Booking> findByUserIdOrderByCreatedAtDesc(UUID userId);
-
     @Query("SELECT b.showtime.screen.theater.id FROM Booking b WHERE b.id = :bookingId")
     Optional<UUID> findTheaterIdById(@Param("bookingId") UUID bookingId);
 

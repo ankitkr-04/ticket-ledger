@@ -43,8 +43,9 @@ public class Theater extends SoftDeletableEntity {
     @Column(name = "break_minutes")
     private @Nullable Integer breakMinutes;
 
-    @Column(name = "max_seats_per_booking")
-    private @Nullable Integer maxSeatsPerBooking;
+    /** In one show, held and paid ones together. */
+    @Column(name = "max_seats_per_customer")
+    private @Nullable Integer maxSeatsPerCustomer;
 
     /** Customers can cancel until so long before the start. */
     @JdbcTypeCode(SqlTypes.INTERVAL_SECOND)

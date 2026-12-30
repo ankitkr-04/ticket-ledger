@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.resilience.annotation.Retryable;
@@ -42,6 +43,7 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.IdempotencyService;
 import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.util.Constraints;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -51,6 +53,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class BookingCreationService {
+
+    private static final String ONE_HOLD = "uq_bookings_one_hold";
 
     private final SeatRepository seatRepository;
     private final BookingRepository bookingRepository;
@@ -137,7 +141,11 @@ public class BookingCreationService {
         booking.setShowtime(showtime);
         booking.setStatus(BookingStatus.HELD);
         booking.setLockedUntil(expiresAt);
-        return bookingRepository.save(booking);
+        try {
+            return bookingRepository.saveAndFlush(booking);
+        } catch (DataIntegrityViolationException e) {
+            throw Constraints.isRefusedBy(ONE_HOLD, e) ? new ApplicationException(ErrorCode.UNPAID_BOOKING_EXISTS) : e;
+        }
     }
 
     private List<BookingSeat> createAndSaveBookingSeats(Booking booking, List<Seat> seats) {

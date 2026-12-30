@@ -328,7 +328,7 @@ class ShowtimePlanningIntegrationTest {
         assertThat(cinema.reprice(show, cinema.read(show).version(), "350.00").status())
                 .isEqualTo(200);
 
-        Answer after = Cinema.require(201, cinema.book(show, "A2"));
+        Answer after = Cinema.require(201, cinema.bookAs(cinema.otherCustomer(), show, "A2"));
         assertThat(before.body().at("/total/amount").asString()).isEqualTo("200.00");
         assertThat(after.body().at("/total/amount").asString()).isEqualTo("350.00");
         assertThat(jdbc.queryForList(
