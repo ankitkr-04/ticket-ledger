@@ -4,14 +4,12 @@ What is not built yet, and what is known to be wrong. The designs behind it were
 
 ## Next features
 
-| | Feature | Design |
-|---|---|---|
-| 1 | Tickets with a code, and the check at the entry | None yet |
-| 2 | Own account: change the name and the email, delete the account | None yet |
-| 3 | Block a customer who misuses the platform | None yet |
-| 4 | Close showtimes that are over | [Flow F](architecture/003_sequence_flows.md#flow-f-showtime-expiry-the-gatekeeper) |
+The API is complete for its first version: from an empty theatre to a customer at the door, with refunds, cancelled shows and the customer's own account. Still missing around it:
 
-Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_made_in_java.md)), roles between customer and admin, passkeys, tracing, a load test, continuous integration.
+- Mails that look good ([design](decisions/016_the_look_of_mails_is_made_in_java.md))
+- A frontend
+- Roles between customer and admin, and passkeys
+- Tracing, a load test, continuous integration
 
 ## Known gaps
 
@@ -20,6 +18,11 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 - Customers can cancel only a whole booking, not single seats of it.
 - If a refund fails after it had succeeded and Stripe's message about it never reaches us, nobody notices.
 - Chargebacks are not noticed, because we do not listen to Stripe's messages about disputes.
+
+**Tickets**
+
+- An entry cannot be taken back, and no answer shows who has come in.
+- Nobody can be checked while the door has no connection to the server.
 
 **Shows**
 
@@ -30,13 +33,15 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 
 **Security**
 
-- An admin may do everything in a theatre. There are no smaller roles, for example for the box office.
+- An admin may do everything in a theatre. There are no smaller roles, for example for the box office or the door.
 - Somebody who types Anna's email again and again uses up her codes: she may have to wait an hour for a new one.
 - Somebody who knows a password can make its user wait up to 15 minutes with wrong codes of the app.
 - `SECOND_FACTOR_KEY` cannot be replaced without everybody setting up the app again.
 - Nobody is alerted about entries in the security log, and only the owner can read it.
 - An email address that somebody typed at registration stays in `mails` for a day, also if there is no account.
-- Nobody can see which Google account is connected to theirs. Only "forgot password" removes it.
+- People see that a login with Google is connected to their account, and since when, but not which Google account it is.
+- Only the database can give an account back whose email a stranger has changed ([how](operations.md#somebody-has-taken-over-an-account)).
+- A customer who is blocked gets no mail about it.
 
 **Mails**
 
@@ -46,5 +51,6 @@ Also missing: mails that look good ([design](decisions/016_the_look_of_mails_is_
 
 **Housekeeping**
 
+- A deleted account keeps its name and email in the table `users`. Nothing removes them later.
 - Expired idempotency keys, sessions that are over and their refresh tokens are never deleted.
 - Old rows in `webhook_events` are never deleted.
