@@ -39,6 +39,7 @@ import com.ticketledger.support.AuthenticatorApp;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
+import com.ticketledger.support.Unfinished;
 import com.zaxxer.hikari.HikariDataSource;
 
 import tools.jackson.databind.JsonNode;
@@ -539,6 +540,21 @@ class SecondFactorIntegrationTest {
                 .isEqualTo(401);
         assertThat(jdbc.queryForList("SELECT end_reason FROM sessions WHERE revoked_at IS NOT NULL", String.class))
                 .containsExactly("APP_CONNECTED");
+    }
+
+    /** Whoever reads only the old mailbox may not connect an app. */
+    @Test
+    void codeFromTheOldMailboxStartsNoSetUpAfterTheEmailHasChanged() throws Exception {
+        String token = register("ADMIN");
+        String code = askForCode(token);
+
+        Answer answer = Unfinished.change(
+                dataSource,
+                "UPDATE users SET email = 'next-" + anna + "' WHERE email = '" + anna + "'",
+                () -> start(token, code));
+
+        assertThat(answer.code()).isEqualTo("CODE_INVALID");
+        assertThat(count("authenticator_setups")).isZero();
     }
 
     /** The request was allowed because there was no app, and has to look again when it gets the lock. */

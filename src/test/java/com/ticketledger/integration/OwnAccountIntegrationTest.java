@@ -209,6 +209,21 @@ class OwnAccountIntegrationTest {
         assertThat(count("mails WHERE kind = 'GOOGLE_LOGIN_REMOVED'")).isEqualTo(1);
     }
 
+    /** Whoever reads only the old mailbox may not prove anything any more. */
+    @Test
+    void proofCodeFromTheOldMailboxIsUselessAfterTheEmailHasChanged() throws Exception {
+        String token = tokenOfGoogleOnly("sub-1");
+        String code = askForProofCode(token);
+
+        Answer answer = Unfinished.change(
+                dataSource,
+                "UPDATE users SET email = 'next-" + anna + "' WHERE email = '" + anna + "'",
+                () -> dangerous("delete", token, Map.of("emailCode", code)));
+
+        assertThat(answer.code()).isEqualTo("CODE_INVALID");
+        assertThat(count("users WHERE deleted_at IS NOT NULL")).isZero();
+    }
+
     @Test
     void loginOfAnotherPersonLooksLikeNone() {
         tokenOfGoogleOnly("sub-1");

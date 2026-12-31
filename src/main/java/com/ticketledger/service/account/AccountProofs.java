@@ -1,6 +1,7 @@
 package com.ticketledger.service.account;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -101,9 +102,14 @@ public class AccountProofs {
                             codes.lockAllUnused(user.getId(), user.getEmail());
                             return codes.findNewest(user.getId(), CodePurpose.ACCOUNT_PROOF)
                                     .flatMap(id -> codes.use(id, CodePurpose.ACCOUNT_PROOF, code))
-                                    .map(used -> {
-                                        change.accept(lockProven(currentUser, needed, null));
-                                        return true;
+                                    .flatMap(used -> {
+                                        User proven = lockProven(currentUser, needed, null);
+                                        // The code says who reads that mailbox, and the email may have changed since.
+                                        if (!used.getEmail().equalsIgnoreCase(proven.getEmail())) {
+                                            return Optional.empty();
+                                        }
+                                        change.accept(proven);
+                                        return Optional.of(true);
                                     });
                         }));
             }
