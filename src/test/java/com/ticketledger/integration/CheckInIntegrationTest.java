@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
+import javax.sql.DataSource;
+
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.RefundSteps;
+import com.ticketledger.support.Unfinished;
 
 import tools.jackson.databind.JsonNode;
 
@@ -66,6 +69,9 @@ class CheckInIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private LoggingSystem logging;
@@ -195,6 +201,21 @@ class CheckInIntegrationTest {
 
         assertRefused(scan(codeOf(ticket)), 409, "NO_VALID_TICKET");
         assertRefused(tickets(tokenOf(ticket), ticket.bookingId()), 409, "NO_VALID_TICKET");
+        assertNobodyIsIn(ticket);
+    }
+
+    @Test
+    void entryWaitsForAShowThatIsBeingCancelled() throws Exception {
+        Ticket ticket = bookings.ticket();
+        String code = codeOf(ticket);
+
+        Answer answer = Unfinished.change(
+                dataSource,
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'"
+                        + " WHERE id = '" + PaidBookings.SHOWTIME + "'",
+                () -> scan(code));
+
+        assertRefused(answer, 409, "NO_VALID_TICKET");
         assertNobodyIsIn(ticket);
     }
 

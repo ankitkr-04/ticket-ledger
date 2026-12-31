@@ -7,9 +7,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -26,6 +29,7 @@ import com.ticketledger.support.RefundSteps;
 /** After the show a ticket becomes a completed booking, whether somebody came or not. */
 @IntegrationTest
 @Sql("/sql/seed_test_data.sql")
+@ExtendWith(OutputCaptureExtension.class)
 class BookingCompletionIntegrationTest {
 
     @Autowired
@@ -147,7 +151,7 @@ class BookingCompletionIntegrationTest {
 
     /** Without the lock of the job, which only one server at a time gets. */
     @Test
-    void jobTwiceAndARefundAtOnceLoseNothing() throws Exception {
+    void jobTwiceAndARefundAtOnceLoseNothing(CapturedOutput output) throws Exception {
         steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
         showIsOver();
         for (int round = 0; round < 8; round++) {
@@ -165,6 +169,8 @@ class BookingCompletionIntegrationTest {
             assertThat(bookings.bookingStatus(refunded)).isEqualTo("REFUNDED");
             assertThat(bookings.bookingStatus(other)).isEqualTo("COMPLETED");
         }
+        // Without the lock on the booking only its version saves the data, and a run fails each time.
+        assertThat(output).doesNotContain("was not completed and is tried again");
     }
 
     private int runWithoutLock() {
