@@ -32,7 +32,7 @@ class MailSchedulerTest {
     void slowMailServerDoesNotKeepTheOtherJobsWaiting() {
         UUID slow = UUID.randomUUID();
         UUID next = UUID.randomUUID();
-        when(repository.findDue(any(), any())).thenReturn(List.of(slow, next));
+        when(repository.findDue(any(), any(), any())).thenReturn(List.of(slow, next));
         when(processor.process(slow)).thenAnswer(call -> {
             Thread.sleep(TIME_BUDGET.plusMillis(10));
             return Optional.of(new Sent());

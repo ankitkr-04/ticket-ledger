@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
@@ -24,10 +25,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketledger.config.MailDeliveryProperties;
 import com.ticketledger.config.MailDeliveryProperties.Delivery;
 import com.ticketledger.domain.enums.CodePurpose;
 import com.ticketledger.domain.repository.MailRepository;
@@ -41,6 +45,8 @@ import com.ticketledger.service.OneTimeCodes;
 import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
 import com.ticketledger.service.mail.MailBudget;
+import com.ticketledger.service.mail.MailOutbox;
+import com.ticketledger.service.mail.SecretTexts;
 import com.ticketledger.service.notification.AccountMails;
 import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.AuthCalls;
@@ -57,6 +63,10 @@ class CodeLimitsIntegrationTest {
 
     private static final String PASSWORD = "Secure Pass 12345";
     private static final Duration ANY = Duration.ofMinutes(5);
+
+    /** The numbers of application.yaml. */
+    private static final MailDeliveryProperties ROOM_FOR_CODES =
+            MailSettings.withRoomForCodes(Delivery.REAL, 1, ANY, ANY, 20, 10);
 
     @LocalServerPort
     private int port;
@@ -75,6 +85,15 @@ class CodeLimitsIntegrationTest {
 
     @Autowired
     private JdbcClient jdbcClient;
+
+    @Autowired
+    private MailOutbox outbox;
+
+    @Autowired
+    private SecretTexts secretTexts;
+
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     private TransactionTemplate transaction;
@@ -264,7 +283,11 @@ class CodeLimitsIntegrationTest {
     }
 
     private List<CodePurpose> purposesWithRoom() {
-        MailBudget budget = budget(Delivery.REAL);
+        return purposesWithRoom(MailSettings.of(Delivery.REAL, 1, ANY, ANY));
+    }
+
+    private List<CodePurpose> purposesWithRoom(MailDeliveryProperties settings) {
+        MailBudget budget = new MailBudget(settings, mailRepository, jdbcClient);
         return Stream.of(CodePurpose.values())
                 .filter(purpose -> {
                     try {
@@ -304,6 +327,141 @@ class CodeLimitsIntegrationTest {
         transaction.executeWithoutResult(status -> budget(Delivery.LOCAL).requireRoomFor(CodePurpose.PASSWORD_RESET));
 
         assertThat(eve.forgot(anna).status()).isEqualTo(202);
+    }
+
+    /** A big show was cancelled, and its mails wait for days. */
+    @Test
+    void codesGoOnHoweverManyOtherMailsWait() {
+        mails(500, "WAITING", "SHOW_CANCELLED", "NULL");
+        assertThat(purposesWithRoom(ROOM_FOR_CODES)).containsExactly(CodePurpose.values());
+
+        mails(10, "SENT", "REGISTRATION_CODE", "now()");
+        assertThat(purposesWithRoom(ROOM_FOR_CODES))
+                .containsExactly(
+                        CodePurpose.PASSWORD_RESET,
+                        CodePurpose.AUTHENTICATOR_SETUP,
+                        CodePurpose.EMAIL_CHANGE,
+                        CodePurpose.ACCOUNT_PROOF);
+
+        mails(10, "SENT", "PASSWORD_RESET_CODE", "now()");
+        assertThat(purposesWithRoom(ROOM_FOR_CODES)).isEmpty();
+
+        jdbc.update("UPDATE mails SET created_at = created_at - interval '1 day'");
+        assertThat(purposesWithRoom(ROOM_FOR_CODES)).containsExactly(CodePurpose.values());
+    }
+
+    /** Otherwise somebody could count how many codes are left and see whether an email has an account. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SENT", "SKIPPED", "WAITING", "GAVE_UP"})
+    void roomForCodesShrinksTheSameWhateverBecameOfTheCode(String status) {
+        mails(500, "WAITING", "SHOW_CANCELLED", "NULL");
+        mails(20, status, "PASSWORD_RESET_CODE", "SENT".equals(status) ? "now()" : "NULL");
+
+        assertThat(purposesWithRoom(ROOM_FOR_CODES)).isEmpty();
+    }
+
+    @Test
+    void otherMailsLeaveTheRoomForCodesAndWaitForTheNextDay() {
+        mails(79, "SENT", "BOOKING_CONFIRMED", "now()");
+        mails(50, "SENT", "BOOKING_CONFIRMED", "now() - interval '25 hours'");
+        UUID last = dueMail("SHOW_CANCELLED");
+        UUID tooMany = dueMail("SHOW_CANCELLED");
+
+        assertThat(claim(last)).as("the 80th of 100").isPresent();
+        assertThat(claim(tooMany)).as("the one before is still on its way").isEmpty();
+
+        assertThat(jdbc.queryForObject("""
+                        SELECT status || ' ' || attempts || ' ' || (first_attempt_at IS NULL)
+                               || ' ' || (next_attempt_at = date_trunc('day', now(), 'UTC') + interval '1 day')
+                        FROM mails WHERE id = ?
+                        """, String.class, tooMany)).isEqualTo("WAITING 0 true true");
+        assertThat(claim(dueMail("ADMIN_ALERT"))).as("alerts never wait").isPresent();
+        assertThat(claim(dueMail("PASSWORD_RESET_CODE"))).as("codes never wait").isPresent();
+    }
+
+    @Test
+    void moreCodesThanTheirRoomAreTakenFromTheOtherMails() {
+        mails(35, "SENT", "PASSWORD_RESET_CODE", "now()");
+        mails(64, "SENT", "BOOKING_CONFIRMED", "now()");
+
+        assertThat(claim(dueMail("SHOW_CANCELLED"))).isPresent();
+        assertThat(claim(dueMail("SHOW_CANCELLED"))).isEmpty();
+    }
+
+    /** Without a mail server nothing is used up, however often we try. */
+    @Test
+    void mailsThatFailedDoNotKeepEachOtherWaiting() {
+        mails(200, "WAITING", "BOOKING_CONFIRMED", "NULL");
+        jdbc.update("UPDATE mails SET attempts = 3, last_error = 'No connection'");
+
+        assertThat(claim(dueMail("BOOKING_CONFIRMED"))).isPresent();
+    }
+
+    @Test
+    void waitingForTheNextDayDoesNotUseUpTheTimeForTrying() {
+        mails(80, "SENT", "BOOKING_CONFIRMED", "now()");
+        UUID mail = dueMail("SHOW_CANCELLED");
+        jdbc.update("UPDATE mails SET attempts = 5, first_attempt_at = now() - interval '47 hours' WHERE id = ?", mail);
+
+        assertThat(claim(mail)).isEmpty();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT extract(epoch FROM next_attempt_at - first_attempt_at) / 3600 FROM mails WHERE id = ?",
+                        Double.class,
+                        mail))
+                .as("hours of trying when it goes on")
+                .isBetween(46.9, 47.1);
+    }
+
+    @Test
+    void mailsAtTheSameMomentDoNotTakeTheRoomForCodes() throws Exception {
+        mails(75, "SENT", "BOOKING_CONFIRMED", "now()");
+        List<Callable<Boolean>> senders = Stream.generate(() -> dueMail("SHOW_CANCELLED"))
+                .limit(15)
+                .<Callable<Boolean>>map(mail -> () -> claim(mail).isPresent())
+                .toList();
+
+        assertThat(AtOnce.run(senders)).filteredOn(sent -> sent).hasSize(5);
+    }
+
+    @Test
+    void localMailboxKeepsNoRoom() {
+        mails(200, "SENT", "BOOKING_CONFIRMED", "now()");
+        UUID mail = dueMail("SHOW_CANCELLED");
+
+        assertThat(transaction.<Boolean>execute(status -> outbox.claim(mail).isPresent()))
+                .isTrue();
+    }
+
+    @Test
+    void alertsAndCodesGoOutBeforeMailsThatWaitLonger() {
+        UUID bulk = dueMail("SHOW_CANCELLED");
+        jdbc.update("UPDATE mails SET next_attempt_at = now() - interval '1 day'");
+        UUID alert = dueMail("ADMIN_ALERT");
+        UUID code = dueMail("REGISTRATION_CODE");
+
+        List<UUID> due = mailRepository.findDue(Instant.now(), MailOutbox.BEFORE_OTHERS, Limit.of(50));
+
+        assertThat(due).hasSize(3).endsWith(bulk).contains(alert, code);
+    }
+
+    /** As the application does it with the real mail service. */
+    private Optional<MailOutbox.Claim> claim(UUID mail) {
+        MailOutbox real = new MailOutbox(
+                mailRepository,
+                eventPublisher,
+                ROOM_FOR_CODES,
+                secretTexts,
+                new MailBudget(ROOM_FOR_CODES, mailRepository, jdbcClient));
+        return transaction.execute(status -> real.claim(mail));
+    }
+
+    private UUID dueMail(String kind) {
+        return jdbc.queryForObject(
+                "INSERT INTO mails (kind, recipient, subject, body, next_attempt_at)"
+                        + " VALUES (?, 'a@cinema.test', 'Subject', 'Text', now() - interval '1 second') RETURNING id",
+                UUID.class,
+                kind);
     }
 
     private MailBudget budget(Delivery delivery) {

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.config.MailDeliveryProperties;
 import com.ticketledger.config.MailDeliveryProperties.Delivery;
 import com.ticketledger.domain.enums.CodePurpose;
+import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -24,7 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * The mail service takes only so many mails a day. Everybody can ask for a code, so codes may not use up the mails that
- * warn us or the owner of an account.
+ * warn us or the owner of an account. A long queue of other mails must not stop all codes either, so a part of the day
+ * is kept for them.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,6 +35,9 @@ public class MailBudget {
 
     /** Any number that nothing else in this database locks. */
     private static final long LOCK_ID = 7_345_001;
+
+    /** A second one: whoever sends an invitation also waits for its row, and must not hold up requests for codes. */
+    private static final long SENDING_LOCK_ID = 7_345_002;
 
     private final MailDeliveryProperties properties;
     private final MailRepository mailRepository;
@@ -55,7 +60,8 @@ public class MailBudget {
         LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
         Instant startOfDay = today.atStartOfDay(ZoneOffset.UTC).toInstant();
         int limit = limitFor(purpose);
-        if (mailRepository.countForToday(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST) < limit) {
+        if (mailRepository.countForToday(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST) < limit
+                || mailRepository.countCodes(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST) < reservedFor(purpose)) {
             return;
         }
         if (!today.equals(lastAlerts.put(purpose, today))) {
@@ -65,15 +71,53 @@ public class MailBudget {
                     purpose,
                     limit);
         }
-        Instant tomorrow = today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-        throw new ApplicationException(ErrorCode.NO_MORE_MAILS_TODAY, Duration.between(now, tomorrow));
+        throw new ApplicationException(ErrorCode.NO_MORE_MAILS_TODAY, Duration.between(now, startOfNextDay(now)));
+    }
+
+    /**
+     * Call it in the transaction that reserves the mail. Whoever sends at the same moment waits until it is reserved,
+     * because a cancelled show brings hundreds of mails at once.
+     *
+     * @return false if this mail would take the room that is kept for codes
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean maySendNow(MailKind kind, Instant now) {
+        if (properties.delivery() != Delivery.REAL || MailOutbox.BEFORE_OTHERS.contains(kind)) {
+            return true;
+        }
+        jdbc.sql("SELECT pg_advisory_xact_lock(:id)")
+                .param("id", SENDING_LOCK_ID)
+                .query(row -> {});
+
+        Instant startOfDay = LocalDate.ofInstant(now, ZoneOffset.UTC)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant();
+        long codes = mailRepository.countCodes(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST);
+        long others = mailRepository.countTakenOrOnTheWay(startOfDay, now, MailOutbox.ANSWERS_TO_A_REQUEST);
+        return others + Math.max(codes, properties.reservedForCodes()) < properties.dailyLimit();
+    }
+
+    /** The mail service counts anew from then on. */
+    static Instant startOfNextDay(Instant now) {
+        return LocalDate.ofInstant(now, ZoneOffset.UTC)
+                .plusDays(1)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant();
+    }
+
+    private int reservedFor(CodePurpose purpose) {
+        return isForNewPeople(purpose) ? properties.reservedForNewPeople() : properties.reservedForCodes();
     }
 
     /** Strangers can cause mails to new people. They must not use up what people with an account need. */
     private int limitFor(CodePurpose purpose) {
+        return isForNewPeople(purpose) ? properties.dailyLimitForNewPeople() : properties.dailyLimitForCodes();
+    }
+
+    private static boolean isForNewPeople(CodePurpose purpose) {
         return switch (purpose) {
-            case REGISTRATION, GOOGLE_LOGIN -> properties.dailyLimitForNewPeople();
-            case PASSWORD_RESET, AUTHENTICATOR_SETUP, EMAIL_CHANGE, ACCOUNT_PROOF -> properties.dailyLimitForCodes();
+            case REGISTRATION, GOOGLE_LOGIN -> true;
+            case PASSWORD_RESET, AUTHENTICATOR_SETUP, EMAIL_CHANGE, ACCOUNT_PROOF -> false;
         };
     }
 }

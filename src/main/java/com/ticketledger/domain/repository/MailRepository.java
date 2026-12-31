@@ -24,9 +24,9 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
     @Query("""
             SELECT m.id FROM Mail m
             WHERE m.status = MailStatus.WAITING AND m.nextAttemptAt <= :now
-            ORDER BY m.nextAttemptAt
+            ORDER BY CASE WHEN m.kind IN :first THEN 0 ELSE 1 END, m.nextAttemptAt
             """)
-    List<UUID> findDue(@Param("now") Instant now, Limit limit);
+    List<UUID> findDue(@Param("now") Instant now, @Param("first") Set<MailKind> first, Limit limit);
 
     /** Empty also if somebody else has the row at this moment: they send it, so there is nothing to wait for. */
     @Query(nativeQuery = true, value = """
@@ -52,6 +52,23 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
                 OR (m.kind NOT IN :codes AND (m.status = MailStatus.WAITING OR m.sentAt >= :startOfDay))
             """)
     long countForToday(@Param("startOfDay") Instant startOfDay, @Param("codes") Set<MailKind> codes);
+
+    /** Sent or not, for the same reason as in {@link #countForToday}. */
+    @Query("SELECT COUNT(m) FROM Mail m WHERE m.kind IN :codes AND m.createdAt >= :startOfDay")
+    long countCodes(@Param("startOfDay") Instant startOfDay, @Param("codes") Set<MailKind> codes);
+
+    /**
+     * Mails other than codes that the mail service has taken since then, or that somebody hands over right now. Not
+     * those that wait after a failure: without a mail server they would keep each other waiting.
+     */
+    @Query("""
+            SELECT COUNT(m) FROM Mail m
+            WHERE m.kind NOT IN :codes
+              AND (m.sentAt >= :startOfDay
+                OR (m.status = MailStatus.WAITING AND m.attempts > 0 AND m.lastError IS NULL AND m.nextAttemptAt > :now))
+            """)
+    long countTakenOrOnTheWay(
+            @Param("startOfDay") Instant startOfDay, @Param("now") Instant now, @Param("codes") Set<MailKind> codes);
 
     long countByStatus(MailStatus status);
 

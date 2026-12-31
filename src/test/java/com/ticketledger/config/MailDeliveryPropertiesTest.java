@@ -63,6 +63,12 @@ class MailDeliveryPropertiesTest {
         assertProblem("daily-limit-for-codes must be smaller than daily-limit", "ticketledger.mail." + wrong);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"reserved-for-codes=100", "reserved-for-new-people=21", "reserved-for-codes=9"})
+    void roomForCodesMustFitIntoTheDay(String wrong) {
+        assertProblem("reserved-for-codes must be smaller than daily-limit", "ticketledger.mail." + wrong);
+    }
+
     @Test
     void codesMustNotBeKeptLongerThanOtherMails() {
         assertProblem("keep-codes must not be longer", "ticketledger.mail.cleanup.keep-codes=31d");
