@@ -41,9 +41,10 @@ public class DisputeScheduler {
             lockAtMostFor = "${ticketledger.dispute.lock-at-most-for}")
     public void remind() {
         Instant now = Instant.now();
-        for (UUID id : disputeRepository.findToRemind(WAITING, now, now.plus(properties.remindBefore()), BATCH)) {
+        Instant before = now.plus(properties.remindBefore());
+        for (UUID id : disputeRepository.findToRemind(WAITING, now, before, BATCH)) {
             try {
-                disputeEventHandler.remind(id);
+                disputeEventHandler.remind(id, before);
             } catch (RuntimeException e) {
                 log.error("The reminder of dispute {} was not saved, the next run tries again", id, e);
             }

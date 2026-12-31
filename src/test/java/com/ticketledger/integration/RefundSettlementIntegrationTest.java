@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -458,6 +459,26 @@ class RefundSettlementIntegrationTest {
         jdbc.update("UPDATE disputes SET reported_at = reported_at - interval '1 hour'");
         steps.dispute(ticket, "won");
         assertThat(bookings.text("SELECT body FROM mails")).contains("WE OWE IT AGAIN");
+    }
+
+    /** The bank has paid only a part, and wants more. */
+    @Test
+    void everyDisputeOfThePaymentIsNamedWithItsAmount() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, "won");
+        Map.of("dp_2", "lost", "dp_3", "needs_response")
+                .forEach((id, status) -> steps.send(StripeWebhooks.disputePayload(
+                                "charge.dispute.created", id, ticket.transactionId(), status, Instant.now(), null)
+                        .replace("25000", "10000")));
+
+        Answer warned = settle(ticket, BY_BANK);
+
+        assertThat(warned.body().at("/context/warning").asString())
+                .contains(
+                        "dp_2 over 100.00 INR is lost",
+                        "only the difference is still owed",
+                        "dp_3 over 100.00 INR is open")
+                .doesNotContain("dp_1");
     }
 
     @Test

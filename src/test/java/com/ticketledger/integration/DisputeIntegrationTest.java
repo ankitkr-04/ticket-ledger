@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.service.dispute.DisputeEventHandler;
 import com.ticketledger.service.scheduler.DisputeScheduler;
 import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.IntegrationTest;
@@ -45,6 +47,9 @@ class DisputeIntegrationTest {
 
     @Autowired
     private DisputeScheduler scheduler;
+
+    @Autowired
+    private DisputeEventHandler handler;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -294,6 +299,22 @@ class DisputeIntegrationTest {
         deadlineIn("2 days");
         scheduler.remind();
         assertThat(subjects()).as("another deadline").hasSize(2);
+    }
+
+    /** The message about a later deadline comes after the job has made its list. */
+    @Test
+    void deadlineThatMovedInBetweenIsNotRemindedOfTooEarly() {
+        steps.send(message(CREATED, "needs_response", opened));
+        jdbc.update("DELETE FROM mails");
+        deadlineIn("9 days");
+
+        handler.remind(
+                jdbc.queryForObject("SELECT id FROM disputes", UUID.class),
+                Instant.now().plus(Duration.ofDays(3)));
+
+        assertThat(subjects()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT reminded_at IS NULL FROM disputes", Boolean.class))
+                .isTrue();
     }
 
     @ParameterizedTest

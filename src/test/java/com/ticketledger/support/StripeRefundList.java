@@ -43,6 +43,7 @@ public class StripeRefundList implements AutoCloseable {
         doAnswer(call -> realGateway.findAllRefunds(call.getArgument(0)))
                 .when(mock)
                 .findAllRefunds(any());
+        doAnswer(call -> realGateway.findRefund(call.getArgument(0))).when(mock).findRefund(any());
     }
 
     /** @param refunds each as "ID status amount", the amount in the smallest unit; made in the dashboard */

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,7 @@ import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.RefundSteps;
+import com.ticketledger.support.StripeRefundList;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -530,6 +532,24 @@ class RefundProcessingIntegrationTest {
                 .singleElement()
                 .satisfies(alert -> assertThat(alert.subject()).contains("owed money"));
         verify(gateway, times(1)).refund(any());
+    }
+
+    /** With the real adapter, because it decides what we get to see. */
+    @Test
+    void realAdapterTellsAFailedRefundFromOneThatWasReplaced() throws IOException {
+        Ticket failed = paidRefund();
+        try (StripeRefundList stripe = new StripeRefundList()) {
+            stripe.answersFor(gateway);
+            stripe.has("re_1 failed 25000", "re_dashboard succeeded 25000");
+            letDaysPass(8);
+            scheduler.processDueRefunds();
+            assertThat(steps.status(failed)).as("the customer has the money").isEqualTo("SUCCEEDED");
+
+            stripe.has("re_1 failed 25000", "re_part succeeded 10000");
+            letDaysPass(23);
+            scheduler.processDueRefunds();
+            assertThat(steps.status(failed)).isEqualTo("NEEDS_PERSON");
+        }
     }
 
     @Test

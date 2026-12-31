@@ -79,11 +79,17 @@ public class DisputeEventHandler {
         return WebhookResult.NEEDS_PERSON;
     }
 
-    /** Safe to call twice: once the owner was reminded, or if nobody has to answer any more, nothing happens. */
+    /**
+     * Safe to call twice: once the owner was reminded, or if nobody has to answer any more, nothing happens.
+     *
+     * @param before only if the deadline still ends by then
+     */
     @Transactional
-    public void remind(UUID disputeId) {
+    public void remind(UUID disputeId, Instant before) {
         Dispute dispute = disputeRepository.findByIdWithLock(disputeId).orElseThrow();
-        if (!dispute.getStatus().waitsForUs() || dispute.getRemindedAt() != null) {
+        Instant deadline = dispute.getRespondBy();
+        boolean endsSoon = deadline != null && !deadline.isAfter(before);
+        if (!endsSoon || !dispute.getStatus().waitsForUs() || dispute.getRemindedAt() != null) {
             return;
         }
         dispute.setRemindedAt(Instant.now());
