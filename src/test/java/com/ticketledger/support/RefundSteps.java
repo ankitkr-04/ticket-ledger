@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -101,6 +102,12 @@ public class RefundSteps {
     public void report(Ticket ticket, String providerRefundId, UUID refundId, String status) {
         String type = "failed".equals(status) ? "refund.failed" : "refund.updated";
         send(StripeWebhooks.refundPayload(type, providerRefundId, refundId, ticket.transactionId(), status));
+    }
+
+    /** The customer disputes the payment. The status is spelled like at Stripe. */
+    public void dispute(Ticket ticket, String status) {
+        send(StripeWebhooks.disputePayload(
+                "charge.dispute.updated", "dp_1", ticket.transactionId(), status, Instant.now(), null));
     }
 
     public void send(String payload) {

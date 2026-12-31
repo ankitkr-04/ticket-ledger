@@ -8,6 +8,8 @@ public enum DisputeStatus {
     /** The bank only asks. No money has moved, and a full refund may end it. */
     INQUIRY_NEEDS_RESPONSE,
     INQUIRY_UNDER_REVIEW,
+    /** Ended without money, but the bank can still open a real dispute. */
+    INQUIRY_CLOSED,
     /** The provider has taken the money from us. We lose without an answer. */
     NEEDS_RESPONSE,
     UNDER_REVIEW,
@@ -15,7 +17,6 @@ public enum DisputeStatus {
     APPEAL_UNDER_REVIEW,
     /** A word that we do not know. Counts as open. */
     UNKNOWN,
-    INQUIRY_CLOSED,
     /** Ended before the bank has taken the money, mostly because the customer got it in another way. */
     PREVENTED,
     /** The customer keeps the money. Can still become WON. */
@@ -38,7 +39,7 @@ public enum DisputeStatus {
         return this != INQUIRY_CLOSED && this != WON;
     }
 
-    /** For messages with the same time: an end counts more than a step before it. */
+    /** For messages with the same time: the later step counts, and an end more than all before it. */
     public boolean isOvertakenBy(DisputeStatus other) {
         return other.compareTo(this) >= 0;
     }

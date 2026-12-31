@@ -9,7 +9,6 @@ import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -29,14 +28,13 @@ public interface DisputeRepository extends JpaRepository<Dispute, UUID> {
      */
     @Modifying
     @Query(value = """
-            INSERT INTO disputes (provider, provider_dispute_id, payment_id, amount, currency, status, reported_at)
-            VALUES (:provider, :providerDisputeId, :paymentId, :amount, :currency, :status, :reportedAt)
+            INSERT INTO disputes (provider, provider_dispute_id, amount, currency, status, reported_at)
+            VALUES (:provider, :providerDisputeId, :amount, :currency, :status, :reportedAt)
             ON CONFLICT (provider, provider_dispute_id) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
             @Param("provider") String provider,
             @Param("providerDisputeId") String providerDisputeId,
-            @Param("paymentId") @Nullable UUID paymentId,
             @Param("amount") BigDecimal amount,
             @Param("currency") String currency,
             @Param("status") String status,

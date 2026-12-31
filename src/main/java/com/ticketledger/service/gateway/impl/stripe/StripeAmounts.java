@@ -23,6 +23,15 @@ final class StripeAmounts {
         return BigDecimal.valueOf(amount, decimalsOf(currency));
     }
 
+    /** For money that we only tell people about: also in a currency that {@link #fromSmallestUnit} refuses. */
+    static BigDecimal fromSmallestUnitToRead(long amount, String currency) {
+        String code = currency.toUpperCase(Locale.ROOT);
+        int decimals = SENT_WITH_TWO_DECIMALS.contains(code)
+                ? 2
+                : Currency.getInstance(code).getDefaultFractionDigits();
+        return BigDecimal.valueOf(amount, Math.max(decimals, 0));
+    }
+
     /** @throws IllegalArgumentException if our tables would round amounts of this currency, or nobody knows it */
     private static int decimalsOf(String currency) {
         String code = currency.toUpperCase(Locale.ROOT);

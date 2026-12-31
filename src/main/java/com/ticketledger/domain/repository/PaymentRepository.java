@@ -30,6 +30,12 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     Optional<Payment> findByProviderAndProviderTransactionId(PaymentProvider provider, String providerTransactionId);
 
+    /** Reads no entity, because the row can change until it is locked. */
+    @Query(
+            "SELECT p.id FROM Payment p WHERE p.provider = :provider AND p.providerTransactionId = :providerTransactionId")
+    Optional<UUID> findIdByTransaction(
+            @Param("provider") PaymentProvider provider, @Param("providerTransactionId") String providerTransactionId);
+
     boolean existsByProviderAndProviderTransactionId(PaymentProvider provider, String providerTransactionId);
 
     /** Never a second charge, of which a booking can have several. */

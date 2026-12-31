@@ -13,6 +13,7 @@ import com.ticketledger.config.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.dto.AuditLogEntry;
+import com.ticketledger.dto.DisputeListItem;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.RefundListItem;
 import com.ticketledger.exception.ErrorCode;
@@ -40,6 +41,20 @@ public interface OwnerReportApi {
                                     + "others. Missing: all.")
                     @RequestParam(required = false)
                     @Nullable Boolean needsPerson,
+            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+
+    @Operation(
+            summary = "List the disputes of all theatres",
+            description =
+                    "Customers who asked their bank for the money back. Newest first, at most 100 at a time, with "
+                            + "their names at the payment provider. Answer them there. Our program only watches: the ticket "
+                            + "stays valid.")
+    @ApiError(value = ErrorCode.API_ERROR, when = "open or the cursor cannot be read")
+    @GetMapping("/disputes")
+    ResponseEntity<ListResponse<DisputeListItem>> listDisputes(
+            @Parameter(description = "true: only those that have not ended. false: only the others. Missing: all.")
+                    @RequestParam(required = false)
+                    @Nullable Boolean open,
             @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
