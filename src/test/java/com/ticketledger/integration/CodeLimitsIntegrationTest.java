@@ -287,11 +287,12 @@ class CodeLimitsIntegrationTest {
     }
 
     private List<CodePurpose> purposesWithRoom(MailDeliveryProperties settings) {
-        MailBudget budget = new MailBudget(settings, mailRepository, jdbcClient);
+        MailBudget budget = new MailBudget(settings, mailRepository, jdbcClient, loginLimits);
         return Stream.of(CodePurpose.values())
                 .filter(purpose -> {
                     try {
-                        transaction.executeWithoutResult(status -> budget.requireRoomFor(purpose));
+                        transaction.executeWithoutResult(
+                                status -> budget.requireRoomFor(purpose, "address of " + purpose));
                         return true;
                     } catch (ApplicationException e) {
                         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NO_MORE_MAILS_TODAY);
@@ -308,7 +309,7 @@ class CodeLimitsIntegrationTest {
         List<Callable<Boolean>> requests = Collections.nCopies(15, () -> {
             try {
                 transaction.executeWithoutResult(status -> {
-                    budget.requireRoomFor(CodePurpose.PASSWORD_RESET);
+                    budget.requireRoomFor(CodePurpose.PASSWORD_RESET, "192.0.2.1");
                     mails(1, "WAITING", "PASSWORD_RESET_CODE", "NULL");
                 });
                 return true;
@@ -324,7 +325,8 @@ class CodeLimitsIntegrationTest {
     void localMailboxHasNoDailyLimit() {
         mails(200, "SENT", "ADMIN_ALERT", "now()");
 
-        transaction.executeWithoutResult(status -> budget(Delivery.LOCAL).requireRoomFor(CodePurpose.PASSWORD_RESET));
+        transaction.executeWithoutResult(
+                status -> budget(Delivery.LOCAL).requireRoomFor(CodePurpose.PASSWORD_RESET, "192.0.2.1"));
 
         assertThat(eve.forgot(anna).status()).isEqualTo(202);
     }
@@ -348,6 +350,44 @@ class CodeLimitsIntegrationTest {
 
         jdbc.update("UPDATE mails SET created_at = created_at - interval '1 day'");
         assertThat(purposesWithRoom(ROOM_FOR_CODES)).containsExactly(CodePurpose.values());
+    }
+
+    /** Twenty invented emails would otherwise be enough to stop the codes of everybody until the next day. */
+    @Test
+    void oneAddressCannotUseUpTheRoomForCodes() {
+        logins.register(anna, PASSWORD, null);
+        jdbc.update("DELETE FROM mails");
+        mails(500, "WAITING", "SHOW_CANCELLED", "NULL");
+        ForgottenPasswordService forgotten =
+                forgottenPasswords(new MailBudget(ROOM_FOR_CODES, mailRepository, jdbcClient, loginLimits));
+        for (int i = 0; i < 5; i++) {
+            forgotten.ask(i + anna, new Client("192.0.2.1", null));
+        }
+
+        for (String email : List.of(anna, "nobody-" + anna)) {
+            assertThatThrownBy(() -> forgotten.ask(email, new Client("192.0.2.1", null)))
+                    .as("the same with and without an account")
+                    .isInstanceOfSatisfying(ApplicationException.class, refusal -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_ATTEMPTS);
+                        assertThat(refusal.getRetryAfter()).isGreaterThan(Duration.ofHours(23));
+                    });
+        }
+        forgotten.ask(anna, new Client("192.0.2.2", null));
+
+        jdbc.update("DELETE FROM mails");
+        forgotten.ask("again-" + anna, new Client("192.0.2.1", null));
+    }
+
+    /** One customer of a provider can have a whole /48. */
+    @Test
+    void addressesOfOneWideNetworkShareTheirPartOfTheRoom() {
+        for (int i = 0; i < 5; i++) {
+            loginLimits.countCodeFromReserve("2001:db8:1:" + i + "::1");
+        }
+
+        assertThatThrownBy(() -> loginLimits.countCodeFromReserve("2001:db8:1:ffff::1"))
+                .isInstanceOf(ApplicationException.class);
+        loginLimits.countCodeFromReserve("2001:db8:2::1");
     }
 
     /** Otherwise somebody could count how many codes are left and see whether an email has an account. */
@@ -452,7 +492,7 @@ class CodeLimitsIntegrationTest {
                 eventPublisher,
                 ROOM_FOR_CODES,
                 secretTexts,
-                new MailBudget(ROOM_FOR_CODES, mailRepository, jdbcClient));
+                new MailBudget(ROOM_FOR_CODES, mailRepository, jdbcClient, loginLimits));
         return transaction.execute(status -> real.claim(mail));
     }
 
@@ -465,7 +505,7 @@ class CodeLimitsIntegrationTest {
     }
 
     private MailBudget budget(Delivery delivery) {
-        return new MailBudget(MailSettings.of(delivery, 1, ANY, ANY), mailRepository, jdbcClient);
+        return new MailBudget(MailSettings.of(delivery, 1, ANY, ANY), mailRepository, jdbcClient, loginLimits);
     }
 
     private ForgottenPasswordService forgottenPasswords(MailBudget budget) {

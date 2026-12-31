@@ -74,3 +74,11 @@ ALTER TABLE payments ADD COLUMN known_refunds TEXT[] NOT NULL DEFAULT '{}';
 
 COMMENT ON COLUMN payments.known_refunds IS
     'Refunds at the payment provider that we have counted or told a person about, each with its state and amount: "re_1 SUCCEEDED 100.00"';
+
+-- ---------- Codes ----------
+
+ALTER TABLE login_attempts
+    DROP CONSTRAINT chk_login_attempt_kind,
+    ADD CONSTRAINT chk_login_attempt_kind CHECK (kind IN (
+        'ACCOUNT_AND_ADDRESS', 'ACCOUNT', 'ADDRESS', 'CODE_ADDRESS', 'CODE_EMAIL_AND_ADDRESS', 'CODE_EMAIL',
+        'CODE_WIDE_NETWORK', 'CODE_FROM_RESERVE', 'SECOND_FACTOR', 'NONCE_ADDRESS', 'ACCOUNT_MAIL'));

@@ -24,7 +24,7 @@ public interface MailRepository extends JpaRepository<Mail, UUID> {
     @Query("""
             SELECT m.id FROM Mail m
             WHERE m.status = MailStatus.WAITING AND m.nextAttemptAt <= :now
-            ORDER BY CASE WHEN m.kind IN :first THEN 0 ELSE 1 END, m.nextAttemptAt
+            ORDER BY CASE WHEN m.kind IN :first THEN 0 ELSE 1 END, m.nextAttemptAt, m.id
             """)
     List<UUID> findDue(@Param("now") Instant now, @Param("first") Set<MailKind> first, Limit limit);
 

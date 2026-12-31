@@ -19,6 +19,7 @@ import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.LoginLimits;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,15 +43,19 @@ public class MailBudget {
     private final MailDeliveryProperties properties;
     private final MailRepository mailRepository;
     private final JdbcClient jdbc;
+    private final LoginLimits loginLimits;
 
     private final Map<CodePurpose, LocalDate> lastAlerts = new ConcurrentHashMap<>();
 
     /**
      * Call it in the transaction that adds the mail, before anything else. Whoever asks at the same moment waits until
      * that mail can be counted.
+     *
+     * @param address of whoever asks. While only the room for codes is left, one address gets only a few of them.
+     * @throws ApplicationException before anybody has looked whether the email has an account
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireRoomFor(CodePurpose purpose) {
+    public void requireRoomFor(CodePurpose purpose, String address) {
         if (properties.delivery() != Delivery.REAL) {
             return;
         }
@@ -59,17 +64,22 @@ public class MailBudget {
         Instant now = Instant.now();
         LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
         Instant startOfDay = today.atStartOfDay(ZoneOffset.UTC).toInstant();
-        int limit = limitFor(purpose);
-        if (mailRepository.countForToday(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST) < limit
-                || mailRepository.countCodes(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST) < reservedFor(purpose)) {
+        long mails = mailRepository.countForToday(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST);
+        if (mails < limitFor(purpose)) {
+            return;
+        }
+        long codes = mailRepository.countCodes(startOfDay, MailOutbox.ANSWERS_TO_A_REQUEST);
+        if (codes < reservedFor(purpose)) {
+            loginLimits.countCodeFromReserve(address);
             return;
         }
         if (!today.equals(lastAlerts.put(purpose, today))) {
             log.error(
-                    "Nobody gets a code by mail for {} before 00:00 UTC: {} mails count for today, and the others are"
-                            + " kept for what matters more",
+                    "Nobody gets a code by mail for {} before 00:00 UTC: {} mails count for today, {} of them codes, and"
+                            + " the others are kept for what matters more",
                     purpose,
-                    limit);
+                    mails,
+                    codes);
         }
         throw new ApplicationException(ErrorCode.NO_MORE_MAILS_TODAY, Duration.between(now, startOfNextDay(now)));
     }

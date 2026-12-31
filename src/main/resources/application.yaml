@@ -117,6 +117,9 @@ ticketledger:
       wide-network: # IPv6: a /48, of which one customer can have all addresses. IPv4: the same as address.
         count: 40
         window: 24h
+      from-reserve: # From one address, while mail.reserved-for-codes is all that is left. IPv6: a /48 as above.
+        count: 5
+        window: 24h
     account-mails: # Of one kind, that people cause by using their own account. Not alerts, bookings or refunds.
       customer:
         count: 5

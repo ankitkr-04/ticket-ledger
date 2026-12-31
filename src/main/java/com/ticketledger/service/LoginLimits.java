@@ -104,6 +104,18 @@ public class LoginLimits {
         count(counters);
     }
 
+    /**
+     * Counts a code out of the room that is kept for codes, which one address must not use up for all others. Joins the
+     * transaction that adds the mail, so a refused one does not count. For IPv6 the wide network counts, because one
+     * customer can have all of it.
+     */
+    public void countCodeFromReserve(String address) {
+        count(List.of(allowance(
+                Kind.CODE_FROM_RESERVE,
+                network(address, WIDE_NETWORK_BYTES),
+                properties.codeRequests().fromReserve())));
+    }
+
     public void countNonceRequest(String address, Allowance rule) {
         count(List.of(allowance(Kind.NONCE_ADDRESS, network(address), rule)));
     }
@@ -372,6 +384,7 @@ public class LoginLimits {
         CODE_EMAIL,
         SECOND_FACTOR,
         CODE_WIDE_NETWORK,
+        CODE_FROM_RESERVE,
         NONCE_ADDRESS
     }
 
