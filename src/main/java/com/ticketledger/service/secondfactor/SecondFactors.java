@@ -11,6 +11,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
@@ -129,11 +130,15 @@ public class SecondFactors {
                 () -> transactionTemplate.execute(status -> emailCodes
                         .findNewest(userId, CodePurpose.AUTHENTICATOR_SETUP)
                         .flatMap(id -> emailCodes.use(id, CodePurpose.AUTHENTICATOR_SETUP, emailCode))
-                        .map(used -> saveSetup(currentUser))));
+                        .flatMap(used -> saveSetup(currentUser, used.getEmail()))));
     }
 
-    private AuthenticatorSecretResponse saveSetup(AuthenticatedUser currentUser) {
+    /** @return empty if the account has another email by now than the one the code went to */
+    private Optional<AuthenticatorSecretResponse> saveSetup(AuthenticatedUser currentUser, String provenEmail) {
         User user = lock(currentUser.getId());
+        if (!provenEmail.equalsIgnoreCase(user.getEmail())) {
+            return Optional.empty();
+        }
         // Again after the lock: somebody may have connected an app since this request came in.
         check.requireFreshIfAppExists(currentUser);
         byte[] secret = new byte[SECRET_BYTES];
@@ -151,7 +156,7 @@ public class SecondFactors {
                         UriUtils.encode(user.getEmail(), StandardCharsets.UTF_8),
                         text,
                         NAME_IN_THE_APP);
-        return new AuthenticatorSecretResponse(text, uri);
+        return Optional.of(new AuthenticatorSecretResponse(text, uri));
     }
 
     /** @return the recovery codes, which nobody can read again */
@@ -237,6 +242,12 @@ public class SecondFactors {
             sessionService.endAllOfLockedUser(userId, SessionEndReason.APP_REMOVED);
             accountMails.writeAuthenticatorRemovedByOwner(user.getEmail());
         }
+    }
+
+    /** With an account that is deleted. The caller holds the lock on the user and tells the user. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeWithAccount(User user) {
+        remove(user, user.getId());
     }
 
     /** May run twice at the same time. */

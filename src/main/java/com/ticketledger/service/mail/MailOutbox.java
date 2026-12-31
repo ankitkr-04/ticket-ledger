@@ -47,7 +47,9 @@ public class MailOutbox {
             MailKind.ACCOUNT_EXISTS,
             MailKind.PASSWORD_RESET_CODE,
             MailKind.AUTHENTICATOR_CODE,
-            MailKind.GOOGLE_LOGIN_CODE);
+            MailKind.GOOGLE_LOGIN_CODE,
+            MailKind.ACCOUNT_PROOF_CODE,
+            MailKind.EMAIL_CHANGE_CODE);
 
     /** They go to people who may have no account. */
     private static final Set<MailKind> ABOUT_A_CODE = EnumSet.copyOf(ANSWERS_TO_A_REQUEST);

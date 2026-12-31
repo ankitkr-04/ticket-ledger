@@ -62,7 +62,8 @@ class BookingPropertiesTest {
                 Duration.ofMinutes(longest),
                 Currency.getInstance(currency),
                 minute,
-                new BookingProperties.Cleanup(minute, minute, extraTime, minute, minute, minute));
+                new BookingProperties.Cleanup(minute, minute, extraTime, minute, minute, minute),
+                new BookingProperties.Completion(minute, 1, minute, minute, minute));
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             return factory.getValidator().validate(properties).stream()
                     .map(ConstraintViolation::getMessage)

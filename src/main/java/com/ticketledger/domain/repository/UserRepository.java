@@ -35,6 +35,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
 
+    /**
+     * For whoever deletes the account, on top of the usual lock. It waits for everybody who used
+     * {@link #lockAgainstDeleting}, and they wait for it. A new booking has that lock without asking: PostgreSQL takes
+     * it for each row that points to the user, and the first one is the idempotency key.
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<UUID> lockForDeleting(@Param("id") UUID id);
+
+    /**
+     * For whoever turns a payment into a ticket. Waits only for {@link #lockForDeleting}, not for a login or a
+     * new password. Look afterwards, in a query of its own, whether the account is deleted: this one can still see the
+     * old row.
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR KEY SHARE", nativeQuery = true)
+    Optional<UUID> lockAgainstDeleting(@Param("id") UUID id);
+
     boolean existsByRoleAndDisabledAtIsNull(UserRole role);
 
     /** Nobody else can add or change a user until the transaction ends. Reading goes on. */

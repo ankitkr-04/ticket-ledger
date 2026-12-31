@@ -72,13 +72,15 @@ public class SessionService {
      * For a user whose password was checked a moment ago.
      *
      * @param checkedHash the hash that the password fitted to
-     * @return empty if the user has another hash by now, so that a login with an old password cannot come after the
+     * @param checkedEmail the email that the account had then
+     * @return empty if the user has another hash or email by now, so that a login with the old one cannot come after the
      *     change that ended all sessions
      */
     @Transactional
-    public Optional<AuthResponse> openAfterCheck(UUID userId, String checkedHash, @Nullable String device) {
+    public Optional<AuthResponse> openAfterCheck(
+            UUID userId, String checkedEmail, String checkedHash, @Nullable String device) {
         User user = lockActiveUser(userId);
-        if (!checkedHash.equals(user.getPasswordHash())) {
+        if (!checkedHash.equals(user.getPasswordHash()) || !checkedEmail.equalsIgnoreCase(user.getEmail())) {
             return Optional.empty();
         }
         recordIfPrivileged(user);
@@ -262,14 +264,15 @@ public class SessionService {
      * For somebody who has just used a code from the mailbox of the account, so this confirms the email too. Nothing
      * that opened the account before works afterwards, also no login with Google. The caller holds the lock on that code.
      *
-     * @return false if the account may not be used any more; then nothing has changed
+     * @param provenEmail where the code went to
+     * @return false if the account may not be used any more or has another email by now; then nothing has changed
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean resetPassword(UUID userId, String newHash) {
+    public boolean resetPassword(UUID userId, String provenEmail, String newHash) {
         userRepository.lockAlsoIfDeleted(userId);
         User user = userRepository
                 .findById(userId)
-                .filter(found -> !found.isDisabled())
+                .filter(found -> !found.isDisabled() && provenEmail.equalsIgnoreCase(found.getEmail()))
                 .orElse(null);
         if (user == null) {
             return false;

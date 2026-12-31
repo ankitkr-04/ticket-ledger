@@ -39,6 +39,8 @@ public class SecretTexts {
             case PASSWORD_RESET_CODE -> codes.renew(secretId).map(this::passwordReset);
             case AUTHENTICATOR_CODE -> codes.renew(secretId).map(this::authenticator);
             case GOOGLE_LOGIN_CODE -> codes.renew(secretId).map(this::googleLogin);
+            case ACCOUNT_PROOF_CODE -> codes.renew(secretId).map(this::accountProof);
+            case EMAIL_CHANGE_CODE -> codes.renew(secretId).map(this::emailChange);
             case ADMIN_INVITATION -> invitation(secretId);
             default -> throw new IllegalArgumentException("A mail of the kind " + kind + " has no secret");
         };
@@ -89,6 +91,30 @@ public class SecretTexts {
 
                 You did not sign in? Then somebody uses your email at Google. Without this code nothing happens. Never
                 tell it to anybody.
+                """.formatted(code, codeProperties.lifetime().toMinutes());
+    }
+
+    private String accountProof(String code) {
+        return """
+                Your code: %s
+
+                Enter it to confirm a change of your account: another email, one login less, or the end of the account.
+                It works once and for %d minutes. If you got more than one code, take the one from the newest mail.
+
+                You did not ask for this? Then somebody is logged in to your account who should not be. Use "forgot
+                password" now: it logs everybody out. Never tell this code to anybody.
+                """.formatted(code, codeProperties.lifetime().toMinutes());
+    }
+
+    private String emailChange(String code) {
+        return """
+                Your code: %s
+
+                Enter it in your account, and this address becomes its email. It works once and for %d minutes.
+                If you got more than one code, take the one from the newest mail.
+
+                You did not ask for this? Then somebody typed your email. Without this code nothing happens. Never tell
+                it to anybody.
                 """.formatted(code, codeProperties.lifetime().toMinutes());
     }
 

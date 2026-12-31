@@ -21,6 +21,7 @@ import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.repository.BookingRepository;
+import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
@@ -45,6 +46,7 @@ import lombok.extern.slf4j.Slf4j;
 public class BookingCancellationService {
 
     private final BookingRepository bookingRepository;
+    private final BookingSeatRepository bookingSeatRepository;
     private final PaymentRepository paymentRepository;
     private final ShowtimeRepository showtimeRepository;
     private final RefundRepository refundRepository;
@@ -103,6 +105,10 @@ public class BookingCancellationService {
             // The job has not come here yet. It would do the same, and no limit counts any more.
             refundLedger.requestForCancelledShow(booking, payment);
             return;
+        }
+        // The booking is locked, so nobody comes in while we decide. One person of a group is enough.
+        if (bookingSeatRepository.existsCheckedIn(booking.getId())) {
+            throw new ApplicationException(ErrorCode.ALREADY_CHECKED_IN);
         }
         Instant until = cinemaProperties.cancellableUntil(show);
         if (isTooLate(until, Instant.now())) {

@@ -5,6 +5,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -126,6 +127,27 @@ public class OneTimeCodes {
     public void endUnused(CodePurpose purpose, String email) {
         Instant now = Instant.now();
         repository.lockUnusedOfEmail(email, purpose.name()).forEach(row -> row.setUsedAt(now));
+    }
+
+    /**
+     * For a change that ends all codes of an account. Call it before a code is used and before the user is locked, so
+     * that {@link #endAllUnused} later waits for nobody.
+     *
+     * @param email of the account
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<OneTimeCode> lockAllUnused(UUID userId, String email) {
+        var rows = new ArrayList<>(repository.lockUnusedOfUser(userId));
+        // They name no user. Last, like in a reset of the password.
+        rows.addAll(repository.lockUnusedOfEmail(email, CodePurpose.GOOGLE_LOGIN.name()));
+        return rows;
+    }
+
+    /** Whoever read the mailbox before may hold one of them. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void endAllUnused(UUID userId, String email) {
+        Instant now = Instant.now();
+        lockAllUnused(userId, email).forEach(row -> row.setUsedAt(now));
     }
 
     /** May run twice at the same time. */

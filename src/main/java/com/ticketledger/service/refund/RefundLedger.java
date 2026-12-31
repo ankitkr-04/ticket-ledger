@@ -32,12 +32,14 @@ import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
+import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.AutomaticRefundEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.domain.event.TicketOfCancelledShowEvent;
+import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
@@ -79,6 +81,7 @@ public class RefundLedger {
     private final BookingRepository bookingRepository;
     private final ShowtimeRepository showtimeRepository;
     private final UserRepository userRepository;
+    private final AdminTheaterAccessRepository adminTheaterAccessRepository;
     private final SeatOwnershipService seatOwnershipService;
     private final AdminAuditLogService adminAuditLogService;
     private final ApplicationEventPublisher eventPublisher;
@@ -590,7 +593,7 @@ public class RefundLedger {
         alert(null, refund, subject, reason);
     }
 
-    /** The admin of the cinema, who can ask for the refund again. */
+    /** The admin who asked, because they can ask for the refund again. */
     private void alertWhoAsked(Refund refund, String subject, String reason) {
         String admin = emailOfAdmin(refund);
         alert(admin, refund, subject, admin == null ? reason : InternalTexts.withoutProviderIds(reason));
@@ -618,8 +621,25 @@ public class RefundLedger {
         return userRepository.findEmailAlsoIfDeleted(booking.getUser().getId());
     }
 
+    /** Null also if the admin is gone by now: a mail about this cinema is not for them any more, and nobody would act. */
     private @Nullable String emailOfAdmin(Refund refund) {
         User admin = refund.getRequestedBy();
-        return admin == null ? null : userRepository.findEmailAlsoIfDeleted(admin.getId());
+        if (admin == null) {
+            return null;
+        }
+        UUID bookingId = refund.getBooking().getId();
+        return userRepository
+                .findById(admin.getId())
+                .filter(User::mayLogIn)
+                .filter(found -> found.getRole() == UserRole.OWNER || mayWorkInCinemaOf(bookingId, found.getId()))
+                .map(User::getEmail)
+                .orElse(null);
+    }
+
+    private boolean mayWorkInCinemaOf(UUID bookingId, UUID adminId) {
+        return bookingRepository
+                .findTheaterIdById(bookingId)
+                .filter(theaterId -> adminTheaterAccessRepository.existsActive(adminId, theaterId))
+                .isPresent();
     }
 }

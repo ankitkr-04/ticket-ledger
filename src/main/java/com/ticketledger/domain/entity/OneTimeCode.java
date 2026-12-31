@@ -33,7 +33,7 @@ public class OneTimeCode extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private String email;
 
-    /** The account that has this email. */
+    /** The account that has this email, or that wants to change to it. */
     @Column(name = "user_id", updatable = false)
     private @Nullable UUID userId;
 

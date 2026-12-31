@@ -69,7 +69,8 @@ class PaymentJobsTimeBudgetTest {
                 ANY,
                 Currency.getInstance("INR"),
                 ANY,
-                new BookingProperties.Cleanup(ANY, ANY, ANY, TIME_BUDGET, ANY, ANY));
+                new BookingProperties.Cleanup(ANY, ANY, ANY, TIME_BUDGET, ANY, ANY),
+                new BookingProperties.Completion(ANY, 1, ANY, ANY, ANY));
 
         new BookingCleanupScheduler(properties, expirationService, paymentService, repository, gateways)
                 .cleanupAndVerifyExpiredBookings();

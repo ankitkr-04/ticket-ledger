@@ -44,6 +44,7 @@ import com.ticketledger.service.ShowtimeService;
 import com.ticketledger.service.booking.BookingExpirationService;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.booking.BookingRefundService;
+import com.ticketledger.service.booking.BookingRefundService.Understood;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
@@ -228,7 +229,8 @@ class SeatOwnershipIntegrationTest {
             return refunded(call.getArgument(0));
         });
 
-        refundService.refund(ben.bookingId(), "The projector is broken", false, ADMIN, UUID.randomUUID());
+        refundService.refund(
+                ben.bookingId(), "The projector is broken", new Understood(false, false), ADMIN, UUID.randomUUID());
 
         awaitRefunded(anna);
         assertThat(statusOf(ben)).isEqualTo("REFUNDED");
@@ -252,7 +254,11 @@ class SeatOwnershipIntegrationTest {
         var refusal = catchThrowableOfType(
                 ApplicationException.class,
                 () -> refundService.refund(
-                        ben.bookingId(), "The projector is broken", false, ADMIN, UUID.randomUUID()));
+                        ben.bookingId(),
+                        "The projector is broken",
+                        new Understood(false, false),
+                        ADMIN,
+                        UUID.randomUUID()));
         assertThat(refusal.getErrorCode()).isEqualTo(ErrorCode.PAYMENT_GATEWAY_PERMANENT_ERROR);
 
         awaitRefunded(anna);

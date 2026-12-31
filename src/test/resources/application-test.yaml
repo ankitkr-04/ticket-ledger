@@ -34,6 +34,9 @@ ticketledger:
       interval: 1h # Tests call the job themselves. A background run would change their data.
       lock-at-least-for: 0s # Lets a test run the job twice in a row.
       lock-at-most-for: 30s
+    completion:
+      interval: 1h
+      lock-at-least-for: 0s
   cinema:
     cancel-show:
       interval: 1h

@@ -1,8 +1,10 @@
 package com.ticketledger.service.booking;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -13,6 +15,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.domain.base.PlacedSeat;
+import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
@@ -21,6 +25,7 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.TicketResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.util.Pages;
@@ -39,11 +44,29 @@ public class BookingQueryService {
     private final CinemaProperties cinemaProperties;
 
     public BookingResponse find(UUID bookingId, UUID customerId) {
-        Payment payment = paymentRepository
+        Payment payment = paymentOf(bookingId, customerId);
+        return responsesTo(List.of(payment)).apply(payment);
+    }
+
+    /** One for each seat, all at once. The only place that gives the codes away. */
+    public ListResponse<TicketResponse> findTickets(UUID bookingId, UUID customerId) {
+        Booking booking = paymentOf(bookingId, customerId).getBooking();
+        if (!booking.getStatus().isTicket() || booking.getShowtime().isCancelled()) {
+            throw new ApplicationException(ErrorCode.NO_VALID_TICKET);
+        }
+        List<TicketResponse> tickets = bookingSeatRepository.findWithSeatAndType(List.of(bookingId)).stream()
+                .filter(seat -> seat.getReleasedAt() == null)
+                .sorted(Comparator.comparing(BookingSeat::getSeat, PlacedSeat.BY_NAME))
+                .map(seat -> new TicketResponse(seat.getSeat().getName(), Objects.requireNonNull(seat.getTicketCode())))
+                .toList();
+        return new ListResponse<>(tickets, null);
+    }
+
+    private Payment paymentOf(UUID bookingId, UUID customerId) {
+        return paymentRepository
                 .findWithBookingOf(customerId, bookingId)
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.BOOKING_NOT_FOUND, Map.of("bookingId", bookingId)));
-        return responsesTo(List.of(payment)).apply(payment);
     }
 
     /** The newest booking first. */

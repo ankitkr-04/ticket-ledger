@@ -53,13 +53,13 @@ erDiagram
 | `seats` | One row per seat **per showtime**, copied from `screen_seats` when the show is created. This is the row that gets locked. |
 | `showtime_prices` | What a seat type costs in one show, taken from the price list when the show is created. New holds read it from here. |
 | `bookings` | Never deleted. `locked_until` is the end of the hold. With `REFUND_INITIATED`, `system_cancellation_reason` means that the customer was told that the show is cancelled. |
-| `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. |
+| `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. `ticket_code` opens the door for this seat; whether it is valid says the status of the booking. It is a secret, so no query for a report should read it. `checked_in_at` and `checked_in_by` say when somebody came in, and which admin was at the door. |
 | `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. |
 | `payment_attempts` | One row for each time that a customer tried to pay: the provider's code, and whose fault it was. No card and no customer data. |
 | `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. `kind` says why we pay back. The four `settled_...` columns are filled only if a person has paid the customer in another way. |
 | `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
-| `users` | `disabled_at` stops a user from logging in and ends every use of a session. `email_verified_at` says when the email was confirmed; without it nobody can log in. `password_hash` is empty for an account that only uses Google. |
+| `users` | `disabled_at` stops a user from logging in and ends every use of a session. `disabled_reason` is what the owner wrote about it. A deleted user keeps the row, with name and email, because bookings point to it. `email_verified_at` says when the email was confirmed; without it nobody can log in. `password_hash` is empty for an account that only uses Google. |
 | `sessions` | One login on one device. `expires_at` never moves. `revoked_at` and `end_reason` say when and why it ended early. `device` is what the client calls itself. `second_factor_at` is when a code of the app was last shown, and `half_open` a login that still waits for one. |
 | `refresh_tokens` | Only a SHA-256 hash of the token. `used_at` is set when it is exchanged. If it comes again while the session is open, it counts as stolen. |
 | `one_time_codes` | One row for each time that somebody asks for a code by mail, also for an email without an account. Only a hash that needs the key of the application. Deleted after a day. |
@@ -86,6 +86,9 @@ These hold even if the Java code has a bug:
 | Two showtimes on one screen cannot overlap, the break included | Exclusion constraint `no_screen_overlap`, from `start_time` to `free_at`. Cancelled and deleted shows do not count |
 | A customer has one unpaid booking in a show | Unique index `uq_bookings_one_hold` on bookings that are `HELD` |
 | A seat has one owner | Unique index `uq_booking_seats_owner` on rows without `released_at` |
+| A ticket code exists once | Unique index `uq_booking_seats_ticket_code` |
+| An entry has a time and an admin, or neither | Check constraint `chk_booking_seat_checked_in` |
+| Only a blocked user has a reason for it | Check constraint `chk_user_disabled_reason` |
 | A seat exists once per showtime and once per seat plan | Unique on row and number; in the plan also on the place |
 | A seat name can be read in one way | Check constraints: one or two capital letters, then 1 to 999 |
 | A seat type has one price in a show | Unique on showtime and seat type |

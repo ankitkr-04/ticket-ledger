@@ -70,6 +70,6 @@ public class ForgottenPasswordService {
             return false;
         }
         codes.endUnused(CodePurpose.GOOGLE_LOGIN, used.getEmail());
-        return sessionService.resetPassword(userId, newHash);
+        return sessionService.resetPassword(userId, used.getEmail(), newHash);
     }
 }

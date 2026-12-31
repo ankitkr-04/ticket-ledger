@@ -69,6 +69,8 @@ class PasswordIntegrationTest {
         "password, 129, x, ''",
         "fullName, 256, x, ''",
         "profileImageUrl, 2030, x, https://example.com/",
+        "profileImageUrl, 1981, x, https://example.com/",
+        "profileImageUrl, 0, x, http://example.com/a.png",
         "profileImageUrl, 0, x, ftp://example.com/a.png",
         "profileImageUrl, 0, x, javascript:alert(1)",
     })

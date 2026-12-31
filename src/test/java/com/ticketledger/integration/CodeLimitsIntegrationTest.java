@@ -226,7 +226,12 @@ class CodeLimitsIntegrationTest {
         assertThat(purposesWithRoom()).containsExactly(CodePurpose.values());
 
         mails(1, "SENT", "ADMIN_ALERT", "now()");
-        assertThat(purposesWithRoom()).containsExactly(CodePurpose.PASSWORD_RESET, CodePurpose.AUTHENTICATOR_SETUP);
+        assertThat(purposesWithRoom())
+                .containsExactly(
+                        CodePurpose.PASSWORD_RESET,
+                        CodePurpose.AUTHENTICATOR_SETUP,
+                        CodePurpose.EMAIL_CHANGE,
+                        CodePurpose.ACCOUNT_PROOF);
 
         mails(20, "SENT", "ADMIN_ALERT", "now()");
         assertThat(purposesWithRoom()).isEmpty();

@@ -11,19 +11,22 @@ import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.AdminResponse.TheaterName;
+import com.ticketledger.dto.ChangeMeRequest;
 import com.ticketledger.dto.MeResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.account.ExternalLogins;
 
 import lombok.RequiredArgsConstructor;
 
-/** What people read about their own account. */
+/** What people read about their own account, and what they may change in it without a proof. */
 @Service
 @RequiredArgsConstructor
 public class AccountService {
 
     private final UserRepository userRepository;
     private final AdminTheaterAccessRepository accessRepository;
+    private final ExternalLogins externalLogins;
 
     @Transactional(readOnly = true)
     public MeResponse find(UUID userId) {
@@ -36,6 +39,30 @@ public class AccountService {
                         .map(access -> new TheaterName(
                                 access.getTheater().getId(), access.getTheater().getName()))
                         .toList();
-        return new MeResponse(user.getId(), user.getEmail(), user.getFullName(), user.getRole(), theaters);
+        return new MeResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getProfileImageUrl(),
+                user.getRole(),
+                user.getPasswordHash() != null,
+                externalLogins.list(userId),
+                theaters);
+    }
+
+    @Transactional
+    public MeResponse change(UUID userId, ChangeMeRequest request) {
+        userRepository.lockAlsoIfDeleted(userId);
+        User user = userRepository
+                .findById(userId)
+                .filter(User::mayLogIn)
+                .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND));
+        if (request.fullName() != null) {
+            user.setFullName(request.fullName().filter(name -> !name.isEmpty()).orElse(null));
+        }
+        if (request.profileImageUrl() != null) {
+            user.setProfileImageUrl(request.profileImageUrl().orElse(null));
+        }
+        return find(userId);
     }
 }

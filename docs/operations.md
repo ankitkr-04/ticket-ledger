@@ -28,7 +28,7 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `SECOND_FACTOR_KEY` | yes | 64 hexadecimal characters, from `openssl rand -hex 32`. Encrypts the secrets of the authenticator apps, so it can never change without everybody setting up the app again. |
 | `STRIPE_SECRET_KEY` | yes | Starts with `sk_` or `rk_` |
 | `STRIPE_WEBHOOK_SECRET` | yes | Starts with `whsec_` |
-| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin. A mailbox that somebody reads. |
+| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin, or whose admin is gone, such as a refused refund. A mailbox that somebody reads. |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | yes | SMTP server of a mail service. The connection has to use STARTTLS, mostly on port 587. |
 | `MAIL_FROM`, `MAIL_SUPPORT` | yes | Sender of every mail, such as `TicketLedger <no-reply@example.com>`, and the mailbox that gets the answers |
 | `MAIL_DELIVERY` | no | Default `real` with the profile `prod`, otherwise `local`: into Mailpit on port 1025 of the same computer |
@@ -47,9 +47,9 @@ Settings of refunds are under `ticketledger.refund`: the pauses, and after how l
 
 Settings of payments are under `ticketledger.payment`. `provider` is who gets each new payment; payments from before stay with theirs. The extra time after a hold is `ticketledger.booking.cleanup.extra-time`, 5 minutes at most.
 
-Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80), so that strangers cannot use up the mails for forgotten passwords, bookings and alerts. A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
+Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80): for a forgotten password, a new app, a new email, and the proof for an account that only uses Google. So strangers cannot use up the mails for forgotten passwords, and nobody those for bookings and alerts. A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
-Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others are limits for all: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer. `cancel-show` belongs to the job that ends the bookings of cancelled shows: `interval` (1 minute), `batch-size` (200 bookings in a run) and `time-budget` (1 minute).
+Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others count for all theatres. `check-in-opens` (60 minutes) says how long before the start the door opens; it closes at the end of the show. Three are limits: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer. `cancel-show` belongs to the job that ends the bookings of cancelled shows: `interval` (1 minute), `batch-size` (200 bookings in a run) and `time-budget` (1 minute). The job that completes bookings after the show has the same three under `ticketledger.booking.completion`.
 
 A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`).
 
@@ -76,6 +76,7 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | `BookingCleanupScheduler` | minute | Ends holds that ran out more than 30 seconds ago: asks Stripe, closes the payment, releases the seats |
 | `PaymentFollowUpScheduler` | minute | Asks about payments that are neither paid nor closed although the hold is over, 50 at most and for about a minute |
 | `CancelledShowScheduler` | minute | Ends held and paid bookings of cancelled shows, 200 at most and for about a minute. The refunds are sent by the next job |
+| `BookingCompletionScheduler` | minute | Makes paid bookings `COMPLETED` when their show is over, for about a minute. The others wait for the next run |
 | `RefundScheduler` | minute | Works on refunds that are due, 50 at most and for about a minute: asks Stripe how they stand, and sends them again where that is safe |
 | `MailScheduler` | minute | Sends mails that are due, 50 at most and for about a minute |
 | | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up. Mails about codes go after a day |
@@ -110,7 +111,7 @@ To find a request, search the log for the `X-Request-ID` that the client got. Re
 
 ### Security log
 
-The table `security_events` says who changed rights, and what looks like an attack: logins of admins and the owner, wrong passwords until a pause, tokens that were used twice, attempts to reach a foreign theatre. The owner reads it with `GET /api/v1/owner/security-events`. It never holds an email, code, password or address. Nobody is alerted, so look at it from time to time.
+The table `security_events` says who changed rights, and what looks like an attack: logins of admins and the owner, wrong passwords until a pause, tokens that were used twice, attempts to reach a foreign theatre, changed emails, deleted and blocked accounts. The owner reads it with `GET /api/v1/owner/security-events`. It never holds an email, code, password or address. Nobody is alerted, so look at it from time to time.
 
 ## Things a person has to do
 
@@ -210,6 +211,38 @@ Each customer with a ticket gets two mails: that the show is cancelled, and late
 So raise the limit at your mail service and `daily-limit` with the two limits below it, before you cancel or soon after. For mails that were given up, use the statement [above](#mails-do-not-arrive). The money does not depend on the mails.
 
 The refunds go out 50 in a minute at most. Look at the balance at Stripe before you cancel: if it is too low, customers wait. If a booking cannot be ended, the log says `of a cancelled show was not ended`, and the job tries again each minute.
+
+### The scanner fails
+
+- **Only the camera or the QR code:** type the code that stands below it. Small letters work too.
+- **`ALREADY_CHECKED_IN` a moment after the first scan:** the first answer got lost on its way, and this person may go in.
+- **No connection to the server:** no ticket can be checked, and there is no offline mode. A list that was loaded before from `GET /api/v1/admin/showtimes/{id}/bookings?status=CONFIRMED` helps: it has the names and seats of the show, but refunds since then are missing. Whoever is let in like this has no entry in the system. So their code still works, and the customer can still cancel until the limit of the theatre.
+- **Everybody gets `CHECK_IN_CLOSED`:** compare `opensAt` in the answer with the clock, and look at `ticketledger.cinema.check-in-opens`.
+
+An entry that was a mistake cannot be taken back.
+
+### A customer writes "delete me"
+
+Customers delete their account themselves, with `DELETE /api/v1/me`. There is no way for the owner to do it for them. Somebody who cannot log in uses "forgot password" first. If the answer is `ACCOUNT_STILL_NEEDED`, it [names what is in the way](api.md#deleting-the-account), such as a ticket for a coming show.
+
+Tell them what stays: their bookings, payments and refunds. Theatres do not see the name and the email any more, but **both stay in the table `users`**, and mails that were sent stay in `mails` for up to 30 days, those that were given up for 90. Nothing deletes the row in `users` [yet](roadmap.md#known-gaps).
+
+### Somebody has taken over an account
+
+The old address gets a mail when the email of an account changes, and it asks to answer at once. "Forgot password" does not work with the old address any more.
+
+1. **Find the account.** By the new email, if the customer knows it: `GET /api/v1/owner/users?email=`. Otherwise by a booking: `SELECT user_id FROM bookings WHERE id = '<booking>'`.
+2. **Block it** with `POST /api/v1/owner/users/{id}/disable`. This ends all sessions at once. Paid tickets stay valid, so whoever has the codes can still come in.
+3. **Make sure who is writing to you.** An answer from the old address shows only that this person reads that mailbox. Ask for something else too, such as the dates of old bookings.
+4. **Give the account back.** Only the database can set the old email again:
+
+   ```sql
+   UPDATE users SET email = '<old email>', email_verified_at = now() WHERE id = '<user>';
+   ```
+
+   If somebody has made another account with this email, PostgreSQL refuses it. If an app of the stranger is connected, remove it with `DELETE /api/v1/owner/users/{id}/authenticator`. Then unblock the account with `/enable`, and let the customer use "forgot password". That sets a new password and removes all logins with Google.
+
+If the email is still the old one, none of this is needed: "forgot password" ends all sessions and locks the stranger out, and an app that the stranger has connected is removed as in step 4.
 
 ### The owner has lost the phone and the recovery codes
 

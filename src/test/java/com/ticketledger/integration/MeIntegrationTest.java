@@ -32,7 +32,7 @@ class MeIntegrationTest {
         String token = logins.tokenOf("admina@example.com");
         assertThat(me(token).body().toString())
                 .isEqualTo("{\"id\":\"01937b5c-3333-7000-8000-00000000000a\",\"email\":\"admina@example.com\","
-                        + "\"fullName\":\"Admin A\",\"role\":\"ADMIN\",\"theaters\":"
+                        + "\"fullName\":\"Admin A\",\"role\":\"ADMIN\",\"hasPassword\":true,\"externalLogins\":[],\"theaters\":"
                         + "[{\"id\":\"01937b5c-2222-7000-8000-00000000000a\",\"name\":\"Theater A\"}]}");
 
         jdbc.update("""
@@ -52,7 +52,8 @@ class MeIntegrationTest {
         Answer answer = me(logins.tokenOf("customer@example.com"));
 
         assertThat(answer.status()).isEqualTo(200);
-        assertThat(answer.body().propertyNames()).containsExactlyInAnyOrder("id", "email", "role", "theaters");
+        assertThat(answer.body().propertyNames())
+                .containsExactlyInAnyOrder("id", "email", "role", "hasPassword", "externalLogins", "theaters");
         assertThat(answer.body().path("role").asString()).isEqualTo("CUSTOMER");
         assertThat(answer.body().path("theaters").isEmpty()).isTrue();
     }

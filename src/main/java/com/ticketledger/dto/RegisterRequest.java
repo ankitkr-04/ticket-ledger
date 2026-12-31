@@ -2,7 +2,6 @@ package com.ticketledger.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -17,11 +16,7 @@ public record RegisterRequest(
 
         @Size(max = 255, message = "Full name must have at most 255 characters") @NoControlCharacters @Nullable String fullName,
 
-        @Size(max = 2048, message = "Profile image URL must have at most 2048 characters") @Pattern(
-                flags = Pattern.Flag.CASE_INSENSITIVE,
-                regexp = "https?://\\S+",
-                message = "Profile image URL must begin with http:// or https://")
-        @Nullable String profileImageUrl) {
+        @PictureAddress @Nullable String profileImageUrl) {
 
     public RegisterRequest {
         email = EmailUtil.normalize(email);

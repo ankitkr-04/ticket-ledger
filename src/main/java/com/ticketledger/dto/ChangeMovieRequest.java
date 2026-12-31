@@ -5,7 +5,6 @@ import java.util.Optional;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -33,9 +32,7 @@ public record ChangeMovieRequest(
                         @Size(min = 1, max = 5000, message = "Description must have 1 to 5000 characters") @NoControlCharacters(exceptLineBreaks = true) String>
                 description,
 
-        @Schema(description = "null removes it") @Nullable Optional<
-                        @Size(max = 2000, message = "Address of the picture must have at most 2000 characters") @Pattern(regexp = "https://\\S+", message = "Address of the picture must begin with https://") @NoControlCharacters String>
-                thumbnailUrl,
+        @Schema(description = "null removes it") @Nullable Optional<@PictureAddress String> thumbnailUrl,
 
         @Schema(description = "null removes it") @Nullable Optional<@Size(min = 1, max = 100, message = "Genre must have 1 to 100 characters") @NoControlCharacters String>
                 genre,

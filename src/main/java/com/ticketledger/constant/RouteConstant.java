@@ -23,6 +23,7 @@ public final class RouteConstant {
     public static final String OWNER_THEATER_PATH = OWNER_PATH + "/theaters";
     public static final String OWNER_MOVIE_PATH = OWNER_PATH + "/movies";
     public static final String OWNER_REFUND_PATH = OWNER_PATH + "/refunds";
+    public static final String OWNER_USER_PATH = OWNER_PATH + "/users";
     public static final String ME_PATH = API_BASE + "/me";
     public static final String INVITATION_PATH = API_BASE + "/invitations";
     public static final String WEBHOOK_PATH = API_BASE + "/webhooks";

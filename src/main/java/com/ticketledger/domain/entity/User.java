@@ -46,6 +46,10 @@ public class User extends SoftDeletableEntity {
     @Column(name = "disabled_at")
     private @Nullable Instant disabledAt;
 
+    /** What the owner wrote. The database refuses it for somebody who is not disabled. */
+    @Column(name = "disabled_reason", length = 500)
+    private @Nullable String disabledReason;
+
     /** When a login last looked for the password in the list of leaked ones. */
     @Column(name = "password_checked_at")
     private @Nullable Instant passwordCheckedAt;

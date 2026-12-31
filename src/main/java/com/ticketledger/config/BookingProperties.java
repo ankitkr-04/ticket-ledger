@@ -6,6 +6,7 @@ import java.util.Currency;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -20,6 +21,7 @@ import com.ticketledger.domain.entity.Showtime;
  * @param longestHold what a show can choose at most for itself
  * @param currency ISO 4217 code of every price
  * @param idempotencyKeyTtl how long a repeated request gets the stored response
+ * @param completion the job that ends the bookings of shows that are over
  */
 @Validated
 @ConfigurationProperties("ticketledger.booking")
@@ -32,7 +34,8 @@ public record BookingProperties(
 
         @NotNull Currency currency,
         @NotNull @DurationMin(minutes = 1) Duration idempotencyKeyTtl,
-        @NotNull @Valid Cleanup cleanup) {
+        @NotNull @Valid Cleanup cleanup,
+        @NotNull @Valid Completion completion) {
 
     /** Decided by the owner, like the highest. The database refuses other times of a show, too. */
     public static final int LOWEST_HOLD_MINUTES = 5;
@@ -74,6 +77,21 @@ public record BookingProperties(
 
             @NotNull @DurationMin @DurationMax(minutes = 5) Duration extraTime,
 
+            @NotNull @DurationMin(seconds = 1) Duration timeBudget,
+            @NotNull @DurationMin Duration lockAtLeastFor,
+            @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
+
+    /**
+     * @param interval pause between two runs
+     * @param batchSize most bookings that are read at once
+     * @param timeBudget after this time a run starts with no further booking, because the other jobs wait for the same
+     *     thread
+     * @param lockAtLeastFor shortest time one server keeps the job lock
+     * @param lockAtMostFor time after which the job lock of a crashed server is released
+     */
+    public record Completion(
+            @NotNull @DurationMin(seconds = 1) Duration interval,
+            @Positive int batchSize,
             @NotNull @DurationMin(seconds = 1) Duration timeBudget,
             @NotNull @DurationMin Duration lockAtLeastFor,
             @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor) {}
