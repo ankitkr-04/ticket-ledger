@@ -92,6 +92,9 @@ class AccountDeletionIntegrationTest {
         assertThat(loginWithGoogle("sub-1").status()).isEqualTo(200);
         UUID reset = auth.forgot(anna).id("resetId");
         String resetCode = mailCodes.of(reset);
+        assertThat(loginWithGoogle("sub-of-a-stranger", false).status())
+                .as("an open code")
+                .isEqualTo(202);
         bookings.createAdmin();
         Ticket ticket = pastTicketOf(old);
 
@@ -159,6 +162,7 @@ class AccountDeletionIntegrationTest {
                     HOLD          | UPDATE bookings SET status = 'HELD'
                     COMING_TICKET | UPDATE bookings SET status = 'CONFIRMED'
                     COMING_TICKET | UPDATE showtimes SET start_time = now() - interval '1 hour', end_time = now() + interval '1 hour', free_at = now() + interval '1 hour' WHERE id = '77777777-7777-7777-7777-777777777777'
+                    COMING_TICKET | UPDATE bookings SET status = 'COMPLETED'
                     REFUND        | UPDATE bookings SET status = 'REFUND_INITIATED'
                     REFUND        | UPDATE bookings SET status = 'REFUND_REQUIRED'
                     REFUND        | UPDATE bookings SET status = 'REFUND_REQUIRED_MANUAL'
@@ -323,9 +327,15 @@ class AccountDeletionIntegrationTest {
     }
 
     private Answer loginWithGoogle(String subject) {
+        return loginWithGoogle(subject, true);
+    }
+
+    private Answer loginWithGoogle(String subject, boolean vouched) {
         Map<String, Object> claims =
                 new HashMap<>(google.claims(subject, anna, auth.nonce().text("nonce")));
-        claims.put("hd", "cinema.test");
+        if (vouched) {
+            claims.put("hd", "cinema.test");
+        }
         return api.post(null, "/api/v1/auth/google", Map.of("idToken", google.sign(claims)));
     }
 

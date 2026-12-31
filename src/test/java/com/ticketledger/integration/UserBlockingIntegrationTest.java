@@ -101,6 +101,7 @@ class UserBlockingIntegrationTest {
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.seatStatus(ticket)).isEqualTo("SOLD");
         assertThat(count("booking_seats WHERE ticket_code IS NOT NULL")).isEqualTo(1);
+        assertThat(scan(ticket).status()).as("at the door").isEqualTo(200);
         assertThat(bookings.bookingStatus(hold)).as("runs out by itself").isEqualTo("HELD");
     }
 
@@ -185,6 +186,19 @@ class UserBlockingIntegrationTest {
         assertThat(api.post(owner, path, body).code()).isEqualTo("INVALID_REQUEST");
         assertThat(api.post(owner, path, Map.of("reason", "a".repeat(501))).status())
                 .isEqualTo(400);
+    }
+
+    private Answer scan(Ticket ticket) {
+        bookings.createAdmin();
+        jdbc.update(
+                "UPDATE showtimes SET start_time = now() + interval '30 minutes', end_time = now() + interval '2 hours',"
+                        + " free_at = now() + interval '2 hours' WHERE id = ?",
+                PaidBookings.SHOWTIME);
+        String code = bookings.text("SELECT ticket_code FROM booking_seats WHERE booking_id = ?", ticket.bookingId());
+        return api.post(
+                logins.tokenOf(PaidBookings.ADMIN_EMAIL),
+                "/api/v1/admin/theaters/01937b5c-a000-7000-8000-000000000001/check-ins",
+                Map.of("code", code));
     }
 
     private Answer disable(UUID user, String reason) {

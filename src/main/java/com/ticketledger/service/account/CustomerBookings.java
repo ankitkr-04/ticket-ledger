@@ -2,7 +2,9 @@ package com.ticketledger.service.account;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -10,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.ticketledger.domain.enums.AccountNeed;
+import com.ticketledger.domain.enums.BookingStatus;
 
 import lombok.RequiredArgsConstructor;
 
@@ -17,6 +20,11 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class CustomerBookings {
+
+    private static final List<String> TICKET = Arrays.stream(BookingStatus.values())
+            .filter(BookingStatus::isTicket)
+            .map(Enum::name)
+            .toList();
 
     private final JdbcClient jdbc;
 
@@ -28,11 +36,11 @@ class CustomerBookings {
         return jdbc.sql("""
                         SELECT
                             coalesce(bool_or(b.status = 'HELD'), FALSE) AS hold,
-                            coalesce(bool_or(b.status = 'CONFIRMED' AND s.status <> 'CANCELLED' AND s.end_time > :now),
+                            coalesce(bool_or(b.status::text IN (:ticket) AND s.status <> 'CANCELLED' AND s.end_time > :now),
                                 FALSE) AS ticket,
                             coalesce(bool_or(
                                 b.status IN ('REFUND_INITIATED', 'REFUND_REQUIRED', 'REFUND_REQUIRED_MANUAL', 'REFUND_FAILED')
-                                OR (b.status IN ('CONFIRMED', 'COMPLETED') AND s.status = 'CANCELLED')
+                                OR (b.status::text IN (:ticket) AND s.status = 'CANCELLED')
                                 OR EXISTS (SELECT 1 FROM refunds r
                                     WHERE r.booking_id = b.id AND r.status IN ('OPEN', 'PENDING', 'NEEDS_PERSON'))),
                                 FALSE) AS refund
@@ -40,6 +48,7 @@ class CustomerBookings {
                         WHERE b.user_id = :userId
                         """)
                 .param("userId", userId)
+                .param("ticket", TICKET)
                 .param("now", Timestamp.from(Instant.now()))
                 .query((row, number) -> {
                     Set<AccountNeed> needs = EnumSet.noneOf(AccountNeed.class);
@@ -64,10 +73,11 @@ class CustomerBookings {
                         FROM bookings b
                         JOIN showtimes s ON s.id = b.showtime_id
                         JOIN booking_seats bs ON bs.booking_id = b.id AND bs.released_at IS NULL
-                        WHERE b.user_id = :userId AND b.status = 'CONFIRMED' AND s.status <> 'CANCELLED'
+                        WHERE b.user_id = :userId AND b.status::text IN (:ticket) AND s.status <> 'CANCELLED'
                             AND s.end_time > :now
                         """)
                 .param("userId", userId)
+                .param("ticket", TICKET)
                 .param("now", Timestamp.from(Instant.now()))
                 .query(Integer.class)
                 .single();

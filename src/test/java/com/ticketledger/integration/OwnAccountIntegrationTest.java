@@ -190,9 +190,16 @@ class OwnAccountIntegrationTest {
         assertThat(api.get(token, ME).body().path("externalLogins"))
                 .isEqualTo(list.body().path("items"));
 
+        // Whoever could read the mailbox before may hold a code for their own account at Google.
+        UUID stranger = UUID.fromString(
+                loginWithGoogle("sub-2", false).body().path("loginId").asString());
+        String code = mailCodes.of(stranger);
         UUID id = loginIds().getFirst();
         assertThat(remove(token, id, Map.of("password", PASSWORD)).status()).isEqualTo(204);
 
+        assertThat(api.post(null, "/api/v1/auth/google/confirm", Map.of("loginId", stranger, "code", code))
+                        .code())
+                .isEqualTo("CODE_INVALID");
         assertThat(loginWithGoogle("sub-1", false).status())
                 .as("a stranger to us again, who needs a code")
                 .isEqualTo(202);
