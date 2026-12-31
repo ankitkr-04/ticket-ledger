@@ -284,7 +284,7 @@ Until step 2 nothing changes. Then the new email logs in, all other sessions end
 
 `GET /me/external-logins` has an `id`, the `provider` and `addedAt` for each. We do not know their name or email at Google.
 
-Removing one does not end any session, so offer to log out on all devices afterwards. Whoever signs in with Google again and has the email of the account connects it again. The last way to log in cannot be removed: `409 LAST_WAY_TO_LOG_IN`. "Forgot password" sets a password first, but it also removes all logins with Google.
+Removing one ends all other sessions of the account; the one that asked stays. Whoever signs in with Google again and has the email of the account connects it again. The last way to log in cannot be removed: `409 LAST_WAY_TO_LOG_IN`. "Forgot password" sets a password first, but it also removes all logins with Google.
 
 ### Deleting the account
 
