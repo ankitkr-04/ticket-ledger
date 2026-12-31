@@ -21,7 +21,7 @@ class CustomerBookings {
     private final JdbcClient jdbc;
 
     /**
-     * Call it with the user locked: then no hold and no ticket can be added until the transaction ends. A ticket of a
+     * Call it with the user locked for deleting: then no hold and no ticket can be added until the transaction ends. A ticket of a
      * cancelled show counts as a refund, which a job will begin.
      */
     Set<AccountNeed> stillNeedingTheAccount(UUID userId) {

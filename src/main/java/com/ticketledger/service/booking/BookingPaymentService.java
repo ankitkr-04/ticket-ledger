@@ -263,7 +263,8 @@ public class BookingPaymentService {
      * the account at this moment has not seen the ticket yet.
      */
     private boolean isDeleted(User customer) {
-        return userRepository.lockUnlessDeleted(customer.getId()).isEmpty();
+        userRepository.lockAgainstDeleting(customer.getId());
+        return !userRepository.existsById(customer.getId());
     }
 
     private void alertAboutState(Booking booking, Payment payment, Money received) {

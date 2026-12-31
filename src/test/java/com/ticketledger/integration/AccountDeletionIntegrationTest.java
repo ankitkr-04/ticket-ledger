@@ -220,7 +220,7 @@ class AccountDeletionIntegrationTest {
 
         Answer booked = Unfinished.change(
                 dataSource,
-                "UPDATE users SET deleted_at = now() WHERE id = '" + idOf(anna) + "'",
+                deletionOf(idOf(anna)),
                 () -> api.post(token, "/api/v1/bookings", BookingRequests.now(jdbc, SHOW, "A1")));
 
         assertThat(booked.code()).isEqualTo("USER_NOT_FOUND");
@@ -234,7 +234,7 @@ class AccountDeletionIntegrationTest {
         Ticket late = bookings.expired();
         give(late, idOf(anna));
 
-        Unfinished.change(dataSource, "UPDATE users SET deleted_at = now() WHERE id = '" + idOf(anna) + "'", () -> {
+        Unfinished.change(dataSource, deletionOf(idOf(anna)), () -> {
             steps.pay(late);
             return true;
         });
@@ -249,9 +249,8 @@ class AccountDeletionIntegrationTest {
 
         Answer deleted = Unfinished.change(
                 dataSource,
-                "SELECT 1 FROM users WHERE id = '" + user + "' FOR SHARE;"
-                        + " INSERT INTO bookings (id, user_id, showtime_id, status) VALUES (gen_random_uuid(), '" + user
-                        + "', '" + SHOW + "', 'HELD')",
+                "INSERT INTO bookings (id, user_id, showtime_id, status) VALUES (gen_random_uuid(), '" + user + "', '"
+                        + SHOW + "', 'HELD')",
                 () -> delete(token));
 
         assertThat(deleted.body().at("/context/neededFor/0").asString()).isEqualTo("HOLD");
@@ -302,6 +301,12 @@ class AccountDeletionIntegrationTest {
                 assertThat(bookings.ownerOfSeat(late)).isEqualTo(late.bookingId());
             }
         }
+    }
+
+    /** With the locks that the real one takes. */
+    private static String deletionOf(UUID user) {
+        return "SELECT 1 FROM users WHERE id = '" + user
+                + "' FOR UPDATE; UPDATE users SET deleted_at = now() WHERE id = '" + user + "'";
     }
 
     private void assertMoneyWentBack(Ticket late) {
