@@ -44,7 +44,8 @@ public interface AdminBookingApi {
     @Operation(
             summary = "Refund a booking",
             description = "Pays the full amount back and releases the seats. Needs access to the theatre. "
-                    + "After the start of the show, the first request is refused with a warning. "
+                    + "After the start of the show, or if somebody has come in with a ticket of this booking, the "
+                    + "first request is refused with a warning. "
                     + "Repeat the request with the same key to see how the refund stands.")
     @ApiResponse(
             responseCode = "200",
@@ -63,7 +64,8 @@ public interface AdminBookingApi {
     @ApiError(
             value = ErrorCode.WARNING_NOT_CONFIRMED,
             when = "the show has begun or the booking is completed, and \"understood\": true is missing; "
-                    + "context.warning says why")
+                    + "context.warning says why. If somebody has come in with a ticket of this booking, "
+                    + "\"understoodCheckIn\": true is needed too")
     @ApiError(value = ErrorCode.PAYMENT_NOT_FOUND, when = "nothing was paid")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
     @ApiError(

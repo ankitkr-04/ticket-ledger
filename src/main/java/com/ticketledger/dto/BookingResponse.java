@@ -57,7 +57,7 @@ public record BookingResponse(
                 booking.getId(),
                 booking.getStatus(),
                 booking.getLockedUntil(),
-                isCancellable(booking) && !cancellableUntil.isBefore(Instant.now()) ? cancellableUntil : null,
+                isCancellable(booking, seats) && !cancellableUntil.isBefore(Instant.now()) ? cancellableUntil : null,
                 booking.getConfirmedAt(),
                 booking.getCancelledAt(),
                 ShowSummary.fromEntity(booking.getShowtime()),
@@ -78,10 +78,12 @@ public record BookingResponse(
                 refund == null ? null : RefundDetails.fromEntity(refund));
     }
 
-    private static boolean isCancellable(Booking booking) {
+    private static boolean isCancellable(Booking booking, Collection<BookingSeat> seats) {
         boolean isTicketOrHold =
                 booking.getStatus() == BookingStatus.CONFIRMED || booking.getStatus() == BookingStatus.HELD;
-        return isTicketOrHold && !booking.getShowtime().isCancelled();
+        return isTicketOrHold
+                && !booking.getShowtime().isCancelled()
+                && seats.stream().allMatch(seat -> seat.getCheckedInAt() == null);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

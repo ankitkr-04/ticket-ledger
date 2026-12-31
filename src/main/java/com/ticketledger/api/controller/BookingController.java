@@ -14,6 +14,7 @@ import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.PaymentResponse;
+import com.ticketledger.dto.TicketResponse;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.booking.BookingCancellationService;
 import com.ticketledger.service.booking.BookingCreationService;
@@ -44,6 +45,14 @@ public class BookingController implements BookingApi {
     public ResponseEntity<BookingResponse> getBooking(
             UUID bookingId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         return ResponseEntity.ok(bookingQueryService.find(bookingId, currentUser.getId()));
+    }
+
+    @Override
+    public ResponseEntity<ListResponse<TicketResponse>> getTickets(
+            UUID bookingId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(bookingQueryService.findTickets(bookingId, currentUser.getId()));
     }
 
     @Override

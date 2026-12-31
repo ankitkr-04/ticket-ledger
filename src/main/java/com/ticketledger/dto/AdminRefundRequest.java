@@ -16,4 +16,10 @@ public record AdminRefundRequest(
         @Schema(
                 description =
                         "Only after a refusal with WARNING_NOT_CONFIRMED: true says that you have read the warning")
-        @Nullable Boolean understood) {}
+        @Nullable Boolean understood,
+
+        @Schema(
+                description =
+                        "Only after a warning that somebody has come in with a ticket of this booking, together with "
+                                + "understood: true says that you have read this warning too")
+        @Nullable Boolean understoodCheckIn) {}

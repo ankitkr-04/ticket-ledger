@@ -15,6 +15,7 @@ import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.repository.BookingRepository;
+import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.dto.Money;
@@ -34,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 public class BookingRefundService {
 
     private final BookingRepository bookingRepository;
+    private final BookingSeatRepository bookingSeatRepository;
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
     private final TransactionTemplate transactionTemplate;
@@ -43,8 +45,11 @@ public class BookingRefundService {
 
     private record Request(UUID refundId, boolean isRepeat) {}
 
-    /** @param understood whether the admin has read why this refund is unusual */
-    public RefundResponse refund(UUID bookingId, String reason, boolean understood, UUID adminId, UUID idempotencyKey) {
+    /** Which warnings the admin has read. */
+    public record Understood(boolean anyWarning, boolean somebodyIsInside) {}
+
+    public RefundResponse refund(
+            UUID bookingId, String reason, Understood understood, UUID adminId, UUID idempotencyKey) {
         Request request = Objects.requireNonNull(
                 transactionTemplate.execute(status -> request(bookingId, reason, understood, adminId, idempotencyKey)));
         if (!request.isRepeat()) {
@@ -53,7 +58,7 @@ public class BookingRefundService {
         return answer(bookingId, request.refundId());
     }
 
-    private Request request(UUID bookingId, String reason, boolean understood, UUID adminId, UUID idempotencyKey) {
+    private Request request(UUID bookingId, String reason, Understood understood, UUID adminId, UUID idempotencyKey) {
         // Equal requests at the same time wait here for each other. The result is not needed: the refund itself says
         // whether this is a repeat, also after the key was deleted. "understood" does not change what is asked for.
         String requestHash =
@@ -72,7 +77,7 @@ public class BookingRefundService {
             return new Request(earlier.get().getId(), true);
         }
 
-        if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.COMPLETED) {
+        if (!booking.getStatus().isTicket()) {
             throw new ApplicationException(ErrorCode.INVALID_REFUND_STATE, Map.of("status", booking.getStatus()));
         }
         Payment payment = payments.stream()
@@ -81,15 +86,25 @@ public class BookingRefundService {
                 .findFirst()
                 .orElseThrow(
                         () -> new ApplicationException(ErrorCode.PAYMENT_NOT_FOUND, Map.of("bookingId", bookingId)));
-        if (!understood) {
-            requireNoWarning(booking);
-        }
+        requireWarningsUnderstood(booking, understood);
 
         return new Request(refundLedger.requestByAdmin(booking, payment, reason, adminId, idempotencyKey), false);
     }
 
-    /** The customer may have seen the film and would get the money all the same. */
-    private static void requireNoWarning(Booking booking) {
+    /**
+     * The customer may have seen the film and would get the money all the same. That somebody is inside needs a yes of
+     * its own: this can become true after the admin has read one of the other warnings.
+     */
+    private void requireWarningsUnderstood(Booking booking, Understood understood) {
+        boolean knowsOfEntry = understood.anyWarning() && understood.somebodyIsInside();
+        if (!knowsOfEntry && bookingSeatRepository.existsCheckedIn(booking.getId())) {
+            throw warning(
+                    "Somebody has already come in with a ticket of this booking. To pay the money back all the same,"
+                            + " also send \"understoodCheckIn\": true.");
+        }
+        if (understood.anyWarning()) {
+            return;
+        }
         if (booking.getStatus() == BookingStatus.COMPLETED) {
             throw warning("The booking is completed, so the customer has probably seen the show.");
         }

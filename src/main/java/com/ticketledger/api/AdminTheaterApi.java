@@ -25,6 +25,8 @@ import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.ChangePriceListRequest;
 import com.ticketledger.dto.ChangeSeatTypeRequest;
 import com.ticketledger.dto.ChangeTheaterRulesRequest;
+import com.ticketledger.dto.CheckInRequest;
+import com.ticketledger.dto.CheckInResponse;
 import com.ticketledger.dto.CreateScreenRequest;
 import com.ticketledger.dto.CreateSeatTypeRequest;
 import com.ticketledger.dto.ListResponse;
@@ -70,6 +72,26 @@ public interface AdminTheaterApi {
     @PatchMapping("/{theaterId}")
     ResponseEntity<TheaterResponse> changeTheaterRules(
             @PathVariable UUID theaterId, @Valid @RequestBody ChangeTheaterRulesRequest request);
+
+    @Operation(
+            summary = "Let somebody in",
+            description = "At the door, with the code of a ticket. Each ticket lets one person in, once, from a while "
+                    + "before the start until the end of the show. Repeating it answers with ALREADY_CHECKED_IN: if "
+                    + "context.checkedInAt is a moment ago, the first answer was lost on its way.")
+    @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
+    @ApiError(value = ErrorCode.TICKET_NOT_FOUND, when = "the code is unknown, or for another theatre")
+    @ApiError(
+            value = ErrorCode.NO_VALID_TICKET,
+            when = "the money goes back or was paid back, or the show is cancelled")
+    @ApiError(
+            value = ErrorCode.ALREADY_CHECKED_IN,
+            when = "somebody has come in with it; context has checkedInAt and seat")
+    @ApiError(
+            value = ErrorCode.CHECK_IN_CLOSED,
+            when = "it is too early, or the show is over; context has opensAt and closesAt")
+    @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = "the booking stayed locked too long; try again")
+    @PostMapping("/{theaterId}/check-ins")
+    ResponseEntity<CheckInResponse> checkIn(@PathVariable UUID theaterId, @Valid @RequestBody CheckInRequest request);
 
     @Operation(summary = "List the screens of a theatre", description = "Newest first, at most 100 at a time.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)

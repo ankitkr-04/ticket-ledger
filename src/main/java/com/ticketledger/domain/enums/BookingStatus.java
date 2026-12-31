@@ -34,6 +34,14 @@ public enum BookingStatus {
         VALID_TRANSITIONS.put(REFUND_REQUIRED_MANUAL, Set.of(REFUNDED));
     }
 
+    /**
+     * Paid, and nobody has asked for the money back. After the show the booking is COMPLETED and is still one. A ticket
+     * of a cancelled show is worth nothing, which only the show knows.
+     */
+    public boolean isTicket() {
+        return this == CONFIRMED || this == COMPLETED;
+    }
+
     public boolean canTransitionTo(BookingStatus target) {
         Set<BookingStatus> allowed = VALID_TRANSITIONS.get(this);
         return allowed != null && allowed.contains(target);
