@@ -11,6 +11,7 @@ import com.ticketledger.domain.entity.ExternalLogin;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.CodePurpose;
 import com.ticketledger.domain.enums.SecurityEventKind;
+import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.repository.ExternalLoginRepository;
 import com.ticketledger.dto.AccountProof;
 import com.ticketledger.dto.ExternalLoginResponse;
@@ -19,6 +20,7 @@ import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.OneTimeCodes;
 import com.ticketledger.service.SecurityEvents;
+import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
 import com.ticketledger.service.notification.AccountMails;
 
@@ -32,6 +34,7 @@ public class ExternalLogins {
     private final AccountProofs proofs;
     private final ExternalLoginRepository repository;
     private final OneTimeCodes codes;
+    private final SessionService sessionService;
     private final SecurityEvents securityEvents;
     private final AccountMails accountMails;
 
@@ -45,10 +48,10 @@ public class ExternalLogins {
     }
 
     public void remove(AuthenticatedUser currentUser, UUID loginId, AccountProof proof, Client client) {
-        proofs.change(currentUser, proof, client, user -> remove(user, loginId));
+        proofs.change(currentUser, proof, client, user -> remove(user, loginId, currentUser.getSessionId()));
     }
 
-    private void remove(User user, UUID loginId) {
+    private void remove(User user, UUID loginId, UUID sessionId) {
         // Read only now that the user is locked: of two requests at once, the second one finds one login less.
         List<ExternalLogin> logins = repository.findByUserId(user.getId());
         ExternalLogin login = logins.stream()
@@ -61,6 +64,8 @@ public class ExternalLogins {
         // Whoever read the mailbox before may hold a code that would connect their account again.
         codes.endUnused(CodePurpose.GOOGLE_LOGIN, user.getEmail());
         repository.delete(login);
+        // A session does not remember how it was opened, so each other one may belong to that account at Google.
+        sessionService.endOthersOfLockedUser(user.getId(), sessionId, SessionEndReason.EXTERNAL_LOGIN_REMOVED);
         securityEvents.record(
                 SecurityEventKind.EXTERNAL_LOGIN_REMOVED,
                 user.getId(),

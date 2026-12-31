@@ -139,9 +139,8 @@ public interface MeApi {
 
     @Operation(
             summary = "Remove an external login",
-            description =
-                    "It does not open your account any more. Devices that are logged in stay so. Logging in there "
-                            + "again with the email of your account connects it again." + PROOF)
+            description = "It does not open your account any more. All other devices are logged out, this one stays. "
+                    + "Logging in there again with the email of your account connects it again." + PROOF)
     @ApiError(value = ErrorCode.EXTERNAL_LOGIN_NOT_FOUND, when = "your account has no such login")
     @ApiError(
             value = ErrorCode.LAST_WAY_TO_LOG_IN,

@@ -23,6 +23,8 @@ public enum SessionEndReason {
     APP_REMOVED,
     /** Somebody proved with Google that the email is theirs, and a stranger may have set the password before. */
     PASSWORD_REMOVED,
+    /** The user removed a login with Google on another device, and somebody else may have used it. */
+    EXTERNAL_LOGIN_REMOVED,
     /** The user changed the email on another device. */
     EMAIL_CHANGED,
     ACCOUNT_DELETED,

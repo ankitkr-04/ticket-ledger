@@ -209,6 +209,28 @@ class OwnAccountIntegrationTest {
         assertThat(count("mails WHERE kind = 'GOOGLE_LOGIN_REMOVED'")).isEqualTo(1);
     }
 
+    @Test
+    void removingALoginWithGoogleEndsTheSessionsItOpened() {
+        String token = logins.register(anna, PASSWORD, null).accessToken();
+        String stranger = tokenOfGoogleOnly("sub-1");
+        assertThat(api.get(stranger, ME).status()).isEqualTo(200);
+
+        assertThat(remove(token, loginIds().getFirst(), Map.of("password", "a wrong password"))
+                        .code())
+                .isEqualTo("WRONG_PASSWORD");
+        assertThat(api.get(stranger, ME).status()).as("nothing was removed").isEqualTo(200);
+        assertThat(remove(token, loginIds().getFirst(), Map.of("password", PASSWORD))
+                        .status())
+                .isEqualTo(204);
+
+        assertThat(api.get(stranger, ME).status()).isEqualTo(401);
+        assertThat(api.get(token, ME).status()).as("the one that asked").isEqualTo(200);
+        assertThat(jdbc.queryForList("SELECT end_reason FROM sessions WHERE revoked_at IS NOT NULL", String.class))
+                .containsExactly("EXTERNAL_LOGIN_REMOVED");
+        assertThat(jdbc.queryForObject("SELECT body FROM mails WHERE kind = 'GOOGLE_LOGIN_REMOVED'", String.class))
+                .contains("All other devices were logged out");
+    }
+
     /** Whoever reads only the old mailbox may not prove anything any more. */
     @Test
     void proofCodeFromTheOldMailboxIsUselessAfterTheEmailHasChanged() throws Exception {

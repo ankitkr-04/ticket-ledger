@@ -55,7 +55,7 @@ public class UserSession extends BaseEntity {
     private @Nullable Instant revokedAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "end_reason", length = 20)
+    @Column(name = "end_reason", length = 30)
     private @Nullable SessionEndReason endReason;
 
     public boolean isOpen(Instant now) {

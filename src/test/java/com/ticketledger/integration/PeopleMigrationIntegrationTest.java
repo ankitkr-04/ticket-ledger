@@ -116,10 +116,7 @@ class PeopleMigrationIntegrationTest {
         List<String> endReasons = allowed(db, END_REASONS);
         List<String> eventKinds = allowed(db, EVENT_KINDS);
         purposes.forEach(each -> db.update("INSERT INTO one_time_codes (purpose, email) VALUES (?, 'a@x.io')", each));
-        endReasons.forEach(each -> db.update(
-                "INSERT INTO sessions (user_id, expires_at, revoked_at, end_reason)"
-                        + " SELECT id, now(), now(), ? FROM users WHERE email = 'anna'",
-                each));
+        endReasons.forEach(this::insertSessionThatEnded);
         eventKinds.forEach(each -> db.update("INSERT INTO security_events (kind) VALUES (?)", each));
 
         migrateTo("27");
@@ -132,6 +129,26 @@ class PeopleMigrationIntegrationTest {
         assertThat(allowed(db, EVENT_KINDS))
                 .containsExactlyInAnyOrderElementsOf(
                         with(eventKinds, "EMAIL_CHANGED", "ACCOUNT_DELETED", "ACCOUNT_DISABLED", "ACCOUNT_ENABLED"));
+    }
+
+    @Test
+    void reasonForARemovedLoginIsAddedAndFits() {
+        migrateTo("27");
+        List<String> endReasons = allowed(db, END_REASONS);
+        endReasons.forEach(this::insertSessionThatEnded);
+
+        migrateTo("28");
+
+        assertThat(allowed(db, END_REASONS))
+                .containsExactlyInAnyOrderElementsOf(with(endReasons, "EXTERNAL_LOGIN_REMOVED"));
+        insertSessionThatEnded("EXTERNAL_LOGIN_REMOVED");
+    }
+
+    private void insertSessionThatEnded(String reason) {
+        db.update(
+                "INSERT INTO sessions (user_id, expires_at, revoked_at, end_reason)"
+                        + " SELECT id, now(), now(), ? FROM users WHERE email = 'anna'",
+                reason);
     }
 
     /** Otherwise a value of the program fails only when somebody needs it. */

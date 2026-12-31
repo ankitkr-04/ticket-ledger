@@ -191,8 +191,7 @@ public class AccountMails {
 
     public void writeGoogleLoginRemoved(User user) {
         addWithinLimit(MailKind.GOOGLE_LOGIN_REMOVED, user, "A login with Google was removed", """
-                An account at Google that could open your account was removed. Devices that are logged in stay so. If you
-                did not know that account at Google, log out on all devices too.
+                An account at Google that could open your account was removed. All other devices were logged out.
                 """ + IF_IT_WAS_NOT_YOU);
     }
 
