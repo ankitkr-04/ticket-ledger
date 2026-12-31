@@ -23,6 +23,7 @@ import com.ticketledger.dto.BookingResponse;
 import com.ticketledger.dto.CreateBookingRequest;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.dto.PaymentResponse;
+import com.ticketledger.dto.TicketResponse;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
 
@@ -84,11 +85,25 @@ public interface BookingApi {
                     + "that we are still finding out whether it was paid. This takes a few minutes at most: show "
                     + "\"confirming\" and read again. A refund is only named if it comes instead of the ticket. If "
                     + "you were charged twice, the second payment goes back without a word here, because the ticket "
-                    + "stays valid.")
+                    + "stays valid. CONFIRMED becomes COMPLETED when the show is over.")
     @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown or belongs to somebody else")
     @SecurityRequirement(name = OpenApiConfig.BEARER)
     @GetMapping("/{bookingId}")
     ResponseEntity<BookingResponse> getBooking(
+            @PathVariable UUID bookingId, @Parameter(hidden = true) AuthenticatedUser currentUser);
+
+    @Operation(
+            summary = "Read your tickets",
+            description = "One for each seat, because a group can arrive apart. Each lets one person in, once. They "
+                    + "exist while the booking is CONFIRMED or COMPLETED. While a refund runs they are not valid; if "
+                    + "it is refused, the same codes are valid again.")
+    @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown or belongs to somebody else")
+    @ApiError(
+            value = ErrorCode.NO_VALID_TICKET,
+            when = "it is not paid, the money goes back or was paid back, or the show is cancelled; read the booking")
+    @SecurityRequirement(name = OpenApiConfig.BEARER)
+    @GetMapping("/{bookingId}/tickets")
+    ResponseEntity<ListResponse<TicketResponse>> getTickets(
             @PathVariable UUID bookingId, @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(
@@ -101,7 +116,10 @@ public interface BookingApi {
     @ApiError(value = ErrorCode.BOOKING_NOT_FOUND, when = "the booking is unknown or belongs to somebody else")
     @ApiError(
             value = ErrorCode.BOOKING_NOT_CANCELLABLE,
-            when = "the hold is over already, or it was refunded in another way; read the booking")
+            when = "the hold or the show is over already, or it was refunded in another way; read the booking")
+    @ApiError(
+            value = ErrorCode.ALREADY_CHECKED_IN,
+            when = "it is paid, and somebody has come in with one of its tickets")
     @ApiError(
             value = ErrorCode.TOO_LATE_TO_CANCEL,
             when = "it is paid, and the show begins too soon; context.cancellableUntil names the time that counted")

@@ -14,6 +14,8 @@ import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.dto.ChangePriceListRequest;
 import com.ticketledger.dto.ChangeSeatTypeRequest;
 import com.ticketledger.dto.ChangeTheaterRulesRequest;
+import com.ticketledger.dto.CheckInRequest;
+import com.ticketledger.dto.CheckInResponse;
 import com.ticketledger.dto.CreateScreenRequest;
 import com.ticketledger.dto.CreateSeatTypeRequest;
 import com.ticketledger.dto.ListResponse;
@@ -24,6 +26,7 @@ import com.ticketledger.dto.ShowtimeResponse;
 import com.ticketledger.dto.TheaterResponse;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.AdminAuthorizationService;
+import com.ticketledger.service.booking.CheckInService;
 import com.ticketledger.service.cinema.PriceListService;
 import com.ticketledger.service.cinema.ScreenService;
 import com.ticketledger.service.cinema.SeatTypeService;
@@ -42,6 +45,7 @@ public class AdminTheaterController implements AdminTheaterApi {
     private final SeatTypeService seatTypeService;
     private final PriceListService priceListService;
     private final ShowtimeQueryService showtimeQueryService;
+    private final CheckInService checkInService;
 
     @Override
     public ResponseEntity<ListResponse<TheaterResponse>> listTheaters(
@@ -59,6 +63,12 @@ public class AdminTheaterController implements AdminTheaterApi {
     public ResponseEntity<TheaterResponse> changeTheaterRules(UUID theaterId, ChangeTheaterRulesRequest request) {
         UUID adminId = authorization.requireForTheater(TheaterAction.EDIT_THEATER, theaterId);
         return ResponseEntity.ok(theaterService.changeRules(theaterId, request, adminId));
+    }
+
+    @Override
+    public ResponseEntity<CheckInResponse> checkIn(UUID theaterId, CheckInRequest request) {
+        UUID adminId = authorization.requireForTheater(TheaterAction.CHECK_IN, theaterId);
+        return ResponseEntity.ok(checkInService.checkIn(theaterId, request.code(), adminId));
     }
 
     @Override

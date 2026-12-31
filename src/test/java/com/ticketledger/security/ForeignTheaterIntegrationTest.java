@@ -85,6 +85,7 @@ class ForeignTheaterIntegrationTest {
                                     "price",
                                     Map.of("amount", "200.00", "currency", "INR"))))),
             entry("PUT /showtimes/{showtimeId}/blocked-seats", Map.of("version", 0, "seats", List.of("A1"))),
+            entry("POST /theaters/{theaterId}/check-ins", Map.of("code", "ABCDEFGHJKMNPQRSTUVWXYZ234")),
             entry("POST /theaters/{theaterId}/seat-types", Map.of("name", "Mine")),
             entry("PATCH /theaters/{theaterId}/seat-types/{seatTypeId}", Map.of("version", 0, "name", "Mine")));
 

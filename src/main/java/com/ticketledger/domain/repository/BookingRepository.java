@@ -133,6 +133,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """)
     List<UUID> findWaitingInCancelledShows(@Param("afterId") UUID afterId, Limit limit);
 
+    /** Tickets of shows that are over. A cancelled show pays its tickets back instead. */
+    @Query("""
+            SELECT b.id FROM Booking b JOIN b.showtime s
+            WHERE b.status = 'CONFIRMED' AND b.id > :afterId AND s.endTime <= :now AND s.status <> 'CANCELLED'
+            ORDER BY b.id
+            """)
+    List<UUID> findTicketsOfShowsThatAreOver(@Param("now") Instant now, @Param("afterId") UUID afterId, Limit limit);
+
     /** In any state: also a hold that has ended was a promise about this show. */
     boolean existsByShowtimeId(UUID showtimeId);
 }

@@ -63,13 +63,30 @@ public class RefundSteps {
         return refund(ticket, key, REASON, PaidBookings.ADMIN_EMAIL, true);
     }
 
+    /** The admin has also read that somebody has come in with a ticket of the booking. */
+    public EntityExchangeResult<JsonNode> refundAlthoughSomebodyIsInside(Ticket ticket, String key) {
+        return refund(
+                ticket,
+                key,
+                PaidBookings.ADMIN_EMAIL,
+                Map.of("reason", REASON, "understood", true, "understoodCheckIn", true));
+    }
+
     private EntityExchangeResult<JsonNode> refund(
             Ticket ticket, String key, String reason, String adminEmail, boolean understood) {
+        return refund(
+                ticket,
+                key,
+                adminEmail,
+                understood ? Map.of("reason", reason, "understood", true) : Map.of("reason", reason));
+    }
+
+    private EntityExchangeResult<JsonNode> refund(Ticket ticket, String key, String adminEmail, Map<String, ?> body) {
         return client.post()
                 .uri("/api/v1/admin/bookings/{id}/refund", ticket.bookingId())
                 .header("Authorization", "Bearer " + logins.tokenOf(adminEmail))
                 .header("Idempotency-Key", key)
-                .body(understood ? Map.of("reason", reason, "understood", true) : Map.of("reason", reason))
+                .body(body)
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();

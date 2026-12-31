@@ -14,6 +14,7 @@ import com.ticketledger.dto.AdminRefundRequest;
 import com.ticketledger.dto.RefundResponse;
 import com.ticketledger.service.AdminAuthorizationService;
 import com.ticketledger.service.booking.BookingRefundService;
+import com.ticketledger.service.booking.BookingRefundService.Understood;
 import com.ticketledger.service.report.BookingReports;
 
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,12 @@ public class AdminBookingController implements AdminBookingApi {
         UUID adminId = adminAuthorizationService.requireForBooking(TheaterAction.REFUND_BOOKING, bookingId);
 
         RefundResponse response = bookingRefundService.refund(
-                bookingId, request.reason(), Boolean.TRUE.equals(request.understood()), adminId, idempotencyKey);
+                bookingId,
+                request.reason(),
+                new Understood(
+                        Boolean.TRUE.equals(request.understood()), Boolean.TRUE.equals(request.understoodCheckIn())),
+                adminId,
+                idempotencyKey);
 
         if (response.status() == RefundResponse.Status.IN_PROGRESS) {
             return ResponseEntity.accepted()
