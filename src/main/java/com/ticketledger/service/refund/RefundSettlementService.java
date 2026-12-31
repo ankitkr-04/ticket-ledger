@@ -10,15 +10,18 @@ import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
+import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.dto.Money;
 import com.ticketledger.dto.SettledRefundResponse;
 import com.ticketledger.dto.SettledRefundResponse.Result;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.dispute.DisputeNotes;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.refund.RefundLedger.Claim;
+import com.ticketledger.service.refund.RefundLedger.Settlement;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,11 +36,13 @@ import lombok.extern.slf4j.Slf4j;
 public class RefundSettlementService {
 
     private final RefundLedger refundLedger;
+    private final RefundRepository refundRepository;
+    private final DisputeNotes disputeNotes;
     private final PaymentGateways gateways;
 
     /**
      * @param reference names the payment of that person, or null
-     * @param understood the person has read that the provider has paid a part already
+     * @param understood the person has read that the provider has paid a part already, or the bank may pay
      */
     public SettledRefundResponse settle(
             UUID refundId, SettlementMethod how, @Nullable String reference, boolean understood, UUID ownerId) {
@@ -58,9 +63,9 @@ public class RefundSettlementService {
             throw new ApplicationException(ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE);
         }
         if (!paid.isEmpty() && !understood) {
-            throw partIsPaid(alreadyPaid, rest, claim.order().currency());
+            throw partIsPaid(refundId, alreadyPaid, rest, claim.order().currency());
         }
-        refundLedger.settle(refundId, how, reference, ownerId);
+        refundLedger.settle(refundId, new Settlement(how, reference, paid, understood), ownerId);
         return answer(claim, Result.SETTLED);
     }
 
@@ -76,13 +81,16 @@ public class RefundSettlementService {
         }
     }
 
-    private static ApplicationException partIsPaid(BigDecimal alreadyPaid, BigDecimal rest, String currency) {
+    /** With what the disputes say, because one "understood" answers both. */
+    private ApplicationException partIsPaid(UUID refundId, BigDecimal alreadyPaid, BigDecimal rest, String currency) {
+        String part = "The payment provider has paid back %s %s already. Pay only the rest, %s %s."
+                .formatted(alreadyPaid, currency, rest, currency);
+        UUID paymentId = refundRepository.findOwners(refundId).orElseThrow().getPaymentId();
         return new ApplicationException(
                 ErrorCode.WARNING_NOT_CONFIRMED,
                 Map.of(
                         "warning",
-                        "The payment provider has paid back %s %s already. Pay only the rest, %s %s."
-                                .formatted(alreadyPaid, currency, rest, currency),
+                        (part + "\n" + disputeNotes.warningAbout(paymentId)).strip(),
                         "alreadyPaid",
                         new Money(alreadyPaid, currency),
                         "rest",

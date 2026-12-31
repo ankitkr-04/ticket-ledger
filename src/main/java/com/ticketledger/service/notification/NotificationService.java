@@ -12,6 +12,7 @@ import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
+import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.domain.event.TicketOfCancelledShowEvent;
 import com.ticketledger.service.mail.MailOutbox;
@@ -103,6 +104,26 @@ public class NotificationService {
                 Your booking %s has not changed.
                 """.formatted(
                         event.amount().amount(), event.amount().currency(), event.bookingId()));
+    }
+
+    /** Must not say that we have paid: the bank has taken the money from us. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void writeMoneyBackThroughBank(MoneyBackThroughBankEvent event) {
+        String text = event.isSecondCharge() ? """
+                You were charged twice, and the second payment was disputed at your bank. The bank has given that
+                money back to the card, so we do not pay it back again.
+                Your booking %s has not changed.
+                """ : """
+                The payment for this booking was disputed at your bank, and the bank has given the money back to the
+                card. So we do not pay it back again. You have no valid ticket for this booking.
+
+                Booking: %s
+                """;
+        outbox.add(
+                MailKind.MONEY_BACK_THROUGH_BANK,
+                event.userEmail(),
+                "Your bank has given your money back",
+                text.formatted(event.bookingId()));
     }
 
     /** Runs also without a transaction, because an alert must not get lost for such a reason. */

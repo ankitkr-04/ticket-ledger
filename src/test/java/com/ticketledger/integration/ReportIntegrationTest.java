@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.service.report.AuditLogReports;
 import com.ticketledger.service.report.BookingReports;
+import com.ticketledger.service.report.DisputeReports;
 import com.ticketledger.service.report.RefundReports;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
@@ -45,6 +46,7 @@ class ReportIntegrationTest {
     private static final String REFUNDS = "/api/v1/admin/theaters/" + THEATER + "/refunds";
     private static final String LOG = "/api/v1/admin/theaters/" + THEATER + "/audit-log";
     private static final String OWNER_REFUNDS = "/api/v1/owner/refunds";
+    private static final String OWNER_DISPUTES = "/api/v1/owner/disputes";
     private static final String OWNER_LOG = "/api/v1/owner/audit-log";
 
     @Autowired
@@ -64,6 +66,9 @@ class ReportIntegrationTest {
 
     @Autowired
     private RefundReports refundReports;
+
+    @Autowired
+    private DisputeReports disputeReports;
 
     @Autowired
     private AuditLogReports logReports;
@@ -352,6 +357,32 @@ class ReportIntegrationTest {
     }
 
     @Test
+    void pagesOfDisputesLoseAndRepeatNothing() {
+        manyDisputes(bookings.ticket());
+        List<String> newest = descending(250);
+        List<String> open =
+                newest.stream().filter(ReportIntegrationTest::isEven).toList();
+
+        assertThat(allPages(owner, OWNER_DISPUTES + "?", "/disputeId")).isEqualTo(newest);
+        assertThat(allPages(owner, OWNER_DISPUTES + "?open=true&", "/disputeId"))
+                .isEqualTo(open);
+        assertThat(allPages(owner, OWNER_DISPUTES + "?open=false&", "/disputeId"))
+                .hasSize(125)
+                .doesNotContainAnyElementsOf(open);
+        assertThat(fewestQueries(() -> disputeReports.ofPlatform(null, null))).isEqualTo(1);
+    }
+
+    /** 125 open and 125 lost ones. */
+    private void manyDisputes(Ticket ticket) {
+        jdbc.update("""
+                INSERT INTO disputes (id, provider, provider_dispute_id, payment_id, amount, currency, status, reported_at)
+                SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, 'STRIPE', 'dp_' || n, ?, 250.00,
+                       'INR', CASE WHEN n % 2 = 0 THEN 'NEEDS_RESPONSE' ELSE 'LOST' END, now()
+                FROM generate_series(1, 250) n
+                """, ticket.paymentId());
+    }
+
+    @Test
     void pagesOfBookingsAndLogsLoseAndRepeatNothing() {
         manyBookings();
         jdbc.update("""
@@ -402,7 +433,9 @@ class ReportIntegrationTest {
                 "/api/v1/admin/theaters/" + THEATER + "/refunds?cursor=x",
                 "/api/v1/admin/theaters/" + THEATER + "/audit-log?action=NOTHING",
                 "/api/v1/owner/refunds?cursor=0_00000000-0000-7000-8000-000000000001",
-                "/api/v1/owner/audit-log?cursor=x"
+                "/api/v1/owner/audit-log?cursor=x",
+                "/api/v1/owner/disputes?open=maybe",
+                "/api/v1/owner/disputes?cursor=x"
             })
     void whatCannotBeReadIsAWrongRequest(String path) {
         Answer answer = api().get(path.contains("/owner/") ? owner : admin, path);

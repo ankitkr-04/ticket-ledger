@@ -21,6 +21,7 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
+import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 
@@ -95,6 +96,18 @@ public class Payment extends BaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
+
+    /** @return false if a person knows about this refund in this state already */
+    public boolean noteAlert(String providerRefundId, GatewayStatus state) {
+        String entry = providerRefundId + " " + state;
+        if (alertedRefunds.contains(entry)) {
+            return false;
+        }
+        List<String> alerted = new ArrayList<>(alertedRefunds);
+        alerted.add(entry);
+        alertedRefunds = alerted;
+        return true;
+    }
 
     /** After FAILED the customer can still try again. */
     public boolean isUnpaid() {

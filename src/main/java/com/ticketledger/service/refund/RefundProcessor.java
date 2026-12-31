@@ -2,11 +2,13 @@ package com.ticketledger.service.refund;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.RefundAnswer;
+import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.refund.RefundLedger.Claim;
 
@@ -46,6 +48,37 @@ public class RefundProcessor {
         } catch (RuntimeException e) {
             log.error("Refund {} got no answer", claim.order().refundId(), e);
             return new Unclear("No answer: " + e);
+        }
+    }
+
+    /**
+     * Asks whether a refund that was paid is still paid, because it can fail weeks later and the message can get lost.
+     * Only a clear "failed" changes anything. Never pays. Does not throw.
+     */
+    public void lookAgain(UUID refundId) {
+        try {
+            refundLedger.claimLook(refundId).ifPresent(claim -> {
+                if (find(claim) instanceof Accepted answer) {
+                    refundLedger.record(refundId, answer);
+                } else {
+                    log.warn(
+                            "Refund {}: the provider did not say whether it is still paid. This proves nothing",
+                            refundId);
+                }
+                refundLedger.endLook(refundId);
+            });
+        } catch (RuntimeException e) {
+            log.error("The second look at refund {} was not saved and will be repeated", refundId, e);
+        }
+    }
+
+    private @Nullable RefundAnswer find(Claim claim) {
+        try {
+            return gateways.of(claim.provider()).findRefund(claim.order()).orElse(null);
+        } catch (RuntimeException e) {
+            log.error(
+                    "The second look at refund {} got no answer", claim.order().refundId(), e);
+            return null;
         }
     }
 

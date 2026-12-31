@@ -46,6 +46,19 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
             """)
     List<UUID> findDue(@Param("now") Instant now, Limit limit);
 
+    /** Like {@link #claim}, but for a second look at a refund that the provider has paid. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE Refund r
+            SET r.lookAgainAt = :leaseEnd, r.updatedAt = :now, r.version = r.version + 1
+            WHERE r.id = :id AND r.status = RefundStatus.SUCCEEDED AND r.providerRefundId IS NOT NULL
+              AND r.settledAt IS NULL AND r.lookAgainAt <= :now
+            """)
+    int claimLook(@Param("id") UUID id, @Param("now") Instant now, @Param("leaseEnd") Instant leaseEnd);
+
+    @Query("SELECT r.id FROM Refund r WHERE r.lookAgainAt <= :now ORDER BY r.lookAgainAt")
+    List<UUID> findToLookAgain(@Param("now") Instant now, Limit limit);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Refund r WHERE r.id = :id")
     Optional<Refund> findByIdWithLock(@Param("id") UUID id);

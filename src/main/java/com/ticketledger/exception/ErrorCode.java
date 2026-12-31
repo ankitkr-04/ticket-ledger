@@ -56,6 +56,7 @@ public enum ErrorCode {
     MOVIE_NOT_FOUND(HttpStatus.NOT_FOUND, "Movie not found"),
     NAME_TAKEN(HttpStatus.CONFLICT, "This name is already in use"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
+    NO_LOST_DISPUTE(HttpStatus.CONFLICT, "This payment has no lost dispute, so the bank has not paid the customer"),
     NO_MORE_MAILS_TODAY(
             HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
     NO_VALID_TICKET(HttpStatus.CONFLICT, "This booking has no valid ticket"),

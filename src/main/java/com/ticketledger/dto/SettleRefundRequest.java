@@ -12,7 +12,10 @@ import com.ticketledger.domain.enums.SettlementMethod;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record SettleRefundRequest(
-        @Schema(description = "How you have paid the customer") @NotNull(message = "How it was paid is required") SettlementMethod how,
+        @Schema(
+                description = "How you have paid the customer. DISPUTE: you have not, because the bank has given "
+                        + "the money back after a dispute that we lost.")
+        @NotNull(message = "How it was paid is required") SettlementMethod how,
 
         @Schema(
                 description = "Names your payment, for example the number of the bank transfer. Required for "

@@ -3,6 +3,9 @@ package com.ticketledger.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -43,6 +46,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.refund.RefundLedger;
 import com.ticketledger.service.refund.RefundProcessor;
+import com.ticketledger.service.scheduler.RefundScheduler;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
@@ -70,6 +74,9 @@ class RefundProcessingIntegrationTest {
 
     @Autowired
     private RefundLedger ledger;
+
+    @Autowired
+    private RefundScheduler scheduler;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -504,6 +511,143 @@ class RefundProcessingIntegrationTest {
 
         assertThat(steps.status(late)).isEqualTo("NEEDS_PERSON");
         assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED_MANUAL");
+    }
+
+    @Test
+    void refundThatFailedLongAfterItWorkedIsFoundWithoutAMessage() {
+        Ticket ticket = paidRefund();
+        assertThat(daysUntilLook(ticket)).isEqualTo("7");
+        letDaysPass(8);
+        steps.stripeLists(GatewayStatus.FAILED);
+
+        scheduler.processDueRefunds();
+
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+        assertThat(steps.column(ticket, "look_again_at")).isNull();
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_REQUIRED_MANUAL");
+        assertThat(bookings.paymentStatus(ticket)).isEqualTo("SUCCESS");
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.subject()).contains("owed money"));
+        verify(gateway, times(1)).refund(any());
+    }
+
+    @Test
+    void refundThatIsStillPaidIsLookedAtTwiceAndThenNoMore() {
+        Ticket ticket = paidRefund();
+        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        scheduler.processDueRefunds();
+        verify(gateway, times(1)).findRefund(any()); // Before it was sent.
+
+        letDaysPass(8);
+        scheduler.processDueRefunds();
+        scheduler.processDueRefunds();
+        verify(gateway, times(2)).findRefund(any());
+        assertThat(daysUntilLook(ticket)).isEqualTo("22");
+
+        letDaysPass(23);
+        scheduler.processDueRefunds();
+        scheduler.processDueRefunds();
+        verify(gateway, times(3)).findRefund(any());
+        assertThat(steps.column(ticket, "look_again_at")).isNull();
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+        assertThat(steps.auditOf(ticket)).containsExactly("REFUND COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mails WHERE kind = 'MONEY_PAID_BACK'", Integer.class))
+                .as("the customer reads it once")
+                .isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not found", "unclear", "error", "pending"})
+    void secondLookWithoutAClearNoProvesNothing(String answer) {
+        Ticket ticket = paidRefund();
+        letDaysPass(8);
+        switch (answer) {
+            case "not found" -> steps.stripeListsNothing();
+            case "unclear" ->
+                doReturn(Optional.of(new Unclear("down"))).when(gateway).findRefund(any());
+            case "error" ->
+                doThrow(new IllegalStateException("down")).when(gateway).findRefund(any());
+            default -> steps.stripeLists(GatewayStatus.PENDING);
+        }
+
+        scheduler.processDueRefunds();
+
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+        assertThat(daysUntilLook(ticket)).isEqualTo("22");
+        verify(gateway, times(1)).refund(any());
+        assertThat(events.stream(AdminAlertEvent.class)).isEmpty();
+    }
+
+    @Test
+    void refundsThatStillWaitForMoneyComeBeforeSecondLooks() {
+        Ticket paid = paidRefund();
+        letDaysPass(8);
+        steps.stripeIsUnclear();
+        Ticket waiting = bookings.ticket();
+        steps.refund(waiting);
+        reset(gateway);
+        var inTransaction = new AtomicBoolean();
+        doAnswer(call -> {
+                    inTransaction.compareAndSet(false, TransactionSynchronizationManager.isActualTransactionActive());
+                    return Optional.of(RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED));
+                })
+                .when(gateway)
+                .findRefund(any());
+
+        steps.runJobWhenDue();
+
+        var orders = ArgumentCaptor.forClass(RefundOrder.class);
+        verify(gateway, times(2)).findRefund(orders.capture());
+        assertThat(orders.getAllValues())
+                .extracting(RefundOrder::refundId)
+                .containsExactly(steps.refundId(waiting), steps.refundId(paid));
+        assertThat(inTransaction).as("no connection waits for the provider").isFalse();
+    }
+
+    @Test
+    void secondLookIsTakenByOneServerAndByAnotherIfThatStops() {
+        UUID refundId = steps.refundId(paidRefund());
+        letDaysPass(8);
+
+        assertThat(ledger.claimLook(refundId)).isPresent();
+        assertThat(ledger.claimLook(refundId)).isEmpty();
+
+        jdbc.update("UPDATE refunds SET look_again_at = look_again_at - interval '3 minutes'");
+        assertThat(ledger.claimLook(refundId)).isPresent();
+    }
+
+    @Test
+    void whatAPersonHasPaidIsNotLookedAt() {
+        Ticket ticket = paidRefund();
+        letDaysPass(8);
+        jdbc.update("UPDATE refunds SET settled_by = ?, settled_at = now(), settled_how = 'CASH'", PaidBookings.ADMIN);
+
+        scheduler.processDueRefunds();
+
+        verify(gateway, times(1)).findRefund(any()); // Before it was sent.
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    private Ticket paidRefund() {
+        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+        return ticket;
+    }
+
+    private void letDaysPass(int days) {
+        jdbc.update(
+                "UPDATE refunds SET finished_at = finished_at - make_interval(days => ?),"
+                        + " look_again_at = look_again_at - make_interval(days => ?)",
+                days,
+                days);
+    }
+
+    private String daysUntilLook(Ticket ticket) {
+        return steps.column(ticket, "round(extract(epoch FROM look_again_at - now()) / 86400)");
     }
 
     @Test

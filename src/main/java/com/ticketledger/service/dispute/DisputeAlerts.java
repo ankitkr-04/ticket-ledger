@@ -119,7 +119,14 @@ class DisputeAlerts {
                 Instant finishedAt = refund.getFinishedAt();
                 String when = finishedAt == null ? "" : " on " + TIME.format(finishedAt);
                 if (refund.getSettledHow() == SettlementMethod.DISPUTE) {
-                    yield "%s, closed%s because of a dispute. We have not paid it.".formatted(money, when);
+                    yield "%s, closed%s because of a dispute. We have not paid it.%s"
+                            .formatted(
+                                    money,
+                                    when,
+                                    mayPayTwice
+                                            ? ""
+                                            : " The customer has not got it through the bank now, so WE OWE IT AGAIN."
+                                                    + " Pay it at the payment provider.");
                 }
                 yield (mayPayTwice ? "MONEY TWICE. " : "")
                         + "The customer has got %s back%s. Prove that to the bank.".formatted(money, when);
@@ -150,7 +157,7 @@ class DisputeAlerts {
             case INQUIRY_UNDER_REVIEW, UNDER_REVIEW, APPEAL_UNDER_REVIEW ->
                 "Nothing now. The bank decides, which can take 75 days, and we write again.";
             case LOST -> "Do not pay this money back a second time. The ticket is still valid in our program.";
-            case WON, INQUIRY_CLOSED -> "Nothing, unless a refund waits above.";
+            case WON, INQUIRY_CLOSED -> "Nothing, unless we owe a refund, see above.";
             case PREVENTED ->
                 "Look at the payment provider whether the customer has got the money. The ticket is still valid in our"
                         + " program.";

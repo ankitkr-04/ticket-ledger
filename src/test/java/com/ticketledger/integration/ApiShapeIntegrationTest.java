@@ -297,6 +297,43 @@ class ApiShapeIntegrationTest {
         assertProblem(refund(token), 409, "INVALID_REFUND_STATE");
     }
 
+    @Test
+    @Sql("/sql/seed_admin_security.sql")
+    void disputeNamesTheAmountTheDeadlineAndWhereToAnswer() {
+        jdbcTemplate.update("INSERT INTO users (email, password_hash, role) VALUES ('owner@x.io', 'unused', 'OWNER')");
+        jdbcTemplate.update("""
+                INSERT INTO disputes (provider, provider_dispute_id, payment_id, amount, currency, reason, status,
+                                      provider_status, respond_by, reported_at)
+                SELECT 'STRIPE', 'dp_1', id, 250.00, 'INR', 'fraudulent', 'NEEDS_RESPONSE', 'needs_response', now(), now()
+                FROM payments WHERE booking_id = ?::uuid
+                """, BOOKING_OF_THEATER_B);
+
+        JsonNode answer = client.get()
+                .uri("/api/v1/owner/disputes?open=true")
+                .header("Authorization", "Bearer " + logins.tokenOf("owner@x.io"))
+                .exchange()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(answer.propertyNames()).containsExactly("items");
+        JsonNode dispute = answer.at("/items/0");
+        assertThat(dispute.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "disputeId",
+                        "bookingId",
+                        "status",
+                        "amount",
+                        "reason",
+                        "respondBy",
+                        "reportedAt",
+                        "atProvider");
+        assertMoney(dispute.get("amount"));
+        assertThat(dispute.path("bookingId").asString()).isEqualTo(BOOKING_OF_THEATER_B);
+        assertThat(dispute.at("/atProvider/disputeId").asString()).isEqualTo("dp_1");
+        assertThat(dispute.at("/atProvider").propertyNames()).contains("provider", "disputeId", "status");
+    }
+
     private EntityExchangeResult<JsonNode> refund(String token) {
         return client.post()
                 .uri("/api/v1/admin/bookings/{id}/refund", BOOKING_OF_THEATER_B)

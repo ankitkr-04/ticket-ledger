@@ -38,13 +38,28 @@ class RefundSchedulerTest {
                 .when(processor)
                 .process(slow);
 
-        new RefundScheduler(
-                        repository,
-                        processor,
-                        new RefundProperties(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY, ANY, List.of(ANY), ANY, ANY))
-                .processDueRefunds();
+        job(50).processDueRefunds();
 
         verify(processor).process(slow);
         verify(processor, never()).process(next);
+        verify(repository, never()).findToLookAgain(any(), any());
+    }
+
+    @Test
+    void secondLooksWaitWhileMoreRefundsMayBeDue() {
+        when(repository.findDue(any(), any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        job(2).processDueRefunds();
+        verify(repository, never()).findToLookAgain(any(), any());
+
+        job(3).processDueRefunds();
+        verify(repository).findToLookAgain(any(), any());
+    }
+
+    private RefundScheduler job(int batchSize) {
+        return new RefundScheduler(
+                repository,
+                processor,
+                new RefundProperties(ANY, batchSize, TIME_BUDGET, ANY, ANY, ANY, ANY, ANY, List.of(ANY), ANY, ANY));
     }
 }

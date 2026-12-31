@@ -408,6 +408,175 @@ class RefundSettlementIntegrationTest {
     }
 
     @Test
+    void openDisputeMustBeUnderstoodBeforeSomebodyPaysByHand() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, "under_review");
+        String before = everythingAbout(ticket);
+
+        Answer warned = settle(ticket, BY_BANK);
+
+        assertRefused(warned, 409, "WARNING_NOT_CONFIRMED");
+        assertThat(warned.body().at("/context/warning").asString())
+                .contains("dp_1 over 250.00 INR is open", "Do not pay by hand");
+        assertThat(everythingAbout(ticket)).isEqualTo(before);
+
+        assertThat(settle(ticket, BY_BANK_UNDERSTOOD).status()).isEqualTo(200);
+        assertIsSettled(ticket);
+    }
+
+    /** The customer has the money, so the refund must end, and nobody may say that we have paid. */
+    @Test
+    void refundIsClosedWithTheLostDisputeAndTheCustomerReadsTheTruth() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, "lost");
+        jdbc.update("DELETE FROM mails");
+
+        Answer warned = settle(ticket, Map.of("how", "DISPUTE", "reference", "dp_1"));
+        assertRefused(warned, 409, "WARNING_NOT_CONFIRMED");
+        assertThat(warned.body().at("/context/warning").asString()).contains("is lost", "Do not pay it a second time");
+        assertThat(settle(ticket, Map.of("how", "DISPUTE", "reference", "dp_1", "understood", true))
+                        .status())
+                .isEqualTo(200);
+
+        assertIsSettled(ticket);
+        assertThat(steps.column(ticket, "settled_how")).isEqualTo("DISPUTE");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
+        assertThat(bookings.seatStatus(ticket)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForList("SELECT kind FROM mails", String.class))
+                .containsExactly("MONEY_BACK_THROUGH_BANK");
+        assertThat(bookings.text("SELECT subject || ' ' || body FROM mails"))
+                .contains("the bank has given the money back", "no valid ticket")
+                .doesNotContain("We have paid", "250.00", "dp_1");
+        assertThat(jdbc.queryForList("SELECT l::text FROM admin_audit_log l", String.class))
+                .as("admins of the cinema read it")
+                .singleElement()
+                .asString()
+                .contains("DISPUTE")
+                .doesNotContain("dp_1");
+
+        jdbc.update("DELETE FROM mails");
+        jdbc.update("UPDATE disputes SET reported_at = reported_at - interval '1 hour'");
+        steps.dispute(ticket, "won");
+        assertThat(bookings.text("SELECT body FROM mails")).contains("WE OWE IT AGAIN");
+    }
+
+    @Test
+    void secondChargeThatTheBankHasPaidBackLeavesTheTicketAlone() {
+        Ticket ticket = needsPerson("CONFIRMED", "DUPLICATE_PAYMENT");
+        steps.dispute(ticket, "lost");
+        jdbc.update("DELETE FROM mails");
+
+        settle(ticket, Map.of("how", "DISPUTE", "understood", true));
+
+        assertIsSettled(ticket);
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+        assertThat(bookings.text("SELECT body FROM mails"))
+                .contains("charged twice", "has not changed")
+                .doesNotContain("no valid ticket");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "needs_response", "won", "prevented"})
+    void onlyALostDisputeCanCloseARefund(String dispute) {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        if (!dispute.equals("none")) {
+            steps.dispute(ticket, dispute);
+        }
+
+        assertRefused(settle(ticket, Map.of("how", "DISPUTE", "understood", true)), 409, "NO_LOST_DISPUTE");
+
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"won", "warning_closed"})
+    void disputeThatBringsTheCustomerNothingIsNoReasonToWarn(String status) {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, status);
+
+        assertThat(settle(ticket, BY_BANK).status()).isEqualTo(200);
+    }
+
+    /** One "understood" answers both warnings, so the first answer has to name both. */
+    @Test
+    void partThatWasPaidAndADisputeAreNamedTogether() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, "needs_response");
+        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+
+        Answer warned = settle(ticket, BY_BANK);
+
+        assertRefused(warned, 409, "WARNING_NOT_CONFIRMED");
+        assertThat(warned.body().at("/context/warning").asString()).contains("Pay only the rest, 150.00 INR", "dp_1");
+        assertThat(warned.body().at("/context/rest/amount").asString()).isEqualTo("150.00");
+    }
+
+    /** The dispute comes after we have asked the provider and before we save. */
+    @Test
+    void disputeThatComesInBetweenIsNotOverlooked() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        doAnswer(call -> {
+                    steps.dispute(ticket, "needs_response");
+                    return Optional.of(List.of());
+                })
+                .when(gateway)
+                .findAllRefunds(any());
+
+        assertRefused(settle(ticket, BY_BANK), 409, "WARNING_NOT_CONFIRMED");
+
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+    }
+
+    /** The owner saw the part, paid the rest in the dashboard and named it. */
+    @Test
+    void namedRefundOverExactlyTheRestIsNoSurprise() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        Answer settled =
+                settle(ticket, Map.of("how", "PROVIDER_DASHBOARD", "reference", "re_rest", "understood", true));
+        assertThat(settled.status()).as("%s", settled.body()).isEqualTo(200);
+        assertThat(steps.column(ticket, "settled_amount")).isEqualTo("150.00");
+        jdbc.update("DELETE FROM mails");
+
+        steps.send(partial(ticket, "re_rest", "succeeded", "15000"));
+        steps.send(partial(ticket, "re_part", "succeeded", "10000"));
+        assertThat(alerts()).isEmpty();
+
+        steps.send(partial(ticket, "re_other", "succeeded", "15000"));
+        steps.send(partial(ticket, "re_other", "succeeded", "15000"));
+        assertThat(alerts()).singleElement().asString().contains("may be paid twice");
+    }
+
+    @Test
+    void namedRefundOverLessThanTheRestIsReported() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        settle(ticket, Map.of("how", "PROVIDER_DASHBOARD", "reference", "re_rest", "understood", true));
+        jdbc.update("DELETE FROM mails");
+
+        steps.send(partial(ticket, "re_rest", "succeeded", "12000"));
+
+        assertThat(alerts()).singleElement().asString().contains("too little");
+        assertThat(bookings.text("SELECT body FROM mails")).contains("30.00 INR are missing");
+    }
+
+    @Test
+    void severalMessagesAboutOnePartAreToldOnceForEachState() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+
+        steps.send(partial(ticket, "re_part", "pending", "10000"));
+        steps.send(partial(ticket, "re_part", "pending", "10000"));
+        assertThat(alerts()).hasSize(1);
+
+        steps.send(partial(ticket, "re_part", "succeeded", "10000"));
+        steps.send(partial(ticket, "re_part", "succeeded", "10000"));
+        assertThat(alerts()).hasSize(2);
+
+        steps.send(partial(ticket, "re_second", "succeeded", "5000"));
+        assertThat(alerts()).hasSize(3);
+    }
+
+    @Test
     void wrongRequestsAreRefused() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
 

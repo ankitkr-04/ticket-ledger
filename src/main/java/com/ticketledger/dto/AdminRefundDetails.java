@@ -47,7 +47,10 @@ public record AdminRefundDetails(
 
         @Schema(description = "What went wrong at the last attempt. For people; may change.") @Nullable String lastError,
 
-        @Schema(description = "Only if a person has paid the customer back outside of our program") @Nullable Settlement settled) {
+        @Schema(
+                description =
+                        "Only if a person has closed it by hand: paid outside of our program, or DISPUTE, the bank has paid")
+        @Nullable Settlement settled) {
 
     public enum NextStep {
         NOTHING,
