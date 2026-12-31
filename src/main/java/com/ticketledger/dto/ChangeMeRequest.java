@@ -2,7 +2,6 @@ package com.ticketledger.dto;
 
 import java.util.Optional;
 
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -18,9 +17,7 @@ public record ChangeMeRequest(
         @Schema(description = "null or an empty text removes it") @Nullable Optional<@Size(max = 255, message = "Full name must have at most 255 characters") @NoControlCharacters String>
                 fullName,
 
-        @Schema(description = "null removes it") @Nullable Optional<
-                        @Size(max = 2000, message = "Address of the picture must have at most 2000 characters") @Pattern(regexp = "https://\\S+", message = "Address of the picture must begin with https://") @NoControlCharacters String>
-                profileImageUrl) {
+        @Schema(description = "null removes it") @Nullable Optional<@PictureAddress String> profileImageUrl) {
 
     public ChangeMeRequest {
         fullName = Texts.trim(fullName);

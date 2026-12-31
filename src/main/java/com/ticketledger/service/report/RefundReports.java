@@ -18,7 +18,6 @@ import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.entity.User;
-import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
 import com.ticketledger.domain.repository.RefundRepository;
@@ -109,9 +108,7 @@ public class RefundReports {
 
     private static boolean hasValidTicket(Refund refund) {
         Booking booking = refund.getBooking();
-        boolean isTicket =
-                booking.getStatus() == BookingStatus.CONFIRMED || booking.getStatus() == BookingStatus.COMPLETED;
-        return isTicket && !booking.getShowtime().isCancelled();
+        return booking.getStatus().isTicket() && !booking.getShowtime().isCancelled();
     }
 
     private static @Nullable Settlement settlement(Refund refund, People people, boolean forOwner) {
