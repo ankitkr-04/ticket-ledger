@@ -83,6 +83,31 @@ The show is cancelled first, and then a job ends its bookings one by one ([why](
 | A refund was running already | It goes on, and there is no second one. The customer gets one mail that the show is cancelled. If Stripe refuses the refund, a person has to act. |
 | Stripe refuses the money for a cancelled show | `NEEDS_PERSON`. The ticket is never valid again. |
 
+### At the door
+
+| What happens | What we do |
+|---|---|
+| The same ticket is scanned at two doors at once | The booking and the ticket are locked. One gets in, the other gets 409 with the time of the first entry. |
+| The answer to a scan gets lost | Scanning again gives 409 `ALREADY_CHECKED_IN`, with a time a moment ago. |
+| The customer cancels while somebody of the group comes in | The first one counts. After the entry, cancelling gets 409. After the cancel, the door gets 409. |
+| An admin refunds while somebody comes in | The same. If the admin had only confirmed that the show has begun, the refund is refused once more, because nobody has read yet that somebody is inside. |
+| The refund of a ticket is refused before the show | The same code is valid again. |
+| The server or the network is away | Nobody can be checked. [What to do](operations.md#the-scanner-fails). |
+| The job that completes bookings after the show stops or fails for one of them | It keeps no list, so the next run finds what is left. |
+
+### While a customer is deleted or blocked
+
+An account cannot be deleted while it has an unpaid booking, a ticket for a show that is not over, or a refund that is not finished. Money can still arrive for a booking that had ended before.
+
+| What happens | What we do |
+|---|---|
+| A payment arrives after the account was deleted | No ticket. The money goes back by itself, and the mail about it goes to the old address. |
+| The customer deletes the account and pays or books in the same moment | One waits for the other. Either the ticket or the hold is there first, and the account stays, or the account is gone, and there is no booking or the money goes back. |
+| An old booking has to be refunded after the account was deleted | It works as always. |
+| A blocked customer had an unpaid booking | It runs out by itself. If the payment still arrives in time, there is a ticket. |
+| A blocked customer comes to the door with a paid ticket | The ticket is valid. The owner decides about the account, not about what is paid. |
+| A refund for a blocked customer | Goes on as always, with its mails. |
+
 ### While money goes back
 
 | What happens | What we do |
@@ -152,6 +177,7 @@ A code is made in the moment in which its mail goes out, and only a hash of it i
 | The same code arrives twice at the same moment | One of them works. |
 | The answer to a right code gets lost | Repeating it gives `CODE_INVALID`. The account exists, so the user can log in. |
 | Two people register the same email | Each code fits only its own registration. Whoever reads the mailbox decides which one becomes the account. |
+| Two people want to change to the same email | The first right code counts. The other gets 409, also if the address was registered in the meantime. |
 
 ### While somebody logs in
 
@@ -202,6 +228,10 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `BookingCancellationIntegrationTest` | Cancelling against a webhook, the job and the opening of a payment, a silent Stripe, late money |
 | `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits, two requests of one customer |
 | `TicketCancellationIntegrationTest` | Customers cancel tickets: the limit, a refused refund, against an admin and against cancelling the show |
+| `CheckInIntegrationTest` | One ticket at several doors, an entry against a cancel and a refund, who sees the codes |
+| `BookingCompletionIntegrationTest` | Bookings after the show: a job that fails or runs twice, a refused refund |
+| `AccountDeletionIntegrationTest`, `UserBlockingIntegrationTest` | Deleting against booking and paying, what keeps an account, blocked customers |
+| `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest` | Another email, the proof, the last way to log in, at once |
 | `ShowCancellationIntegrationTest`, `CancelledShowIntegrationTest` | A cancelled show with bookings in every state, a job that fails or runs twice, late money, and that it is final |
 | `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
 | `HiddenRowsIntegrationTest` | Refunds and late payments after theatre, screen, movie and show were deleted |
