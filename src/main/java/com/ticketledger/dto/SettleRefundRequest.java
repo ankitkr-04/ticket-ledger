@@ -26,7 +26,13 @@ public record SettleRefundRequest(
         @Schema(
                 description =
                         "Only after a refusal with WARNING_NOT_CONFIRMED: true says that you have read the warning")
-        @Nullable Boolean understood) {
+        @Nullable Boolean understood,
+
+        @Schema(
+                description =
+                        "The same for what the warning says about disputes. A flag of its own, because a dispute can "
+                                + "begin after you have read about something else. Always needed for DISPUTE")
+        @Nullable Boolean understoodDispute) {
 
     public SettleRefundRequest {
         reference = reference == null || reference.isBlank() ? null : reference.strip();

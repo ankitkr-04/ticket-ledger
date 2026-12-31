@@ -49,13 +49,17 @@ ALTER TABLE refunds
     DROP CONSTRAINT chk_refund_settled_how,
     ADD CONSTRAINT chk_refund_settled_how CHECK (
         settled_how IN ('BANK_TRANSFER', 'CASH', 'PROVIDER_DASHBOARD', 'DISPUTE', 'OTHER')),
-    ADD COLUMN settled_amount DECIMAL(10, 2),
-    ADD CONSTRAINT chk_refund_settled_amount CHECK (settled_amount IS NULL OR settled_how IS NOT NULL),
+    ADD COLUMN left_to_pay DECIMAL(10, 2) CHECK (left_to_pay >= 0),
+    ADD COLUMN paid_by_hand DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    ADD COLUMN through_bank DECIMAL(10, 2),
     ADD COLUMN look_again_at TIMESTAMPTZ;
 
 COMMENT ON COLUMN refunds.settled_by IS 'Who closed it by hand. NULL: nobody had to';
-COMMENT ON COLUMN refunds.settled_amount IS
-    'What was left for that person to pay, less than the amount if the provider had paid a part. NULL also for rows from before V29.';
+COMMENT ON COLUMN refunds.left_to_pay IS
+    'While a person is needed: what is still owed, counted anew with each message. Settled: what was left for that person to pay. NULL: the whole amount.';
+COMMENT ON COLUMN refunds.paid_by_hand IS 'What people have paid past the provider, also before the refund was opened again';
+COMMENT ON COLUMN refunds.through_bank IS
+    'The part of a finished refund that the customer has through disputes. We owe it if those are won after all.';
 COMMENT ON COLUMN refunds.look_again_at IS
     'When we ask the provider once more about a refund that it has paid, because it can still fail. NULL: no more.';
 
@@ -66,7 +70,7 @@ WHERE status = 'SUCCEEDED' AND provider_refund_id IS NOT NULL AND settled_at IS 
 
 CREATE INDEX idx_refunds_look_again ON refunds (look_again_at) WHERE look_again_at IS NOT NULL;
 
-ALTER TABLE payments ADD COLUMN alerted_refunds TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE payments ADD COLUMN known_refunds TEXT[] NOT NULL DEFAULT '{}';
 
-COMMENT ON COLUMN payments.alerted_refunds IS
-    'Refunds at the payment provider that a person knows about, each with its state: "re_1 SUCCEEDED"';
+COMMENT ON COLUMN payments.known_refunds IS
+    'Refunds at the payment provider that we have counted or told a person about, each with its state and amount: "re_1 SUCCEEDED 100.00"';

@@ -4,7 +4,7 @@ public enum MailKind {
     BOOKING_CONFIRMED,
     MONEY_PAID_BACK,
     SECOND_CHARGE_PAID_BACK,
-    /** We have lost a dispute, so nobody of us has paid. */
+    /** The customer has all of it or a part through a dispute. */
     MONEY_BACK_THROUGH_BANK,
     /** The money is on its way. When it is there, MONEY_PAID_BACK follows. */
     SHOW_CANCELLED,

@@ -76,8 +76,9 @@ class RefundMigrationIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8);
 
         transaction.executeWithoutResult(status -> {
-            jdbc.execute("DROP TABLE disputes; ALTER TABLE payments DROP COLUMN alerted_refunds;"
-                    + " ALTER TABLE refunds DROP COLUMN settled_amount, DROP COLUMN look_again_at");
+            jdbc.execute(
+                    "DROP TABLE disputes; ALTER TABLE payments DROP COLUMN known_refunds;"
+                            + " ALTER TABLE refunds DROP COLUMN left_to_pay, DROP COLUMN paid_by_hand, DROP COLUMN through_bank, DROP COLUMN look_again_at");
             jdbc.execute(migration);
 
             assertThat(jdbc.queryForObject("""
@@ -90,7 +91,7 @@ class RefundMigrationIntegrationTest {
             assertThat(lookOf(fresh)).isEqualTo("167");
             assertThat(lookOf(byHand)).isNull();
             assertThat(lookOf(owed)).isNull();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE alerted_refunds = '{}'", Integer.class))
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE known_refunds = '{}'", Integer.class))
                     .isEqualTo(43);
             status.setRollbackOnly();
         });

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketledger.config.DisputeProperties;
 import com.ticketledger.domain.entity.Dispute;
 import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
@@ -17,15 +18,17 @@ import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.DisputeRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
+import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.service.gateway.ProviderDispute;
+import com.ticketledger.service.refund.RefundLedger;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Keeps what the payment provider says about disputes and tells the owner. Nothing else changes: the ticket stays
- * valid, and only the owner can answer the bank. Locks the payment and then the dispute, so whoever holds the payment
- * can rely on the disputes that it sees.
+ * Keeps what the payment provider says about disputes and tells the owner. No ticket changes, and only the owner can
+ * answer the bank. Locks payment, booking, refund and then the dispute, so whoever holds the payment can rely on the
+ * disputes that it sees.
  */
 @Service
 @RequiredArgsConstructor
@@ -34,7 +37,10 @@ public class DisputeEventHandler {
 
     private final DisputeRepository disputeRepository;
     private final PaymentRepository paymentRepository;
+    private final RefundRepository refundRepository;
+    private final RefundLedger refundLedger;
     private final DisputeAlerts alerts;
+    private final DisputeProperties properties;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -52,6 +58,8 @@ public class DisputeEventHandler {
             return WebhookResult.IGNORED;
         }
         var payment = paymentId.flatMap(paymentRepository::findByIdWithLock);
+        Optional<UUID> refundId = paymentId.flatMap(refundRepository::findIdNotRefusedOfPayment);
+        refundId.ifPresent(refundLedger::lockForDispute);
 
         boolean isNew = disputeRepository.insertIfAbsent(
                         provider.name(),
@@ -64,19 +72,23 @@ public class DisputeEventHandler {
         Dispute dispute = disputeRepository
                 .findWithLock(provider, found.providerDisputeId())
                 .orElseThrow();
-        if (!isNew && !isNewer(occurredAt, found.status(), dispute)) {
-            log.info("Dispute {}: ignoring an old message, {}", found.providerDisputeId(), found.status());
-            return WebhookResult.PROCESSED;
-        }
-
-        boolean mustTell = isNew || isNewsForOwner(dispute, found);
+        boolean isNamedNow = !isNew && dispute.getPayment() == null && payment.isPresent();
         payment.ifPresent(dispute::setPayment);
-        take(found, occurredAt, dispute);
-        if (!mustTell) {
-            return WebhookResult.PROCESSED;
+        boolean mustTell = isNew;
+        if (isNew || isNewer(occurredAt, found.status(), dispute)) {
+            mustTell = isNew || isNewsForOwner(dispute, found);
+            take(found, occurredAt, dispute);
+        } else {
+            log.info("Dispute {}: ignoring an old message, {}", found.providerDisputeId(), found.status());
         }
-        tell(dispute, alerts.aboutNews(dispute, isNew, found.providerChargeId()));
-        return WebhookResult.NEEDS_PERSON;
+        refundId.ifPresent(refundLedger::recount);
+
+        if (mustTell) {
+            tell(dispute, alerts.aboutNews(dispute, isNew, found.providerChargeId()));
+        } else if (isNamedNow) {
+            tell(dispute, alerts.paymentIsNamed(dispute));
+        }
+        return mustTell || isNamedNow ? WebhookResult.NEEDS_PERSON : WebhookResult.PROCESSED;
     }
 
     /**
@@ -96,7 +108,13 @@ public class DisputeEventHandler {
         tell(dispute, alerts.reminder(dispute));
     }
 
+    /** Each alert names the deadline, so one that goes out this late is the reminder as well. */
     private void tell(Dispute dispute, AdminAlertEvent alert) {
+        Instant deadline = dispute.getRespondBy();
+        boolean endsSoon = deadline != null && !deadline.isAfter(Instant.now().plus(properties.remindBefore()));
+        if (endsSoon && dispute.getStatus().waitsForUs()) {
+            dispute.setRemindedAt(Instant.now());
+        }
         dispute.setAlertedAt(Instant.now());
         eventPublisher.publishEvent(alert);
     }

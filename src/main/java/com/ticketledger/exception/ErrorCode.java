@@ -27,6 +27,9 @@ public enum ErrorCode {
     CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
+    DISPUTE_COVERS_TOO_LITTLE(
+            HttpStatus.CONFLICT,
+            "The customer has not got all of this refund through disputes. The rest is still owed."),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
     EXTERNAL_LOGIN_NOT_FOUND(HttpStatus.NOT_FOUND, "Your account has no such login"),
     GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
@@ -56,7 +59,6 @@ public enum ErrorCode {
     MOVIE_NOT_FOUND(HttpStatus.NOT_FOUND, "Movie not found"),
     NAME_TAKEN(HttpStatus.CONFLICT, "This name is already in use"),
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested format is not available"),
-    NO_LOST_DISPUTE(HttpStatus.CONFLICT, "This payment has no lost dispute, so the bank has not paid the customer"),
     NO_MORE_MAILS_TODAY(
             HttpStatus.SERVICE_UNAVAILABLE, "We cannot send any more codes by mail today. Please try again tomorrow."),
     NO_VALID_TICKET(HttpStatus.CONFLICT, "This booking has no valid ticket"),

@@ -3,8 +3,12 @@ package com.ticketledger.domain.entity;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -88,25 +92,54 @@ public class Payment extends BaseEntity {
     @Column(name = "next_check_at", nullable = false)
     private Instant nextCheckAt = Instant.now();
 
-    /** Refunds at the provider that a person was told about, each with its state, so that nobody is told twice. */
+    /** Refunds at the provider that we have counted or told a person about: "re_1 SUCCEEDED 100.00". */
     @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "alerted_refunds", nullable = false, columnDefinition = "text[]")
-    private List<String> alertedRefunds = new ArrayList<>();
+    @Column(name = "known_refunds", nullable = false, columnDefinition = "text[]")
+    private List<String> knownRefunds = new ArrayList<>();
 
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
-    /** @return false if a person knows about this refund in this state already */
-    public boolean noteAlert(String providerRefundId, GatewayStatus state) {
-        String entry = providerRefundId + " " + state;
-        if (alertedRefunds.contains(entry)) {
+    /** @return false if it is known in this state already */
+    public boolean noteRefund(String providerRefundId, GatewayStatus state, BigDecimal amount) {
+        String entry = providerRefundId + " " + state + " " + amount.toPlainString();
+        if (knownRefunds.contains(entry)) {
             return false;
         }
-        List<String> alerted = new ArrayList<>(alertedRefunds);
-        alerted.add(entry);
-        alertedRefunds = alerted;
+        List<String> known = new ArrayList<>(knownRefunds);
+        known.add(entry);
+        knownRefunds = known;
         return true;
+    }
+
+    /** The provider does not list it any more, so it has failed without our knowledge. */
+    public void forgetPaidRefundsExcept(Collection<String> providerRefundIds) {
+        knownRefunds = knownRefunds.stream()
+                .filter(entry -> !entry.contains(" " + GatewayStatus.SUCCEEDED + " ")
+                        || providerRefundIds.contains(entry.substring(0, entry.indexOf(' '))))
+                .toList();
+    }
+
+    public boolean isKnownAsPaid(String providerRefundId) {
+        return knownRefunds.stream()
+                .anyMatch(entry -> entry.startsWith(providerRefundId + " " + GatewayStatus.SUCCEEDED + " "));
+    }
+
+    /** What the customer has got through the refunds that we know, without those that failed later. */
+    public BigDecimal paidAtProvider(Collection<String> failedProviderRefundIds) {
+        Map<String, BigDecimal> paid = new HashMap<>();
+        Set<String> failed = new HashSet<>(failedProviderRefundIds);
+        for (String entry : knownRefunds) {
+            String[] part = entry.split(" ", 3);
+            switch (GatewayStatus.valueOf(part[1])) {
+                case SUCCEEDED -> paid.put(part[0], new BigDecimal(part[2]));
+                case FAILED -> failed.add(part[0]);
+                case PENDING -> {}
+            }
+        }
+        paid.keySet().removeAll(failed);
+        return paid.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** After FAILED the customer can still try again. */

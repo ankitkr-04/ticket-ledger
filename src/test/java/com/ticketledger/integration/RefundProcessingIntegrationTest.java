@@ -600,6 +600,27 @@ class RefundProcessingIntegrationTest {
         assertThat(events.stream(AdminAlertEvent.class)).isEmpty();
     }
 
+    /** The last look has not happened if nobody has answered. "Not found" is an answer. */
+    @Test
+    void lastLookWithoutAnAnswerIsRepeatedADayLater() {
+        Ticket ticket = paidRefund();
+        letDaysPass(31);
+        doReturn(Optional.of(new Unclear("down"))).when(gateway).findRefund(any());
+        scheduler.processDueRefunds();
+        assertThat(daysUntilLook(ticket)).isEqualTo("1");
+
+        letDaysPass(2);
+        doThrow(new IllegalStateException("down")).when(gateway).findRefund(any());
+        scheduler.processDueRefunds();
+        assertThat(daysUntilLook(ticket)).isEqualTo("1");
+
+        letDaysPass(2);
+        steps.stripeListsNothing();
+        scheduler.processDueRefunds();
+        assertThat(steps.column(ticket, "look_again_at")).isNull();
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
     @Test
     void refundsThatStillWaitForMoneyComeBeforeSecondLooks() {
         Ticket paid = paidRefund();

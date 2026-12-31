@@ -1,5 +1,6 @@
 package com.ticketledger.service.notification;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
@@ -84,7 +85,7 @@ public class NotificationService {
     public void writeCustomerRefundRefused(CustomerRefundRefusedEvent event) {
         outbox.add(MailKind.REFUND_REFUSED, event.userEmail(), "Your ticket is still valid", """
                 You wanted to cancel this booking, but the payment provider refused to pay %s %s back.
-                No money was paid back, your booking is not cancelled, and your ticket is valid.
+                We have not paid any money back, your booking is not cancelled, and your ticket is valid.
 
                 %s
 
@@ -106,24 +107,29 @@ public class NotificationService {
                         event.amount().amount(), event.amount().currency(), event.bookingId()));
     }
 
-    /** Must not say that we have paid: the bank has taken the money from us. */
+    /** Must not say that we have paid what the bank has taken from us. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void writeMoneyBackThroughBank(MoneyBackThroughBankEvent event) {
+        BigDecimal paidByUs = event.paidByUs().amount();
+        String money = paidByUs.signum() == 0
+                ? "You have your money back through your bank, where this payment was disputed. So we do not pay it back again."
+                : "We have paid %s %s back to you. You have the rest through your bank, where this payment was disputed."
+                        .formatted(paidByUs, event.paidByUs().currency());
         String text = event.isSecondCharge() ? """
-                You were charged twice, and the second payment was disputed at your bank. The bank has given that
-                money back to the card, so we do not pay it back again.
+                You were charged twice. This is about the second payment.
+                %s
                 Your booking %s has not changed.
                 """ : """
-                The payment for this booking was disputed at your bank, and the bank has given the money back to the
-                card. So we do not pay it back again. You have no valid ticket for this booking.
+                %s
+                You have no valid ticket for this booking.
 
                 Booking: %s
                 """;
         outbox.add(
                 MailKind.MONEY_BACK_THROUGH_BANK,
                 event.userEmail(),
-                "Your bank has given your money back",
-                text.formatted(event.bookingId()));
+                "You have your money back",
+                text.formatted(money, event.bookingId()));
     }
 
     /** Runs also without a transaction, because an alert must not get lost for such a reason. */

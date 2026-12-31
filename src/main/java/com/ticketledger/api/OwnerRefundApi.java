@@ -34,10 +34,11 @@ public interface OwnerRefundApi {
                     + "payment provider before you pay. We ask it once more too: if it has paid after all, that is saved "
                     + "instead, and the answer says ALREADY_PAID. If it has paid a part, the first answer names that part and "
                     + "the rest; pay only the rest, then send the request again with \"understood\": true. "
-                    + "The same if the customer disputes the payment at the bank: do not pay while that is open. If it is "
-                    + "lost, the customer has the money already, so choose DISPUTE. Otherwise the booking is REFUNDED, its "
-                    + "seats are free, and the customer gets a mail that the money was paid back, or with DISPUTE that "
-                    + "the bank has given it back.")
+                    + "If the customer disputes the payment at the bank, the answer says what that means for the money: "
+                    + "do not pay while a dispute is open. Then send \"understoodDispute\": true. If disputes have given the "
+                    + "customer all that is still owed, choose DISPUTE; if only a part, pay the rest first. Afterwards the "
+                    + "booking is REFUNDED, its seats are free, and the customer gets a mail that says who has paid. If the "
+                    + "bank takes the money back later, the refund waits for you again.")
     @ApiError(value = ErrorCode.REFUND_NOT_FOUND, when = "the refund is unknown")
     @ApiError(
             value = ErrorCode.REFUND_NOT_OPEN_FOR_SETTLING,
@@ -45,9 +46,12 @@ public interface OwnerRefundApi {
     @ApiError(
             value = ErrorCode.WARNING_NOT_CONFIRMED,
             when =
-                    "\"understood\": true is missing, and the provider has paid a part or there is a dispute; context has "
-                            + "warning, and for a part also alreadyPaid and rest")
-    @ApiError(value = ErrorCode.NO_LOST_DISPUTE, when = "how is DISPUTE, but no dispute of this payment is lost")
+                    "the provider has paid a part and \"understood\": true is missing, or there is a dispute and "
+                            + "\"understoodDispute\": true is missing; context has warning, and for a part also alreadyPaid and rest")
+    @ApiError(
+            value = ErrorCode.DISPUTE_COVERS_TOO_LITTLE,
+            when = "how is DISPUTE, but the customer has not got all of the money through lost or prevented disputes; "
+                    + "context.stillOwed names the difference")
     @ApiError(
             value = ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
             when = "the provider still works on it or gives no clear answer; nothing has changed, try again later")

@@ -6,7 +6,7 @@ public enum SettlementMethod {
     CASH,
     /** On the website of the payment provider, past our program. Needs the reference of the refund there. */
     PROVIDER_DASHBOARD,
-    /** The customer has the money through the bank, because we have lost a dispute. Nobody has paid them again. */
+    /** The customer has the money through the bank, because of disputes. Nobody has paid them again. */
     DISPUTE,
     OTHER;
 

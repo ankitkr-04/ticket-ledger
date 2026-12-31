@@ -84,6 +84,10 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     @Query("SELECT r FROM Refund r WHERE r.booking.id = :bookingId ORDER BY r.id DESC")
     List<Refund> findAllOfBooking(@Param("bookingId") UUID bookingId);
 
+    /** Reads no entity, because the row can change until it is locked. */
+    @Query("SELECT r.id FROM Refund r WHERE r.payment.id = :paymentId AND r.status <> RefundStatus.REFUSED")
+    Optional<UUID> findIdNotRefusedOfPayment(@Param("paymentId") UUID paymentId);
+
     /** The database allows only one that was not refused. */
     @Query("SELECT r FROM Refund r WHERE r.payment.id = :paymentId AND r.status <> RefundStatus.REFUSED")
     Optional<Refund> findNotRefusedOfPayment(@Param("paymentId") UUID paymentId);

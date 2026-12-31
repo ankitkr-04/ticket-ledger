@@ -88,7 +88,7 @@ class DisputeIntegrationTest {
                         "dp_1 over 250.00 INR",
                         "Reason: fraudulent",
                         "Answer until: ",
-                        "we have paid nothing back",
+                        "We have paid nothing back",
                         "nobody has come in",
                         "Send the evidence")
                 .doesNotContain(bookings.customerEmail(ticket));
@@ -247,7 +247,12 @@ class DisputeIntegrationTest {
 
         steps.send(message(CREATED, "needs_response", opened));
 
-        assertThat(lastAlert()).contains("MONEY TWICE. The customer has got 250.00 INR back", "useful evidence");
+        assertThat(lastAlert())
+                .contains(
+                        "MONEY TWICE.",
+                        "The customer has got 250.00 INR back from us",
+                        "useful evidence",
+                        "no valid ticket");
     }
 
     @Test
@@ -263,21 +268,76 @@ class DisputeIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "needs_response, Do not pay it by hand while the dispute is open",
-        "lost, Settle it with DISPUTE",
-        "won, so it is owed"
+        "needs_response, Wait for the end of the dispute",
+        "lost, settle the refund with DISPUTE",
+        "won, Still owed: 250.00 INR."
     })
     void ownerHearsWhatToDoWithARefundThatWaits(String status, String advice) {
+        waitingRefund();
+
+        steps.send(message(CREATED, status, opened));
+
+        assertThat(lastAlert()).contains("One over 250.00 INR waits for you", advice);
+    }
+
+    /** The first dispute has given the customer the money, so the end of the second one changes nothing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"won", "warning_closed"})
+    void nobodyIsToldToPayWhileAnotherDisputeHasPaidTheCustomer(String endOfSecond) {
+        waitingRefund();
+        steps.dispute(ticket, "dp_1", "lost", "25000 inr");
+        steps.dispute(ticket, "dp_2", "warning_needs_response", "25000 inr");
+        jdbc.update("DELETE FROM mails");
+
+        steps.dispute(ticket, "dp_2", endOfSecond, "25000 inr");
+
+        assertThat(lastAlert())
+                .contains("dp_1 over 250.00 INR is lost", "dp_2 over 250.00 INR", "The customer has all of it")
+                .doesNotContainIgnoringCase("we owe")
+                .doesNotContain("so it is owed", "Still owed: 250");
+
+        jdbc.update("""
+                UPDATE refunds SET status = 'SUCCEEDED', settled_how = 'DISPUTE', through_bank = 250, settled_at = now(), finished_at = now(),
+                    settled_by = ?
+                """, PaidBookings.ADMIN);
+        steps.dispute(ticket, "dp_3", "warning_needs_response", "25000 inr");
+        steps.dispute(ticket, "dp_3", endOfSecond, "25000 inr");
+        assertThat(lastAlert()).contains("dp_1 over 250.00 INR is lost").doesNotContainIgnoringCase("we owe");
+        assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
+    }
+
+    private void waitingRefund() {
         jdbc.update("UPDATE bookings SET status = 'REFUND_FAILED' WHERE id = ?", ticket.bookingId());
         jdbc.update("""
                 INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key)
                 VALUES (?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', 'NEEDS_PERSON', 'key-1')
                 """, ticket.bookingId(), ticket.paymentId());
+    }
 
-        steps.send(message(CREATED, status, opened));
+    @Test
+    void ownerHearsWhichPaymentItIsOnceThatIsNamed() {
+        steps.send(StripeWebhooks.disputePayload(CREATED, "dp_1", null, "needs_response", opened, dueBy));
+        steps.send(message(UPDATED, "needs_response", opened.plusSeconds(1)));
+        steps.send(message(UPDATED, "needs_response", opened.plusSeconds(2)));
 
-        assertThat(lastAlert()).contains("one over 250.00 INR waits for you", advice);
+        assertThat(subjects()).hasSize(2).endsWith("The payment of a dispute is known now");
+        assertThat(lastAlert()).contains("Booking: " + ticket.bookingId());
+    }
+
+    @Test
+    void alertThatGoesOutLateIsTheReminderAsWell() {
+        steps.send(StripeWebhooks.disputePayload(
+                CREATED,
+                "dp_1",
+                ticket.transactionId(),
+                "needs_response",
+                opened,
+                Instant.now().plus(Duration.ofDays(2))));
+
+        scheduler.remind();
+
+        assertThat(subjects()).hasSize(1);
     }
 
     @Test

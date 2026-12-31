@@ -13,7 +13,7 @@ import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
-import com.ticketledger.service.dispute.DisputeNotes;
+import com.ticketledger.service.dispute.CustomerMoney;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 
@@ -29,7 +29,7 @@ public class RefundEventHandler {
     private final RefundRepository refundRepository;
     private final PaymentRepository paymentRepository;
     private final RefundLedger refundLedger;
-    private final DisputeNotes disputeNotes;
+    private final CustomerMoney customerMoney;
     private final ApplicationEventPublisher eventPublisher;
 
     public WebhookResult handle(PaymentProvider provider, ProviderRefund found) {
@@ -65,7 +65,7 @@ public class RefundEventHandler {
         if (payment.isEmpty()) {
             return WebhookResult.IGNORED;
         }
-        if (!payment.get().noteAlert(found.providerRefundId(), found.status())) {
+        if (!payment.get().noteRefund(found.providerRefundId(), found.status(), found.amount())) {
             return WebhookResult.PROCESSED;
         }
         eventPublisher.publishEvent(alertAbout(found, payment.get()));
@@ -91,6 +91,6 @@ public class RefundEventHandler {
                 found.amount(),
                 found.providerTransactionId(),
                 advice,
-                disputeNotes.about(payment.getId())).strip());
+                customerMoney.of(payment).disputeLines()).strip());
     }
 }

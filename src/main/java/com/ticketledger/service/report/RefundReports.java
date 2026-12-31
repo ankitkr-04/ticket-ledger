@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Theater;
@@ -87,6 +86,9 @@ public class RefundReports {
                 refund.getStatus(),
                 nextStep(refund),
                 new Money(refund.getAmount(), refund.getCurrency()),
+                refund.getStatus() == RefundStatus.NEEDS_PERSON
+                        ? new Money(refund.requireLeftToPay(), refund.getCurrency())
+                        : null,
                 refund.getReason(),
                 requestedBy == null ? null : people.actor(requestedBy.getId()),
                 refund.getCreatedAt(),
@@ -102,13 +104,8 @@ public class RefundReports {
             case SUCCEEDED -> NextStep.NOTHING;
             case NEEDS_PERSON -> NextStep.SETTLE_BY_HAND;
             // Another refund can have begun or worked since. After a cancelled show the job makes one by itself.
-            case REFUSED -> hasValidTicket(refund) ? NextStep.CAN_REFUND_AGAIN : NextStep.NOTHING;
+            case REFUSED -> refund.getBooking().hasValidTicket() ? NextStep.CAN_REFUND_AGAIN : NextStep.NOTHING;
         };
-    }
-
-    private static boolean hasValidTicket(Refund refund) {
-        Booking booking = refund.getBooking();
-        return booking.getStatus().isTicket() && !booking.getShowtime().isCancelled();
     }
 
     private static @Nullable Settlement settlement(Refund refund, People people, boolean forOwner) {

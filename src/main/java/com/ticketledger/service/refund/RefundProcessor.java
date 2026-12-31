@@ -58,27 +58,29 @@ public class RefundProcessor {
     public void lookAgain(UUID refundId) {
         try {
             refundLedger.claimLook(refundId).ifPresent(claim -> {
-                if (find(claim) instanceof Accepted answer) {
+                RefundAnswer answer = find(claim);
+                if (answer instanceof Accepted) {
                     refundLedger.record(refundId, answer);
                 } else {
                     log.warn(
                             "Refund {}: the provider did not say whether it is still paid. This proves nothing",
                             refundId);
                 }
-                refundLedger.endLook(refundId);
+                refundLedger.endLook(refundId, !(answer instanceof Unclear));
             });
         } catch (RuntimeException e) {
             log.error("The second look at refund {} was not saved and will be repeated", refundId, e);
         }
     }
 
+    /** @return null if the provider answers that it has no such refund */
     private @Nullable RefundAnswer find(Claim claim) {
         try {
             return gateways.of(claim.provider()).findRefund(claim.order()).orElse(null);
         } catch (RuntimeException e) {
             log.error(
                     "The second look at refund {} got no answer", claim.order().refundId(), e);
-            return null;
+            return new Unclear("No answer: " + e);
         }
     }
 

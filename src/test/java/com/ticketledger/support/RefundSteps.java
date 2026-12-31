@@ -104,10 +104,17 @@ public class RefundSteps {
         send(StripeWebhooks.refundPayload(type, providerRefundId, refundId, ticket.transactionId(), status));
     }
 
-    /** The customer disputes the payment. The status is spelled like at Stripe. */
+    /** The customer disputes the whole payment. The status is spelled like at Stripe. */
     public void dispute(Ticket ticket, String status) {
+        dispute(ticket, "dp_1", status, "25000 inr");
+    }
+
+    /** @param disputed in the smallest unit, such as "10000 inr" */
+    public void dispute(Ticket ticket, String disputeId, String status, String disputed) {
         send(StripeWebhooks.disputePayload(
-                "charge.dispute.updated", "dp_1", ticket.transactionId(), status, Instant.now(), null));
+                        "charge.dispute.updated", disputeId, ticket.transactionId(), status, Instant.now(), null)
+                .replace("25000", disputed.substring(0, disputed.indexOf(' ')))
+                .replace("\"inr\"", "\"" + disputed.substring(disputed.indexOf(' ') + 1) + "\""));
     }
 
     public void send(String payload) {

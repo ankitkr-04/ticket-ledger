@@ -5,18 +5,18 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Dispute;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
-import com.ticketledger.domain.enums.SettlementMethod;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.RefundRepository;
+import com.ticketledger.service.dispute.CustomerMoney.Balance;
 import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
@@ -33,8 +33,13 @@ class DisputeAlerts {
                     "d MMMM uuuu, HH:mm 'UTC'", Locale.ENGLISH)
             .withZone(ZoneOffset.UTC);
 
+    private final CustomerMoney customerMoney;
     private final RefundRepository refundRepository;
     private final BookingSeatRepository bookingSeatRepository;
+
+    AdminAlertEvent paymentIsNamed(Dispute dispute) {
+        return alert("The payment of a dispute is known now", dispute, null);
+    }
 
     /** @param providerChargeId only needed if the payment is not known */
     AdminAlertEvent aboutNews(Dispute dispute, boolean isNew, @Nullable String providerChargeId) {
@@ -68,7 +73,7 @@ class DisputeAlerts {
                         inWords(dispute.getProviderStatus()),
                         inWords(dispute.getReason()),
                         dispute.getRespondBy() == null ? "not named" : TIME.format(dispute.getRespondBy()),
-                        payment == null ? unknownPayment(providerChargeId) : about(payment, dispute),
+                        payment == null ? unknownPayment(providerChargeId) : about(payment),
                         whatToDo(dispute)));
     }
 
@@ -81,70 +86,73 @@ class DisputeAlerts {
                 .formatted(Objects.requireNonNullElse(providerChargeId, "not named"));
     }
 
-    private String about(Payment payment, Dispute dispute) {
-        UUID bookingId = payment.getBooking().getId();
+    private String about(Payment payment) {
+        Booking booking = payment.getBooking();
+        Balance balance = customerMoney.of(payment);
         return """
                 Booking: %s
                 Payment: %s, at the provider %s over %s %s%s
                 Refund: %s
-                Entry: %s""".formatted(
-                        bookingId,
+                Ticket: %s
+                Entry: %s
+                All disputes of this payment:
+                %s""".formatted(
+                        booking.getId(),
                         payment.getId(),
                         payment.getProviderTransactionId(),
                         payment.getAmount(),
                         payment.getCurrency(),
                         payment.getAttemptNumber() == Payment.OPENED_BY_US ? "" : ", a second charge for this booking",
-                        refundOf(payment, dispute),
-                        bookingSeatRepository.existsCheckedIn(bookingId)
+                        refundOf(payment, balance),
+                        booking.hasValidTicket()
+                                ? "the booking has a valid ticket, and the dispute does not change that."
+                                : "the booking has no valid ticket.",
+                        bookingSeatRepository.existsCheckedIn(booking.getId())
                                 ? "somebody has come in with a ticket of this booking. That is useful evidence."
-                                : "nobody has come in with a ticket of this booking.");
+                                : "nobody has come in with a ticket of this booking.",
+                        balance.disputeLines());
     }
 
-    private String refundOf(Payment payment, Dispute dispute) {
-        String fromDashboard = payment.getAlertedRefunds().isEmpty()
+    private String refundOf(Payment payment, Balance balance) {
+        String twice = balance.customerMayHaveTooMuch() ? "MONEY TWICE. " : "";
+        String known = payment.getKnownRefunds().isEmpty()
                 ? ""
-                : " The provider has also reported: " + String.join(", ", payment.getAlertedRefunds()) + ".";
-        return refundRepository
+                : " Known at the provider: " + String.join(", ", payment.getKnownRefunds()) + ".";
+        return twice
+                + refundRepository
                         .findNotRefusedOfPayment(payment.getId())
-                        .map(refund -> describe(refund, dispute))
-                        .orElse("we have paid nothing back.")
-                + fromDashboard;
+                        .map(refund -> describe(refund, balance))
+                        .orElse(paid(balance))
+                + known;
     }
 
-    private static String describe(Refund refund, Dispute dispute) {
+    private static String describe(Refund refund, Balance balance) {
         String money = refund.getAmount() + " " + refund.getCurrency();
-        boolean mayPayTwice = dispute.getStatus().mayPayCustomer();
         return switch (refund.getStatus()) {
             case SUCCEEDED -> {
                 Instant finishedAt = refund.getFinishedAt();
-                String when = finishedAt == null ? "" : " on " + TIME.format(finishedAt);
-                if (refund.getSettledHow() == SettlementMethod.DISPUTE) {
-                    yield "%s, closed%s because of a dispute. We have not paid it.%s"
-                            .formatted(
-                                    money,
-                                    when,
-                                    mayPayTwice
-                                            ? ""
-                                            : " The customer has not got it through the bank now, so WE OWE IT AGAIN."
-                                                    + " Pay it at the payment provider.");
-                }
-                yield (mayPayTwice ? "MONEY TWICE. " : "")
-                        + "The customer has got %s back%s. Prove that to the bank.".formatted(money, when);
+                String when = finishedAt == null ? "" : ", closed on " + TIME.format(finishedAt);
+                boolean bankHasPaid = balance.notPaidByUs().signum() > 0;
+                yield "One over %s%s. %s%s"
+                        .formatted(
+                                money,
+                                when,
+                                paid(balance),
+                                bankHasPaid ? " The customer had the rest through the bank." : "");
             }
             case OPEN, PENDING ->
-                (mayPayTwice ? "MONEY TWICE, if it works and the dispute is lost. " : "")
+                (balance.bankMayPay() ? "MONEY TWICE, if it works and the bank pays too. " : "")
                         + "One over %s is running.".formatted(money);
-            case NEEDS_PERSON ->
-                "one over %s waits for you. ".formatted(money)
-                        + switch (dispute.getStatus()) {
-                            case LOST ->
-                                "Do not pay what the customer has got through the bank. Settle it with DISPUTE.";
-                            case WON, INQUIRY_CLOSED -> "The customer has not got it through the bank, so it is owed.";
-                            case PREVENTED -> "Find out first whether the customer has the money in another way.";
-                            default -> "Do not pay it by hand while the dispute is open.";
-                        };
+            case NEEDS_PERSON -> "One over %s waits for you. %s".formatted(money, balance.nextStep());
             case REFUSED -> throw new IllegalStateException("The query leaves refused refunds out");
         };
+    }
+
+    private static String paid(Balance balance) {
+        return balance.paidByUs().signum() == 0
+                ? "We have paid nothing back."
+                : "The customer has got %s %s back from us. Prove that to the bank."
+                        .formatted(balance.paidByUs(), balance.currency());
     }
 
     private static String whatToDo(Dispute dispute) {
@@ -156,11 +164,9 @@ class DisputeAlerts {
                 "Send the evidence at the payment provider in time. Without an answer the money is lost.";
             case INQUIRY_UNDER_REVIEW, UNDER_REVIEW, APPEAL_UNDER_REVIEW ->
                 "Nothing now. The bank decides, which can take 75 days, and we write again.";
-            case LOST -> "Do not pay this money back a second time. The ticket is still valid in our program.";
-            case WON, INQUIRY_CLOSED -> "Nothing, unless we owe a refund, see above.";
-            case PREVENTED ->
-                "Look at the payment provider whether the customer has got the money. The ticket is still valid in our"
-                        + " program.";
+            case LOST -> "Do not pay this money back a second time.";
+            case WON, INQUIRY_CLOSED -> "Nothing, unless a refund waits for you above.";
+            case PREVENTED -> "Look at the payment provider whether the customer has got the money.";
             case UNKNOWN -> "Look at the payment provider. Pay nothing back by hand until you know how it stands.";
         };
     }

@@ -38,6 +38,13 @@ public record AdminRefundDetails(
         NextStep nextStep,
 
         Money amount,
+
+        @Schema(
+                description =
+                        "Only with NEEDS_PERSON: less than the amount if the payment provider, a person or the bank "
+                                + "after a lost dispute has paid a part. 0.00: the customer has all of it.")
+        @Nullable Money stillOwed,
+
         String reason,
 
         @Schema(description = "Left out if the customer asked, see kind, or the system decided it") @Nullable Actor requestedBy,

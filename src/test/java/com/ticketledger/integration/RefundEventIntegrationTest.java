@@ -304,7 +304,7 @@ class RefundEventIntegrationTest {
         steps.send(part);
         steps.send(part.replace(StripeWebhooks.eventIdOf(part), "evt_another"));
 
-        assertThat(alerts()).containsExactly("A customer gets a part of the money, and the ticket is valid");
+        assertThat(alerts()).containsExactly("A customer gets a part of the money, and the ticket may be valid");
         assertThat(bookings.text("SELECT body FROM mails")).contains("re_part pays 100.00 of 250.00 INR");
         assertThat(steps.status(ticket)).isEqualTo("REFUSED");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
@@ -353,7 +353,7 @@ class RefundEventIntegrationTest {
         assertThat(jdbc.queryForList("SELECT recipient FROM mails WHERE kind = 'ADMIN_ALERT'", String.class))
                 .containsExactly(PaidBookings.ADMIN_EMAIL);
         assertThat(bookings.text("SELECT body FROM mails WHERE kind = 'ADMIN_ALERT'"))
-                .contains("Do not pay it a second time")
+                .contains("Do not pay it a second time", "only if the dispute ends without money")
                 .doesNotContain("dp_1", ticket.transactionId());
     }
 
