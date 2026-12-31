@@ -45,15 +45,25 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `/showtimes/{id}/seats` | The [seat map](#the-seat-map): places and prices |
 | `/showtimes/{id}/seats/taken` | Which seats are held or sold now |
 
+**Your own account**, for whoever is signed in. [How it works](#your-own-account)
+
+| Method and path | Success |
+|---|---|
+| `GET`, `PATCH /me` | 200, your account and role, how you can log in, and the theatres where you may act as an admin |
+| `DELETE /me` | 204, the account is deleted |
+| `POST /me/email`, `/me/email/confirm` | 202, a code goes to the new email; 204, it counts now |
+| `GET /me/external-logins`, `DELETE /me/external-logins/{id}` | 200, the accounts at Google that open this one; 204, one is removed |
+| `POST /me/proof-code` | 202, a code goes out, for an account with neither a password nor an app |
+
 **Bookings**, for whoever is signed in
 
 | Method and path | Success |
 |---|---|
-| `GET /me` | 200, your account and role, and the theatres where you may act as an admin |
 | `POST /bookings` | 201, seats are held |
 | `GET /bookings`, `GET /bookings/{id}` | 200, your own bookings, the newest first |
 | `POST /bookings/{id}/payment` | 200, what the frontend needs to pay |
 | `POST /bookings/{id}/cancel` | 200, the cancelled booking |
+| `GET /bookings/{id}/tickets` | 200, one [ticket](#tickets) for each seat |
 | `POST /invitations/accept` | 204, the account is an admin now. Not for the owner. |
 
 **Work in a theatre**, all below `/admin`, for its admins
@@ -63,6 +73,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `GET /theaters`, `GET`, `PATCH /theaters/{id}` | 200, your theatres, and their rules: break, seats per customer, time to cancel |
 | `GET`, `POST /theaters/{id}/seat-types`, `PATCH`, `DELETE .../{seatTypeId}` | 200, 201, 200, 204 |
 | `GET`, `PUT /theaters/{id}/prices` | 200, the price list |
+| `POST /theaters/{id}/check-ins` | 200, [somebody may come in](#at-the-door) |
 | `GET /theaters/{id}/showtimes` | 200, its shows, drafts too, with the numbers of seats |
 | `GET`, `POST /theaters/{id}/screens`, `PATCH`, `DELETE /screens/{id}` | 200, 201, 200, 204 |
 | `GET`, `PUT /screens/{id}/seat-plan` | 200, the seat plan |
@@ -102,6 +113,8 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `GET /admins`, `DELETE /admins/{userId}` | 200, 204; a removed admin is a customer again |
 | `PUT`, `DELETE /theaters/{theaterId}/admins/{userId}` | 204, access to one theatre is given or taken away |
 | `DELETE /users/{userId}/authenticator` | 204, for somebody who has lost the phone and the recovery codes |
+| `GET /users?email=` | 200, the account with exactly this email, or an empty list |
+| `POST /users/{userId}/disable`, `/enable` | 200, a [customer is blocked](#blocking-a-customer), or may log in again |
 | `GET /security-events` | 200, who changed rights, and what looks like an attack |
 
 Stripe calls [`POST /webhooks/stripe`](#stripe-webhook).
@@ -220,10 +233,11 @@ The same steps replace an app. The old one works until step 3. Then all other de
 |---|---|
 | Below `/admin/` and `/owner/` | Once in the session |
 | A refund, cancelling a show, and every change below `/owner/` | From the last 5 minutes |
+| Changing the email, removing a login with Google, deleting the account | From the last 5 minutes, if the account has an app. The answer is then [`PROOF_REQUIRED`](#proving-that-it-is-you) |
 | Changing the password, replacing or removing the app, new recovery codes, accepting an invitation, switching mails or the question at the login off | From the last 5 minutes, if the account has an app |
 | Everything else | No |
 
-If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`. Ask for a code, send it, and repeat the request.
+If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`, except where the table says something else. Ask for a code, send it, and repeat the request.
 
 **At the login:** customers with an app are asked at each login, admins only if they want (`PUT /auth/authenticator` with `{"askAtLogin": true}`). Then the login answers `secondFactorRequired: true`, and its tokens open nothing yet. Send the code to `/auth/second-factor` with the access token within 5 minutes, then refresh to get new tokens.
 
@@ -240,6 +254,50 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`. Ask for
 | Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6) |
 
 `503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
+
+## Your own account
+
+`GET /me` has the email, the name, the picture and the role. `hasPassword` and `externalLogins` say how this person can log in.
+
+`PATCH /me` changes `fullName` and `profileImageUrl`. A missing field stays as it is, and `null` removes it. The picture is an address that begins with `https://`; we never open it.
+
+### Proving that it is you
+
+A session can be stolen or left open. So changing the email, removing a login with Google and deleting the account need a proof. Each account has one kind, the first in this table that fits:
+
+| `context.proof` | The account has | What to send |
+|---|---|---|
+| `APP_CODE` | An authenticator app | Its code to `/auth/second-factor`, at most 5 minutes before. The password is not enough. |
+| `PASSWORD` | A password | `password` in the body of the change |
+| `EMAIL_CODE` | Neither, only a login with Google | `emailCode` in the body of the change. `POST /me/proof-code` sends it by mail. |
+
+If the proof is missing, the answer is `403 PROOF_REQUIRED`, and `context.proof` names the kind. So send the request, ask for what is missing, and send it again. **`DELETE` takes the proof in its body too**, for example `{"password": "..."}`; make sure that your HTTP library sends it. A wrong password [counts](#too-many-attempts) like a failed login.
+
+### Changing the email
+
+1. `POST /me/email` with `newEmail` and the proof. A code goes to the new address. **The answer is the same if somebody has this email already**; then the mail there says so and contains no code.
+2. `POST /me/email/confirm` with `{"code": "..."}` from the newest mail, within 15 minutes.
+
+Until step 2 nothing changes. Then the new email logs in, all other sessions end, codes that went to the old email stop working, and the old address gets a mail. Logins with Google stay. If somebody took the address in the meantime, the answer is `409 EMAIL_ALREADY_EXISTS`.
+
+### Logins with Google
+
+`GET /me/external-logins` has an `id`, the `provider` and `addedAt` for each. We do not know their name or email at Google.
+
+Removing one does not end any session, so offer to log out on all devices afterwards. Whoever signs in with Google again and has the email of the account connects it again. The last way to log in cannot be removed: `409 LAST_WAY_TO_LOG_IN`. "Forgot password" sets a password first, but it also removes all logins with Google.
+
+### Deleting the account
+
+`DELETE /me` with the proof ends all sessions and removes every way to log in, at once and for good. The email is free for a new account, which does not get the old bookings. Bookings and payments stay, but theatres do not see the name and the email any more.
+
+`409 ACCOUNT_STILL_NEEDED` lists the reasons in `context.neededFor`:
+
+| Reason | What it means for your user |
+|---|---|
+| `HOLD` | There is an unpaid booking. [Cancel](#cancelling) it, or wait until it is over. |
+| `COMING_TICKET` | A ticket for a show that is not over. Cancel it if that is still possible, or wait. |
+| `REFUND` | Money is still on its way back. |
+| `ROLE` | Admins and the owner cannot delete their account. The owner has to remove the admin first. |
 
 ## Finding a show
 
@@ -344,9 +402,9 @@ For a changed request, always use a **new** key.
 `POST /bookings/{id}/cancel`, without a body and without a key. Repeating it is safe. There are two cases:
 
 - **A hold (`HELD`, also after `expiresAt`).** The payment is closed at Stripe first, so nobody can pay it any more, and then the seats are free. If money arrives all the same, it goes back by itself. Offer this when the user leaves the payment or wants other seats: closing the page does not free them before the hold ends.
-- **A ticket (`CONFIRMED`), until `cancellableUntil`.** The customer gets the full amount back, for all seats of the booking. The answer does not wait for Stripe, and the seats are free only when the money is paid back.
+- **A ticket (`CONFIRMED`), until `cancellableUntil`, and only while nobody has come in with this booking.** The customer gets the full amount back, for all seats of the booking. The answer does not wait for Stripe, and the seats are free only when the money is paid back.
 
-`cancellableUntil` is in the booking. Offer to cancel a ticket only if the field is there. In a hold it says until when the customer could cancel after paying, so show it before they pay. It is left out when the time is over, when the show is cancelled, and for all other states.
+`cancellableUntil` is in the booking. Offer to cancel a ticket only if the field is there. In a hold it says until when the customer could cancel after paying, so show it before they pay. It is left out when the time is over, when somebody has come in, when the show is cancelled, and for all other states.
 
 | Answer | What it means for your user |
 |---|---|
@@ -354,10 +412,32 @@ For a changed request, always use a **new** key.
 | `200`, `REFUND_INITIATED` | It was a ticket. `refund.status` is `RUNNING`: the money is on its way. |
 | `200`, `REFUND_REQUIRED` | The theatre has cancelled the show, and the money is on its way. |
 | `409 TOO_LATE_TO_CANCEL` | The ticket stays valid. `context.cancellableUntil` is the time that counted. |
-| `409 BOOKING_NOT_CANCELLABLE` | The hold is over, it was paid in this very moment, or an admin has refunded it. Read the booking: they may have a ticket. |
+| `409 ALREADY_CHECKED_IN` | Somebody has come in with a ticket of this booking. One person of a group is enough. |
+| `409 BOOKING_NOT_CANCELLABLE` | The hold or the show is over, it was paid in this very moment, or an admin has refunded it. Read the booking: they may have a ticket. |
 | `503 PAYMENT_PROVIDER_UNAVAILABLE` | We do not know whether the payment of the hold is closed, so nothing has changed. Try again after a moment. |
 
 A repeat shows how the booking stands then, for example `REFUNDED`. **If Stripe refuses to pay back, the booking is `CONFIRMED` again**, without `refund`, and the customer gets a mail that the ticket is valid. Another cancel is then a new try. So do not tell them that it is gone before `refund.status` is `PAID_BACK`.
+
+## Tickets
+
+`GET /bookings/{id}/tickets` has one ticket for each seat, because a group can arrive apart ([why](decisions/020_each_seat_has_its_own_ticket_code.md)):
+
+```json
+{ "items": [{ "seat": "F11", "code": "K7QMX2VTB9HRW4CENPJ8DYFA3G" }, { "seat": "F12", "code": "W3HDP9RKZ6TNVB2XQ8MYCJ4FEA" }] }
+```
+
+- **Draw the QR code yourself**, one for each seat, with `code` as its whole content: no address and no JSON around it.
+- **Show the code as text below it**, with the name of the seat. If the scanner fails, somebody types it. It has no `0`, `O`, `1`, `I` and `L`, and small letters work too.
+- **Whoever has the code can come in.** So keep it out of logs, links and error reports. The answer is sent with `Cache-Control: no-store`. The mail about the booking contains no code.
+
+The booking has to be `CONFIRMED`, or `COMPLETED` after the show. Otherwise the answer is `409 NO_VALID_TICKET`. Then read the booking and show what it says, not an old QR code:
+
+| Booking is | Show |
+|---|---|
+| `HELD` | Not paid yet, or "confirming" |
+| `REFUND_INITIATED` | "Refund is running, the ticket is not valid". Do not delete it from the list: if the refund is refused, the booking is `CONFIRMED` again and **the same codes are valid again** |
+| `REFUNDED`, `REFUND_REQUIRED` | No ticket any more, the money is back or on its way |
+| `CONFIRMED`, but the show is cancelled | "The show is cancelled". The refund begins within minutes |
 
 ## Own bookings
 
@@ -397,11 +477,28 @@ Admins reach only the theatres they were given, and the owner too needs access t
 
 In a `PATCH`, a missing field stays as it is, and `null` empties a field that may be empty: a rule of a theatre then goes back to the default of the platform. Deleting hides things, so old bookings keep their names. A theatre, screen or movie with a coming show cannot be deleted, and a cancelled show counts until its end. A cancelled show itself cannot be changed or deleted.
 
+### At the door
+
+`POST /admin/theaters/{id}/check-ins` with `{"code": "..."}` lets one person in, once. The answer says where to send them: `movie`, `screen`, `startTime` and `seat`, and nothing about the customer. The door is open from one hour before the start until the end of the show. It needs an admin of this theatre whose session has shown a code of the app once, but no fresh one for each scan.
+
+| Answer | What to do at the door |
+|---|---|
+| `200` | Let them in. |
+| `409 ALREADY_CHECKED_IN` | Somebody came in with it at `context.checkedInAt`, to the seat `context.seat`. If that was a moment ago and at this door, the first answer got lost: let them in. Otherwise it is a copy. |
+| `409 NO_VALID_TICKET` | The money goes back or was paid back, or the show is cancelled. |
+| `409 CHECK_IN_CLOSED` | Too early, or the show is over: `context.opensAt` and `context.closesAt`. |
+| `404 TICKET_NOT_FOUND` | Unknown, or a ticket for another theatre. The answer does not tell which. |
+| `503 CONCURRENCY_FAILURE` | The booking is locked at this moment. Scan again. |
+
+An entry cannot be taken back. A customer who was blocked still gets in with a ticket that is paid.
+
 ### Refunds
 
 `POST /admin/bookings/{id}/refund` with `{"reason": "..."}` (10 to 500 characters) and an `Idempotency-Key`. It pays the full amount back and releases the seats. Only confirmed or completed bookings can be refunded. The limit for customers does not count here.
 
 If the show has begun, the first answer is `409 WARNING_NOT_CONFIRMED`. Show `context.warning`, and send the request again with `"understood": true` and the same key.
+
+If somebody has come in with a ticket of this booking, the refund needs **both** `"understood": true` and `"understoodCheckIn": true`. The warning says so. Do not send the second one before it was asked for: somebody can come in after the admin has read another warning, and then this one has to be shown too.
 
 ```json
 { "bookingId": "<uuid>", "refundId": "<uuid>", "status": "SUCCEEDED", "amount": { "amount": "250.00", "currency": "INR" } }
@@ -455,6 +552,14 @@ If somebody has deleted their account, `deleted` is true, and name and email are
 
 After a theatre was deleted, its admins can still read and refund single bookings, but not its lists.
 
+### Blocking a customer
+
+For the owner, below `/owner/users`. `GET ?email=` finds only the whole address, in capitals or not. The answer has the `id`, and `comingTickets`: valid tickets for shows that are not over, one for each seat.
+
+`POST /{userId}/disable` with a `reason` (up to 500 characters, which only the owner reads) ends all sessions at once. No login and no new password works any more. **Paid tickets stay valid at the door**, and an unpaid booking runs out by itself. The customer gets no mail about it. `POST /{userId}/enable` undoes it, and the person has to log in again. Repeating either one changes nothing, also not the reason.
+
+Admins and the owner cannot be blocked: `409 USER_IS_NOT_CUSTOMER`. Remove an admin as admin first. Both requests need a code of the app from the last 5 minutes.
+
 ### Settling a refund by hand
 
 For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in another way. [Operations](operations.md#who-is-still-owed-money) says what to check before.
@@ -489,9 +594,12 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 401 | `INVALID_REFRESH_TOKEN` | Unknown, expired or already used, or its session has ended; sign in again |
 | 403 | `ACCESS_DENIED` | The role is not enough |
 | 403 | `SECOND_FACTOR_REQUIRED`, `SECOND_FACTOR_SETUP_REQUIRED` | A code of the authenticator app is missing or too old; the account has no app |
+| 403 | `PROOF_REQUIRED` | Prove first that the account is yours; `context.proof` says [how](#proving-that-it-is-you) |
 | 404 | `BOOKING_NOT_FOUND`, `SHOWTIME_NOT_FOUND` | It does not exist, or the caller may not see it |
 | 404 | `THEATER_NOT_FOUND`, `SCREEN_NOT_FOUND`, `SEAT_TYPE_NOT_FOUND`, `MOVIE_NOT_FOUND` | It does not exist, was deleted, or the caller may not see it |
 | 404 | `PAYMENT_NOT_FOUND`, `REFUND_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
+| 404 | `TICKET_NOT_FOUND` | No such ticket, or it is for another theatre |
+| 404 | `EXTERNAL_LOGIN_NOT_FOUND` | Your account has no such login |
 | 404 | `INVITATION_NOT_FOUND` | Unknown, expired, used or revoked |
 | 404 | `GOOGLE_LOGIN_NOT_AVAILABLE` | This server has no client ID of Google |
 | 404 | `RESOURCE_NOT_FOUND` | There is no such path |
@@ -503,12 +611,18 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 409 | `BOOKING_NOT_PAYABLE` | The hold is over, or the booking is paid already |
 | 409 | `BOOKING_NOT_CANCELLABLE` | The hold is over, or the booking was refunded in another way |
 | 409 | `TOO_LATE_TO_CANCEL` | It is a ticket, and the show begins too soon |
+| 409 | `NO_VALID_TICKET` | The booking is not paid, its money goes back, or the show is cancelled |
+| 409 | `ALREADY_CHECKED_IN` | Somebody has come in with this ticket, or with one of the booking that should be cancelled |
+| 409 | `CHECK_IN_CLOSED` | Too early for this show, or it is over |
 | 409 | `INVALID_REFUND_STATE` | The booking is neither confirmed nor completed |
 | 409 | `REFUND_NOT_OPEN_FOR_SETTLING` | The refund does not wait for a person |
-| 409 | `EMAIL_ALREADY_EXISTS` | Another registration for this email was confirmed first |
+| 409 | `EMAIL_ALREADY_EXISTS` | Somebody else has confirmed this email first |
+| 409 | `ACCOUNT_STILL_NEEDED` | The account cannot be deleted yet; `context.neededFor` names each reason |
+| 409 | `LAST_WAY_TO_LOG_IN` | Nothing else would open the account |
+| 409 | `USER_IS_NOT_CUSTOMER` | Admins and the owner cannot be blocked |
 | 409 | `INVITATION_ALREADY_ACCEPTED`, `OWNER_CANNOT_ACCEPT_INVITATION` | The invitation was used and cannot be revoked; the owner gives access to themselves instead |
 | 409 | `USER_IS_NOT_ADMIN` | Only admins can be removed or get a theatre |
-| 409 | `WARNING_NOT_CONFIRMED` | Read `context.warning`, then repeat with `"understood": true` |
+| 409 | `WARNING_NOT_CONFIRMED` | Read `context.warning`, then repeat with `"understood": true`, after an entry also with `"understoodCheckIn": true` |
 | 409 | `CANNOT_BE_SWITCHED_OFF` | An admin or the owner must keep this |
 | 409 | `AUTHENTICATOR_SETUP_OVER` | Step 2 of connecting an app is missing or too long ago |
 | 409 | `SHOWTIME_ALREADY_PAUSED`, `SHOWTIME_HAS_SOLD_TICKETS` | The showtime cannot be paused |
