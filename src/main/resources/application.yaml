@@ -253,6 +253,9 @@ ticketledger:
     daily-limit: 100 # Of the mail service. Its day ends at 00:00 UTC. Only counted with delivery real.
     daily-limit-for-codes: 80 # For people with an account: a forgotten password, a new app or email. The rest stays for bookings, alerts and warnings.
     daily-limit-for-new-people: 60 # Registering, and a first login with Google. Strangers can cause these.
+    # However many mails wait, so many codes a day are possible. Other mails, apart from alerts, then wait until 00:00 UTC.
+    reserved-for-codes: 20
+    reserved-for-new-people: 10 # A part of the 20.
     lock-at-least-for: 30s
     lock-at-most-for: 10m
     cleanup:
@@ -272,6 +275,13 @@ ticketledger:
     longest-pause: 1h
     send-for: 23h # Stripe forgets an idempotency key after 24 hours and would then pay again.
     alert-after: 24h
+    look-again-after: 7d, 30d # A refund can fail after it had worked. Asks again so long after it was paid.
+    lock-at-least-for: 30s
+    lock-at-most-for: 10m
+
+  dispute: # A customer asks the bank for the money back.
+    remind-before: 3d # The deadline for our answer, if nobody has sent one.
+    interval: 1h
     lock-at-least-for: 30s
     lock-at-most-for: 10m
 

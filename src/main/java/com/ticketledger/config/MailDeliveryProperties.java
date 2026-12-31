@@ -10,6 +10,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -37,6 +38,9 @@ import org.springframework.validation.annotation.Validated;
  * @param dailyLimit most mails that the mail service takes in one day (UTC)
  * @param dailyLimitForCodes nobody gets a code for the own account any more when so many mails count for the day
  * @param dailyLimitForNewPeople the same for registering and for a first login with Google
+ * @param reservedForCodes so many codes a day are possible however many other mails there are, which wait for the next
+ *     day if they would need this room
+ * @param reservedForNewPeople the part of it that is also open for registering and for a first login with Google
  * @param lockAtLeastFor shortest time one server keeps the job lock
  * @param lockAtMostFor time after which the job lock of a crashed server is released
  */
@@ -70,6 +74,8 @@ public record MailDeliveryProperties(
         @Positive int dailyLimit,
         @Positive int dailyLimitForCodes,
         @Positive int dailyLimitForNewPeople,
+        @PositiveOrZero int reservedForCodes,
+        @PositiveOrZero int reservedForNewPeople,
         @NotNull @DurationMin Duration lockAtLeastFor,
         @NotNull @DurationMin(seconds = 1) Duration lockAtMostFor,
         @NotNull @Valid Cleanup cleanup) {
@@ -128,6 +134,13 @@ public record MailDeliveryProperties(
                             + " than daily-limit-for-codes")
     boolean isDayDividedInOrder() {
         return dailyLimitForNewPeople <= dailyLimitForCodes && dailyLimitForCodes < dailyLimit;
+    }
+
+    @AssertTrue(
+            message = "reserved-for-codes must be smaller than daily-limit, and reserved-for-new-people not greater"
+                    + " than reserved-for-codes")
+    boolean isRoomForCodesPossible() {
+        return reservedForNewPeople <= reservedForCodes && reservedForCodes < dailyLimit;
     }
 
     @AssertTrue(message = "keep-codes must not be longer than keep-sent and keep-given-up") boolean isCodeDeletedFirst() {

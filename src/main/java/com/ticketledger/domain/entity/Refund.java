@@ -122,6 +122,14 @@ public class Refund extends BaseEntity {
     @Column(name = "settled_reference")
     private @Nullable String settledReference;
 
+    /** Less than the amount if the provider had paid a part. Null also for refunds from before this was saved. */
+    @Column(name = "settled_amount", precision = 10, scale = 2)
+    private @Nullable BigDecimal settledAmount;
+
+    /** When to ask the provider whether it has really paid. Null if that is not needed or not any more. */
+    @Column(name = "look_again_at")
+    private @Nullable Instant lookAgainAt;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;

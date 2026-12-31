@@ -41,7 +41,7 @@ class RefundSchedulerTest {
         new RefundScheduler(
                         repository,
                         processor,
-                        new RefundProperties(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY, ANY, ANY, ANY))
+                        new RefundProperties(ANY, 50, TIME_BUDGET, ANY, ANY, ANY, ANY, ANY, List.of(ANY), ANY, ANY))
                 .processDueRefunds();
 
         verify(processor).process(slow);

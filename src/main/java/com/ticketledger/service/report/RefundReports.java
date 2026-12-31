@@ -117,7 +117,7 @@ public class RefundReports {
             return null;
         }
         SettlementMethod how = Objects.requireNonNull(refund.getSettledHow());
-        boolean mayRead = forOwner || how != SettlementMethod.PROVIDER_DASHBOARD;
+        boolean mayRead = forOwner || !how.isAtProvider();
         return new Settlement(
                 people.actor(by.getId()),
                 Objects.requireNonNull(refund.getSettledAt()),

@@ -2,6 +2,8 @@ package com.ticketledger.domain.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.Column;
@@ -84,6 +86,11 @@ public class Payment extends BaseEntity {
 
     @Column(name = "next_check_at", nullable = false)
     private Instant nextCheckAt = Instant.now();
+
+    /** Refunds at the provider that a person was told about, each with its state, so that nobody is told twice. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "alerted_refunds", nullable = false, columnDefinition = "text[]")
+    private List<String> alertedRefunds = new ArrayList<>();
 
     @Version
     @Column(name = "version", nullable = false)
