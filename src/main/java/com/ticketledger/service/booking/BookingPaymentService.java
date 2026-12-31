@@ -258,9 +258,12 @@ public class BookingPaymentService {
                 && received.currency().equalsIgnoreCase(payment.getCurrency());
     }
 
-    /** Never reads the user itself: Hibernate hides a deleted one and throws. */
+    /**
+     * Never reads the user itself: Hibernate hides a deleted one and throws. With a lock, because somebody who deletes
+     * the account at this moment has not seen the ticket yet.
+     */
     private boolean isDeleted(User customer) {
-        return !userRepository.existsById(customer.getId());
+        return userRepository.lockUnlessDeleted(customer.getId()).isEmpty();
     }
 
     private void alertAboutState(Booking booking, Payment payment, Money received) {

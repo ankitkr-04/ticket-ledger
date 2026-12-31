@@ -40,6 +40,12 @@ public interface OneTimeCodeRepository extends JpaRepository<OneTimeCode, UUID> 
             """)
     List<OneTimeCode> lockWithOthersOfTheUser(@Param("id") UUID id, @Param("purpose") String purpose);
 
+    /** Of every purpose that names the user. Sorted, like everywhere. */
+    @Query(nativeQuery = true, value = """
+            SELECT * FROM one_time_codes WHERE user_id = :userId AND used_at IS NULL ORDER BY id FOR NO KEY UPDATE
+            """)
+    List<OneTimeCode> lockUnusedOfUser(@Param("userId") UUID userId);
+
     /** For a purpose that names no user. Sorted, so that two who need several do not wait for each other. */
     @Query(nativeQuery = true, value = """
             SELECT * FROM one_time_codes

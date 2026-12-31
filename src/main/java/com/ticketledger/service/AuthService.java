@@ -66,8 +66,8 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
         Account account = (Account) Objects.requireNonNull(login.getPrincipal());
 
-        Optional<AuthResponse> opened =
-                sessionService.openAfterCheck(account.getId(), account.getPasswordHash(), client.device());
+        Optional<AuthResponse> opened = sessionService.openAfterCheck(
+                account.getId(), account.getUsername(), account.getPasswordHash(), client.device());
         if (opened.isPresent()) {
             leakedPasswordsAtLogin.look(account.getId(), account.getPasswordHash(), request.password());
         }
@@ -78,12 +78,21 @@ public class AuthService {
         User user = userRepository
                 .findById(currentUser.getId())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        String currentHash = user.getPasswordHash();
+        String currentHash = checkCurrentPassword(user, request.currentPassword(), client);
+        sessionService.changePassword(currentUser, currentHash, newPasswords.hash(request.newPassword()));
+    }
 
+    /**
+     * For somebody who is logged in already. A wrong password counts like a failed login.
+     *
+     * @return the hash that fitted. Compare it again as soon as the user is locked.
+     */
+    public String checkCurrentPassword(User user, String password, Client client) {
+        String currentHash = user.getPasswordHash();
         boolean right;
         try {
             right = loginLimits.guard(user.getEmail(), client.address(), () -> {
-                if (currentHash == null || !passwordEncoder.matches(request.currentPassword(), currentHash)) {
+                if (currentHash == null || !passwordEncoder.matches(password, currentHash)) {
                     throw new BadCredentialsException("The current password is wrong");
                 }
                 return true;
@@ -94,7 +103,6 @@ public class AuthService {
         if (!right || currentHash == null) {
             throw new ApplicationException(ErrorCode.WRONG_PASSWORD);
         }
-
-        sessionService.changePassword(currentUser, currentHash, newPasswords.hash(request.newPassword()));
+        return currentHash;
     }
 }

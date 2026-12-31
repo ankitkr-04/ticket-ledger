@@ -13,6 +13,8 @@ import com.ticketledger.config.LoginProperties.Allowance;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.UserRole;
+import com.ticketledger.exception.ApplicationException;
+import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,14 @@ public class AccountMailLimits {
 
     private final JdbcClient jdbc;
     private final LoginProperties properties;
+
+    /** Like {@link #allow}, for a mail that the user waits for. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void require(User user, MailKind kind) {
+        if (!allow(user, kind)) {
+            throw new ApplicationException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
+    }
 
     /** Counts this mail. Joins the transaction, so what is undone does not count. */
     @Transactional(propagation = Propagation.MANDATORY)

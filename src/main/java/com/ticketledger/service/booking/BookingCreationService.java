@@ -204,7 +204,8 @@ public class BookingCreationService {
 
     private User verifyUser(UUID userId) {
         return userRepository
-                .findById(userId)
+                .lockUnlessDeleted(userId)
+                .flatMap(userRepository::findById)
                 .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND, Map.of("userId", userId)));
     }
 

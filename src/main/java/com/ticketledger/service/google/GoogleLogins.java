@@ -121,7 +121,10 @@ public class GoogleLogins {
             if (provenEmail == null) {
                 throw refused();
             }
-            userId = userRepository.findIdByEmail(provenEmail).map(this::join).orElseGet(() -> createUser(provenEmail));
+            userId = userRepository
+                    .findIdByEmail(provenEmail)
+                    .map(found -> join(found, provenEmail))
+                    .orElseGet(() -> createUser(provenEmail));
             var login = new ExternalLogin();
             login.setProvider(LoginProvider.GOOGLE);
             login.setSubject(subject);
@@ -135,11 +138,12 @@ public class GoogleLogins {
      * Whoever reads the mailbox could also choose a new password, so nothing more is asked. But as long as nobody had
      * proved the email, a stranger could have set the password.
      */
-    private UUID join(UUID userId) {
+    private UUID join(UUID userId, String provenEmail) {
         userRepository.lockAlsoIfDeleted(userId);
         User user = userRepository
                 .findById(userId)
-                .filter(found -> !found.isDisabled())
+                // The email can have moved away from this account before the lock.
+                .filter(found -> !found.isDisabled() && provenEmail.equalsIgnoreCase(found.getEmail()))
                 .orElseThrow(GoogleLogins::refused);
         boolean confirmed = user.getEmailVerifiedAt() != null;
         if (!confirmed) {

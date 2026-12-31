@@ -11,6 +11,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
@@ -237,6 +238,12 @@ public class SecondFactors {
             sessionService.endAllOfLockedUser(userId, SessionEndReason.APP_REMOVED);
             accountMails.writeAuthenticatorRemovedByOwner(user.getEmail());
         }
+    }
+
+    /** With an account that is deleted. The caller holds the lock on the user and tells the user. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeWithAccount(User user) {
+        remove(user, user.getId());
     }
 
     /** May run twice at the same time. */

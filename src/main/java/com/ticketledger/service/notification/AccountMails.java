@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
+import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.service.mail.MailOutbox;
 
 import lombok.RequiredArgsConstructor;
@@ -186,6 +187,64 @@ public class AccountMails {
                 """
                 Somebody signed in with Google, and we connected that with your account. From now on both work.
                 """ + password + IF_IT_WAS_NOT_YOU);
+    }
+
+    public void writeGoogleLoginRemoved(User user) {
+        addWithinLimit(MailKind.GOOGLE_LOGIN_REMOVED, user, "A login with Google was removed", """
+                An account at Google that could open your account was removed. Devices that are logged in stay so. If you
+                did not know that account at Google, log out on all devices too.
+                """ + IF_IT_WAS_NOT_YOU);
+    }
+
+    /** @throws ApplicationException if this user got too many of them already */
+    public void writeAccountProofCode(User user, UUID codeId) {
+        limits.require(user, MailKind.ACCOUNT_PROOF_CODE);
+        outbox.addWithSecret(MailKind.ACCOUNT_PROOF_CODE, user.getEmail(), "Confirm a change of your account", codeId);
+    }
+
+    /**
+     * Counts the same whether somebody has this email or not, or the limit would tell it.
+     *
+     * @param hasAccount then that person is told, and nobody gets a code
+     * @throws ApplicationException if this user has asked too often
+     */
+    public void writeEmailChangeCode(User user, String newEmail, boolean hasAccount, UUID codeId) {
+        limits.require(user, MailKind.EMAIL_CHANGE_CODE);
+        if (hasAccount) {
+            outbox.add(MailKind.ACCOUNT_EXISTS, newEmail, "You already have an account", """
+                    Somebody tried to use your email for another account, but it already has one. Nothing has changed.
+
+                    Was it you? Then log in with this email, or delete that account first. If it was not you, there is
+                    nothing to do.
+                    """);
+        } else {
+            outbox.addWithSecret(MailKind.EMAIL_CHANGE_CODE, newEmail, "Confirm your new email", codeId);
+        }
+    }
+
+    /**
+     * Never left out, because it may be the only sign that somebody takes the account over. Each one needs a code, and
+     * those have a limit.
+     */
+    public void writeEmailChanged(String oldEmail) {
+        outbox.add(MailKind.EMAIL_CHANGED, oldEmail, "Your account has another email now", """
+                The email of your account was changed. From now on you log in with the new one, and mails go there. All
+                other devices were logged out.
+
+                It was not you? Then answer this mail at once. "Forgot password" does not work with this address any
+                more.
+                """);
+    }
+
+    public void writeAccountDeleted(User user) {
+        addWithinLimit(MailKind.ACCOUNT_DELETED, user, "Your account is deleted", """
+                Your account was deleted, and nobody can log in to it any more. We keep your old bookings and payments,
+                because the cinemas need them. If money still has to come back to you, it does.
+
+                You can make a new account with this email at any time. It will not show the old bookings.
+
+                It was not you? Then answer this mail.
+                """);
     }
 
     public void writePasswordLeaked(String email) {

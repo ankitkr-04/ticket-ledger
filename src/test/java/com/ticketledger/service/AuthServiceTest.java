@@ -85,7 +85,7 @@ class AuthServiceTest {
         var account = new Account(UUID.randomUUID(), "test@example.com", "hash", true);
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(UsernamePasswordAuthenticationToken.authenticated(account, null, account.getAuthorities()));
-        when(sessionService.openAfterCheck(account.getId(), "hash", CLIENT.device()))
+        when(sessionService.openAfterCheck(account.getId(), "test@example.com", "hash", CLIENT.device()))
                 .thenReturn(Optional.of(TOKENS));
 
         AuthResponse response = authService.login(new LoginRequest("test@example.com", "password123"), CLIENT);

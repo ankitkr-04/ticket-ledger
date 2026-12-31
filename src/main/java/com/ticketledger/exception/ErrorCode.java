@@ -28,6 +28,7 @@ public enum ErrorCode {
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
+    EXTERNAL_LOGIN_NOT_FOUND(HttpStatus.NOT_FOUND, "Your account has no such login"),
     GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
     GOOGLE_LOGIN_NOT_AVAILABLE(HttpStatus.NOT_FOUND, "Nobody can log in with Google here"),
     HAS_COMING_SHOWS(HttpStatus.CONFLICT, "Shows that are coming or still running need this"),
@@ -113,6 +114,7 @@ public enum ErrorCode {
             HttpStatus.CONFLICT, "You already have an unpaid booking for this show. Please pay or cancel it first."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json"),
     USER_IS_NOT_ADMIN(HttpStatus.CONFLICT, "This user is not an admin"),
+    USER_IS_NOT_CUSTOMER(HttpStatus.CONFLICT, "This is only possible for customers. Remove an admin as admin first."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
     VERSION_OUTDATED(
             HttpStatus.CONFLICT,

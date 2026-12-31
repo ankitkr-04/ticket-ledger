@@ -35,6 +35,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
 
+    /**
+     * For whoever gives this customer a hold or a ticket. It waits for somebody who deletes the account at this moment,
+     * and the other way round. Call it last: nobody who holds the lock on a user waits for a booking or a seat.
+     *
+     * @return empty if the account is deleted
+     */
+    @Query(value = "SELECT id FROM users WHERE id = :id AND deleted_at IS NULL FOR SHARE", nativeQuery = true)
+    Optional<UUID> lockUnlessDeleted(@Param("id") UUID id);
+
     boolean existsByRoleAndDisabledAtIsNull(UserRole role);
 
     /** Nobody else can add or change a user until the transaction ends. Reading goes on. */
