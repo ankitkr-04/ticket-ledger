@@ -28,7 +28,7 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `SECOND_FACTOR_KEY` | yes | 64 hexadecimal characters, from `openssl rand -hex 32`. Encrypts the secrets of the authenticator apps, so it can never change without everybody setting up the app again. |
 | `STRIPE_SECRET_KEY` | yes | Starts with `sk_` or `rk_` |
 | `STRIPE_WEBHOOK_SECRET` | yes | Starts with `whsec_` |
-| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin. A mailbox that somebody reads. |
+| `ADMIN_ALERT_EMAIL` | yes | Gets alerts that belong to no particular admin, or whose admin is gone, such as a refused refund. A mailbox that somebody reads. |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | yes | SMTP server of a mail service. The connection has to use STARTTLS, mostly on port 587. |
 | `MAIL_FROM`, `MAIL_SUPPORT` | yes | Sender of every mail, such as `TicketLedger <no-reply@example.com>`, and the mailbox that gets the answers |
 | `MAIL_DELIVERY` | no | Default `real` with the profile `prod`, otherwise `local`: into Mailpit on port 1025 of the same computer |

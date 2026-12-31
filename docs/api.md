@@ -156,7 +156,7 @@ A body may have 64 KB at most, below `/admin/` 256 KB, otherwise the answer is `
 
 An account exists only after its email is confirmed ([why](decisions/014_an_account_needs_a_confirmed_email.md)).
 
-1. `POST /auth/register` with `email`, `password`, and optionally `fullName` and `profileImageUrl`. The answer is a `registrationId`. **It is the same if the email has an account already**; then the mail says so and contains no code.
+1. `POST /auth/register` with `email`, `password`, and optionally `fullName` and `profileImageUrl` (begins with `https://`, at most 2000 characters). The answer is a `registrationId`. **It is the same if the email has an account already**; then the mail says so and contains no code.
 2. The user types the code from the mail. Send it as `{"registrationId": "...", "code": "12345678"}` to `/auth/register/confirm`. The answer contains tokens, so the user is logged in.
 
 A code has 8 digits and works once, for 15 minutes and five tries. `/auth/register/resend` sends a new one, and the old one stops working. A registration waits for 24 hours.
