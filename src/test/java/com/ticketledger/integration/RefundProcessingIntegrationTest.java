@@ -19,10 +19,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -226,8 +228,54 @@ class RefundProcessingIntegrationTest {
         assertThat(events.stream(BookingRefundEvent.class)).isEmpty();
         assertThat(events.stream(AdminAlertEvent.class))
                 .singleElement()
-                .satisfies(alert -> assertThat(alert.adminEmail()).isNotNull())
+                .satisfies(alert -> assertThat(alert.adminEmail()).isEqualTo(PaidBookings.ADMIN_EMAIL))
                 .satisfies(alert -> assertThat(alert.message()).doesNotContain(ticket.transactionId(), "re_"));
+    }
+
+    /** Nobody who can act would read it, and a mail about this cinema is not for them any more. */
+    @ParameterizedTest
+    @ValueSource(strings = {"role", "this cinema", "deleted", "blocked"})
+    void refusedRefundGoesToThePlatformIfTheAdminIsGone(String gone) {
+        Ticket ticket = pendingRefund();
+        String endAccess = "UPDATE admin_theater_access SET revoked_at = now()";
+        switch (gone) {
+            case "role" -> jdbc.execute(endAccess + "; UPDATE users SET role = 'CUSTOMER' WHERE role = 'ADMIN'");
+            case "this cinema" -> jdbc.execute(endAccess);
+            case "deleted" -> jdbc.execute("UPDATE users SET deleted_at = now() WHERE role = 'ADMIN'");
+            default ->
+                jdbc.execute("UPDATE users SET disabled_at = now(), disabled_reason = 'Fraud' WHERE role = 'ADMIN'");
+        }
+
+        assertRefusedAlertGoesTo(null, ticket);
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.message()).contains(ticket.transactionId()));
+    }
+
+    @Test
+    void refusedRefundGoesToTheOwnerWhoAskedAlsoWithoutTheCinema() {
+        Ticket ticket = pendingRefund();
+        jdbc.execute("UPDATE admin_theater_access SET revoked_at = now();"
+                + " UPDATE users SET role = 'OWNER' WHERE role = 'ADMIN'");
+
+        assertRefusedAlertGoesTo(PaidBookings.ADMIN_EMAIL, ticket);
+    }
+
+    private Ticket pendingRefund() {
+        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        return ticket;
+    }
+
+    private void assertRefusedAlertGoesTo(@Nullable String recipient, Ticket ticket) {
+        steps.stripeLists(GatewayStatus.FAILED);
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(ticket)).isEqualTo("REFUSED");
+        assertThat(events.stream(AdminAlertEvent.class))
+                .singleElement()
+                .satisfies(alert -> assertThat(alert.adminEmail()).isEqualTo(recipient));
     }
 
     @Test
