@@ -743,6 +743,55 @@ class RefundSettlementIntegrationTest {
         assertThat(bookings.text("SELECT body FROM mails")).contains("30.00 INR are missing");
     }
 
+    /** The provider's list knows only IDs, and the sum of it says what the customer has got. */
+    @Test
+    void freeTextIsNoReferenceForARefundInTheDashboard() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        String before = everythingAbout(ticket);
+
+        for (String text : List.of("refund in the dashboard, 3 May", "re_1 SUCCEEDED 999.00")) {
+            assertRefused(
+                    settle(ticket, Map.of("how", "PROVIDER_DASHBOARD", "reference", text)), 400, "INVALID_REQUEST");
+        }
+        assertThat(everythingAbout(ticket)).isEqualTo(before);
+
+        assertThat(settle(ticket, Map.of("how", "CASH", "reference", "refund at the desk, 3 May"))
+                        .status())
+                .isEqualTo(200);
+        assertThat(bookings.text("SELECT known_refunds::text FROM payments WHERE id = ?", ticket.paymentId()))
+                .isEqualTo("{}");
+    }
+
+    /** The owner copies the wrong line: the refund that failed, or the part that was known before. */
+    @ParameterizedTest
+    @CsvSource({
+        "re_failed, none",
+        "re_part, none",
+        "re_failed, needs_response",
+        "re_part, needs_response",
+        "re_failed, prevented"
+    })
+    void wrongRefundOfTheDashboardSettlesNothing(String reference, String dispute) {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.report(ticket, "re_failed", null, "failed");
+        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        if (!dispute.equals("none")) {
+            steps.dispute(ticket, dispute);
+        }
+        jdbc.update("DELETE FROM mails");
+        String before = everythingAbout(ticket);
+
+        Answer refused = settle(ticket, byDashboard(reference));
+
+        assertRefused(refused, 409, "REFERENCE_COVERS_TOO_LITTLE");
+        assertThat(refused.body().at("/context/stillOwed/amount").asString()).isEqualTo("150.00");
+        assertThat(everythingAbout(ticket)).as("also no mail").isEqualTo(before);
+
+        assertThat(settle(ticket, byDashboard("re_rest")).status()).isEqualTo(200);
+        assertThat(steps.column(ticket, "left_to_pay || ' ' || through_bank")).isEqualTo("150.00 0.00");
+        assertThat(jdbc.queryForList("SELECT kind FROM mails", String.class)).containsExactly("MONEY_PAID_BACK");
+    }
+
     @Test
     void nobodyIsToldToPayARestThatTheBankHasPaid() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
@@ -791,6 +840,11 @@ class RefundSettlementIntegrationTest {
                 "ACCESS_DENIED");
 
         assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+    }
+
+    private static Map<String, Object> byDashboard(String reference) {
+        return Map.of(
+                "how", "PROVIDER_DASHBOARD", "reference", reference, "understood", true, "understoodDispute", true);
     }
 
     private Ticket needsPerson(String bookingStatus, String kind) {

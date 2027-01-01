@@ -53,6 +53,11 @@ public interface OwnerRefundApi {
             when = "how is DISPUTE, but the customer has not got all of the money through lost or prevented disputes; "
                     + "context.stillOwed names the difference")
     @ApiError(
+            value = ErrorCode.REFERENCE_COVERS_TOO_LITTLE,
+            when =
+                    "how is PROVIDER_DASHBOARD, but the refund with this ID has failed, or it is a part that was counted "
+                            + "before; context.stillOwed names what is missing")
+    @ApiError(
             value = ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
             when = "the provider still works on it or gives no clear answer; nothing has changed, try again later")
     @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = "the refund stayed locked too long; try again")

@@ -19,7 +19,7 @@ public record SettleRefundRequest(
 
         @Schema(
                 description = "Names your payment, for example the number of the bank transfer. Required for "
-                        + "PROVIDER_DASHBOARD: the ID of the refund there")
+                        + "PROVIDER_DASHBOARD: the ID of the refund there, and nothing else")
         @Size(max = 255, message = "Reference must have at most 255 characters") @NoControlCharacters
         @Nullable String reference,
 
@@ -39,7 +39,7 @@ public record SettleRefundRequest(
     }
 
     /** Named like the field, because the answer names the wrong field. */
-    @AssertTrue(message = "Reference is required") boolean isReference() {
-        return how != SettlementMethod.PROVIDER_DASHBOARD || reference != null;
+    @AssertTrue(message = "Reference must be the ID of the refund in the dashboard, and nothing else") boolean isReference() {
+        return how != SettlementMethod.PROVIDER_DASHBOARD || (reference != null && reference.matches("[A-Za-z0-9_-]+"));
     }
 }

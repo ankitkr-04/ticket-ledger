@@ -291,6 +291,7 @@ public class RefundLedger {
         requireAllowed(settlement, balance);
 
         countWhatThePersonPaid(settlement, refund, balance);
+        requireThatNothingIsLeft(settlement, refund, balance);
         refund.setSettledBy(userRepository.getReferenceById(ownerId));
         refund.setSettledAt(Instant.now());
         refund.setSettledHow(settlement.how());
@@ -347,6 +348,18 @@ public class RefundLedger {
                 refund.setPaidByHand(refund.getPaidByHand().add(left));
         }
         refund.setLeftToPay(left);
+    }
+
+    /** The person may have named a refund that failed, or a part that was counted before. */
+    private void requireThatNothingIsLeft(Settlement settlement, Refund refund, Balance before) {
+        String reference = settlement.reference();
+        boolean hasFailed = settlement.how() == SettlementMethod.PROVIDER_DASHBOARD
+                && reference != null
+                && refund.hasFailed(reference);
+        if (hasFailed || customerMoney.of(refund).notCoveredByEndedDisputes().signum() > 0) {
+            throw new ApplicationException(
+                    ErrorCode.REFERENCE_COVERS_TOO_LITTLE, Map.of("stillOwed", before.money(before.stillOwed())));
+        }
     }
 
     /** Payment, booking, refund, and only then the dispute: called before the dispute is changed. */

@@ -74,6 +74,10 @@ public enum ErrorCode {
     PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
     PROOF_REQUIRED(HttpStatus.FORBIDDEN, "Please prove first that this is your account"),
+    REFERENCE_COVERS_TOO_LITTLE(
+            HttpStatus.CONFLICT,
+            "The refund with this reference has failed, or it does not pay what is still owed. Look at it at the payment"
+                    + " provider."),
     REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "Refund not found"),
     REFUND_NOT_OPEN_FOR_SETTLING(
             HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),
