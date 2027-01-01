@@ -43,12 +43,19 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Bookin
     @Query("UPDATE BookingSeat bs SET bs.releasedAt = NULL WHERE bs.booking.id = :bookingId")
     void takeBack(@Param("bookingId") UUID bookingId);
 
+    /**
+     * Each seat gets the code at the same place, all in one statement.
+     *
+     * @param codes as many as seats
+     */
     @Modifying
-    @Query("""
-            UPDATE BookingSeat bs SET bs.ticketCode = :code
-            WHERE bs.booking.id = :bookingId AND bs.seat.id = :seatId AND bs.ticketCode IS NULL
+    @Query(nativeQuery = true, value = """
+            UPDATE booking_seats bs SET ticket_code = given.code
+            FROM unnest(CAST(:seatIds AS uuid[]), CAST(:codes AS text[])) AS given (seat_id, code)
+            WHERE bs.booking_id = :bookingId AND bs.seat_id = given.seat_id AND bs.ticket_code IS NULL
             """)
-    void setTicketCode(@Param("bookingId") UUID bookingId, @Param("seatId") UUID seatId, @Param("code") String code);
+    void setTicketCodes(
+            @Param("bookingId") UUID bookingId, @Param("seatIds") UUID[] seatIds, @Param("codes") String[] codes);
 
     /** Reads no entity, because the row can change until the booking is locked. */
     @Query("""

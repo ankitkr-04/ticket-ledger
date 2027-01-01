@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
+import com.ticketledger.domain.base.NewUntilSaved;
 import com.ticketledger.domain.key.BookingSeatId;
 
 import lombok.Getter;
@@ -21,7 +22,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class BookingSeat {
+public class BookingSeat extends NewUntilSaved<BookingSeatId> {
 
     @EmbeddedId
     private BookingSeatId id;
