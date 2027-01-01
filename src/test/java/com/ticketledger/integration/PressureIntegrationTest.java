@@ -2,8 +2,11 @@ package com.ticketledger.integration;
 
 import static com.ticketledger.support.Cinema.inDays;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,6 +31,9 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.config.StripeProperties;
+import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.exception.NoFreeConnection;
+import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
@@ -35,6 +41,8 @@ import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.Cinema;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
+import com.ticketledger.support.PaidBookings;
+import com.ticketledger.support.ProviderPayments;
 import com.ticketledger.support.StripeWebhooks;
 import com.ticketledger.support.Unfinished;
 import com.zaxxer.hikari.HikariDataSource;
@@ -68,6 +76,12 @@ class PressureIntegrationTest {
 
     @Autowired
     private Flyway flyway;
+
+    @Autowired
+    private PaidBookings bookings;
+
+    @Autowired
+    private PaymentGateway gateway;
 
     private record Refusal(int status, String retryAfter, String body) {}
 
@@ -126,6 +140,38 @@ class PressureIntegrationTest {
 
         assertThat(output.getOut().split(line, -1)).hasSize(2);
         assertThat(output).doesNotContain("\tat com.ticketledger");
+    }
+
+    /** The lock of a job is released by its name, and that needs a connection too. */
+    @Test
+    @Sql("/sql/seed_test_data.sql")
+    void jobThatLostItsConnectionsDoesTheWorkAtItsNextRun() throws Exception {
+        PaidBookings.Ticket hold = bookings.opened(1);
+        List<Connection> all = new ArrayList<>();
+        when(gateway.lookUp(hold.transactionId())).thenAnswer(call -> {
+            if (all.isEmpty()) {
+                takeConnections(all);
+            }
+            return ProviderPayments.that(ProviderPaymentState.CLOSED);
+        });
+
+        try {
+            assertThatThrownBy(cleanup::cleanupAndVerifyExpiredBookings).matches(NoFreeConnection::caused);
+        } finally {
+            closeAll(all);
+        }
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT lock_until <= timezone('utc', now()) FROM shedlock WHERE name = ?",
+                                Boolean.class,
+                                "BookingCleanupScheduler_cleanupAndVerifyExpiredBookings"))
+                        .as("released")
+                        .isTrue());
+        cleanup.cleanupAndVerifyExpiredBookings();
+
+        assertThat(bookings.bookingStatus(hold)).isEqualTo("EXPIRED");
+        assertThat(bookings.seatStatus(hold)).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -219,14 +265,22 @@ class PressureIntegrationTest {
     private <T> T withoutConnections(Callable<T> work) throws Exception {
         List<Connection> all = new ArrayList<>();
         try {
-            for (int i = 0; i < ((HikariDataSource) dataSource).getMaximumPoolSize(); i++) {
-                all.add(dataSource.getConnection());
-            }
+            takeConnections(all);
             return work.call();
         } finally {
-            for (Connection connection : all) {
-                connection.close();
-            }
+            closeAll(all);
+        }
+    }
+
+    private void takeConnections(List<Connection> all) throws SQLException {
+        for (int i = 0; i < ((HikariDataSource) dataSource).getMaximumPoolSize(); i++) {
+            all.add(dataSource.getConnection());
+        }
+    }
+
+    private static void closeAll(List<Connection> all) throws SQLException {
+        for (Connection connection : all) {
+            connection.close();
         }
     }
 }

@@ -15,10 +15,11 @@ import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock;
 public class SchedulerConfig {
 
     @Bean
-    public LockProvider lockProvider(DataSource dataSource) {
-        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+    public LockProvider lockProvider(DataSource dataSource, JobLockProperties properties) {
+        var locks = new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(new JdbcTemplate(dataSource))
                 .usingDbTime()
                 .build());
+        return new RetryingLockProvider(locks, properties);
     }
 }
