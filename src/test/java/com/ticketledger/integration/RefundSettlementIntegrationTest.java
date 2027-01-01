@@ -851,10 +851,11 @@ class RefundSettlementIntegrationTest {
         Ticket ticket = bookings.ticket();
         jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", bookingStatus, ticket.bookingId());
         jdbc.update("""
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, next_attempt_at)
-                VALUES (?, ?, 250.00, 'INR', ?, 'Reason', 'CONFIRMED', 'NEEDS_PERSON', 'key-1', now())
-                """, ticket.bookingId(), ticket.paymentId(), kind);
+                VALUES ((SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 250.00, 'INR', ?, 'Reason', 'CONFIRMED', 'NEEDS_PERSON', 'key-1', now())
+                """, ticket.bookingId(), ticket.bookingId(), ticket.paymentId(), kind);
         return ticket;
     }
 

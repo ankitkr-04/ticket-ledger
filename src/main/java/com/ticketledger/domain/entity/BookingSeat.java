@@ -37,7 +37,7 @@ public class BookingSeat extends NewUntilSaved<BookingSeatId> {
     @JoinColumn(name = "seat_id")
     private Seat seat;
 
-    @Column(name = "price_at_booking", precision = 10, scale = 2)
+    @Column(name = "price_at_booking", nullable = false, precision = 10, scale = 2)
     private BigDecimal priceAtBooking;
 
     /** Null while the booking has the seat. The database allows only one such row for each seat. */

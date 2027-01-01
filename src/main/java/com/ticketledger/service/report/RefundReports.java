@@ -1,5 +1,6 @@
 package com.ticketledger.service.report;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -49,8 +50,15 @@ public class RefundReports {
      */
     public ListResponse<RefundListItem> ofTheater(UUID theaterId, @Nullable Boolean open, @Nullable String cursor) {
         RefundCursor last = RefundCursor.parse(cursor);
-        List<Refund> found =
-                refundRepository.findPageOfTheater(theaterId, groups(open), last.group(), last.id(), Pages.LIMIT);
+        int wanted = Pages.LIMIT.max();
+        List<Refund> found = new ArrayList<>();
+        if (!Boolean.FALSE.equals(open) && last.group() == RefundCursor.UNFINISHED) {
+            found.addAll(refundRepository.findUnfinishedOfTheater(theaterId, last.id(), wanted));
+        }
+        if (!Boolean.TRUE.equals(open) && found.size() < wanted) {
+            UUID before = last.group() == RefundCursor.FINISHED ? last.id() : Pages.before(null);
+            found.addAll(refundRepository.findFinishedOfTheater(theaterId, before, wanted - found.size()));
+        }
         People people = People.find(userRepository, userIdsIn(found));
         return Pages.answerWithCursor(
                 found,
@@ -152,13 +160,6 @@ public class RefundReports {
         return refund.isInProgress() || refund.getStatus() == RefundStatus.NEEDS_PERSON
                 ? RefundCursor.UNFINISHED
                 : RefundCursor.FINISHED;
-    }
-
-    private static Set<Integer> groups(@Nullable Boolean open) {
-        if (open == null) {
-            return Set.of(RefundCursor.UNFINISHED, RefundCursor.FINISHED);
-        }
-        return Set.of(open ? RefundCursor.UNFINISHED : RefundCursor.FINISHED);
     }
 
     private static Set<RefundStatus> statuses(@Nullable Boolean needsPerson) {

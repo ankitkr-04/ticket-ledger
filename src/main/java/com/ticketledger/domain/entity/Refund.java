@@ -46,6 +46,11 @@ public class Refund extends BaseEntity {
     @JoinColumn(name = "payment_id", nullable = false)
     private Payment payment;
 
+    /** The one of the show, so that the list of a theatre finds its refunds without all the bookings. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "theater_id", nullable = false, updatable = false)
+    private Theater theater;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
 

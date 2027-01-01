@@ -33,8 +33,8 @@ public class IdempotencyKey {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "request_hash", length = 64)
-    private @Nullable String requestHash;
+    @Column(name = "request_hash", nullable = false, length = 64)
+    private String requestHash;
 
     @Column(name = "response_status")
     private @Nullable Integer responseStatus;

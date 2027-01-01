@@ -34,7 +34,7 @@ public class User extends SoftDeletableEntity {
     private @Nullable String passwordHash;
 
     @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "user_role")
+    @Column(nullable = false, columnDefinition = "user_role")
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role = UserRole.CUSTOMER;
 

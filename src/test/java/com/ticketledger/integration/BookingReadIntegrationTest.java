@@ -97,11 +97,12 @@ class BookingReadIntegrationTest {
         Ticket ticket = bookings.ticket();
         jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", booking, ticket.bookingId());
         jdbc.update("""
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, next_attempt_at, finished_at)
-                VALUES (?, ?, 199.00, 'INR', ?, 'Internal reason', 'CONFIRMED', ?, 'key-1', now(),
+                VALUES ((SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 199.00, 'INR', ?, 'Internal reason', 'CONFIRMED', ?, 'key-1', now(),
                         CASE WHEN ? IN ('SUCCEEDED', 'REFUSED') THEN now() END)
-                """, ticket.bookingId(), ticket.paymentId(), kind, status, status);
+                """, ticket.bookingId(), ticket.bookingId(), ticket.paymentId(), kind, status, status);
 
         RefundDetails refund = read(ticket).refund();
 

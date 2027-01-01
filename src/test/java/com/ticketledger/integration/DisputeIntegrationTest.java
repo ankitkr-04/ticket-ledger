@@ -309,10 +309,11 @@ class DisputeIntegrationTest {
     private void waitingRefund() {
         jdbc.update("UPDATE bookings SET status = 'REFUND_FAILED' WHERE id = ?", ticket.bookingId());
         jdbc.update("""
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key)
-                VALUES (?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', 'NEEDS_PERSON', 'key-1')
-                """, ticket.bookingId(), ticket.paymentId());
+                VALUES ((SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', 'NEEDS_PERSON', 'key-1')
+                """, ticket.bookingId(), ticket.bookingId(), ticket.paymentId());
     }
 
     @Test

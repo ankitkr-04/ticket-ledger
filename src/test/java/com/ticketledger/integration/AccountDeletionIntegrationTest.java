@@ -197,11 +197,12 @@ class AccountDeletionIntegrationTest {
         String token = logins.register(anna, PASSWORD, null).accessToken();
         Ticket ticket = pastTicketOf(idOf(anna));
         jdbc.update("""
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, next_attempt_at, finished_at)
-                VALUES (?, ?, 250, 'INR', 'DUPLICATE_PAYMENT', 'Twice', 'COMPLETED', ?, 'key-1', now() + interval '1 day',
+                VALUES ((SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 250, 'INR', 'DUPLICATE_PAYMENT', 'Twice', 'COMPLETED', ?, 'key-1', now() + interval '1 day',
                         CASE WHEN ? IN ('SUCCEEDED', 'REFUSED') THEN now() END)
-                """, ticket.bookingId(), ticket.paymentId(), status, status);
+                """, ticket.bookingId(), ticket.bookingId(), ticket.paymentId(), status, status);
 
         assertThat(delete(token).status()).isEqualTo(expected);
     }

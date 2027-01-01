@@ -483,6 +483,7 @@ public class RefundLedger {
         Refund refund = new Refund();
         refund.setBooking(booking);
         refund.setPayment(payment);
+        refund.setTheater(booking.getShowtime().getScreen().getTheater());
         refund.setAmount(payment.getAmount());
         refund.setCurrency(payment.getCurrency());
         refund.setKind(kind);
