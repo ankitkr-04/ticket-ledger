@@ -43,6 +43,8 @@ public interface AdminShowtimeApi {
 
     String NO_ACCESS = "the showtime is unknown, or in a theatre where you have no access";
 
+    String LOCKED = "the showtime stayed locked through four tries, about 13 seconds; try again";
+
     @Operation(
             summary = "Start or pause the sale of a showtime",
             description =
@@ -59,6 +61,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.SHOWTIME_STARTED, when = "it should go on sale after its start")
     @ApiError(value = ErrorCode.PRICE_MISSING, when = "a seat type has no price; context names it with its ID")
     @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "the status DRAFT or CANCELLED was asked for")
+    @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = LOCKED)
     @PatchMapping("/{showtimeId}/status")
     ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
             @PathVariable UUID showtimeId,
@@ -78,6 +81,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.SHOWTIME_IS_OVER, when = "it has ended; refund single bookings instead")
     @ApiError(value = ErrorCode.SHOWTIME_CLOSED, when = "it is a draft; delete it instead")
     @ApiError(value = ErrorCode.IDEMPOTENCY_CONFLICT, when = "the key was used for a different request")
+    @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = LOCKED)
     @PostMapping("/{showtimeId}/cancel")
     ResponseEntity<CancelledShowtimeResponse> cancelShowtime(
             @PathVariable UUID showtimeId,
@@ -133,6 +137,7 @@ public interface AdminShowtimeApi {
     @ApiError(
             value = ErrorCode.INVALID_PRICES,
             when = "a seat type is missing, twice or not in this showtime, or a price is not possible")
+    @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = LOCKED)
     @PutMapping("/{showtimeId}/prices")
     ResponseEntity<ShowtimeDetailsResponse> changePrices(
             @PathVariable UUID showtimeId, @Valid @RequestBody ChangeShowtimePricesRequest request);
