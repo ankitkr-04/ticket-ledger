@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.config.KeepFor;
 import com.ticketledger.config.RetentionProperties;
+import com.ticketledger.exception.NoFreeConnection;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -131,6 +132,7 @@ public class OldData {
                 });
                 return reached.isPresent() && last.count() == properties.batchSize();
             } catch (RuntimeException e) {
+                NoFreeConnection.rethrow(e);
                 log.error("Old rows of {} were not deleted. The next run tries again.", table, e);
                 return false;
             }

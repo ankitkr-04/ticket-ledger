@@ -11,6 +11,7 @@ import com.ticketledger.config.PaymentProperties;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.PaymentRepository.Unsettled;
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.PaymentGateways;
@@ -67,6 +68,7 @@ public class PaymentFollowUpScheduler {
             }
             bookingPaymentService.recordAnswer(payment.paymentId(), transactionId, answer);
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("Payment {} stays open and is asked about again", payment.paymentId(), e);
             postpone(payment);
         }

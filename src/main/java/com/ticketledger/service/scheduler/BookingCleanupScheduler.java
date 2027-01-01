@@ -16,6 +16,7 @@ import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingRepository.EndedHold;
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.booking.BookingExpirationService;
 import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
@@ -64,7 +65,8 @@ public class BookingCleanupScheduler {
                 try {
                     end(hold, questions);
                     totalProcessed++;
-                } catch (Exception e) {
+                } catch (RuntimeException e) {
+                    NoFreeConnection.rethrow(e);
                     log.error("Cleanup failed for booking {}: {}", hold.bookingId(), e.getMessage());
                 }
             }

@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -33,6 +34,19 @@ public final class Unfinished {
             await().until(() -> answer.isDone()
                     || jdbc.queryForObject(
                             "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Boolean.class));
+            outside.commit();
+            return answer.get();
+        }
+    }
+
+    /** Runs the SQL, starts the request, and commits after that time. */
+    public static <T> T keptFor(Duration time, DataSource dataSource, String sql, Callable<T> request)
+            throws Exception {
+        try (Connection outside = outsideThePool(dataSource);
+                var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            outside.createStatement().execute(sql);
+            Future<T> answer = executor.submit(request);
+            Thread.sleep(time);
             outside.commit();
             return answer.get();
         }

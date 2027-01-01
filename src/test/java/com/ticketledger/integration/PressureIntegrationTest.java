@@ -1,0 +1,227 @@
+package com.ticketledger.integration;
+
+import static com.ticketledger.support.Cinema.inDays;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Connection;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+
+import javax.sql.DataSource;
+
+import org.awaitility.Awaitility;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.client.RestTestClient;
+
+import com.ticketledger.config.StripeProperties;
+import com.ticketledger.service.scheduler.BookingCleanupScheduler;
+import com.ticketledger.support.ApiCalls;
+import com.ticketledger.support.ApiCalls.Answer;
+import com.ticketledger.support.AtOnce;
+import com.ticketledger.support.Cinema;
+import com.ticketledger.support.IntegrationTest;
+import com.ticketledger.support.Logins;
+import com.ticketledger.support.StripeWebhooks;
+import com.ticketledger.support.Unfinished;
+import com.zaxxer.hikari.HikariDataSource;
+
+/** More work than connections, and a show whose lock is never free for long. */
+@IntegrationTest
+@Sql("/sql/seed_admin_security.sql")
+@ExtendWith(OutputCaptureExtension.class)
+class PressureIntegrationTest {
+
+    @Autowired
+    private RestTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private Logins logins;
+
+    @Autowired
+    private StripeProperties stripeProperties;
+
+    @Autowired
+    private TaskScheduler scheduler;
+
+    @Autowired
+    private BookingCleanupScheduler cleanup;
+
+    @Autowired
+    private Flyway flyway;
+
+    private record Refusal(int status, String retryAfter, String body) {}
+
+    @Test
+    void everyConnectionHasItsLimits() {
+        assertThat(jdbc.queryForObject("SHOW lock_timeout", String.class)).isEqualTo("3s");
+        assertThat(jdbc.queryForObject("SHOW idle_in_transaction_session_timeout", String.class))
+                .isEqualTo("30s");
+    }
+
+    @Test
+    void withoutAFreeConnectionEverybodyIsAskedToComeBack(CapturedOutput output) throws Exception {
+        String token = logins.tokenOf("customer@example.com");
+        String event = StripeWebhooks.payload(StripeWebhooks.SUCCEEDED, UUID.randomUUID(), "pi_1");
+
+        List<Refusal> answers = withoutConnections(() -> AtOnce.run(List.of(
+                () -> refusal(client.get().uri("/api/v1/movies")),
+                () -> refusal(client.get().uri("/api/v1/me").header("Authorization", "Bearer " + token)),
+                () -> refusal(client.post()
+                        .uri("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("email", "customer@example.com", "password", "some password"))),
+                () -> refusal(client.post()
+                        .uri("/api/v1/webhooks/stripe")
+                        .header("Stripe-Signature", StripeWebhooks.signature(event, stripeProperties.webhookSecret()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(event)))));
+
+        assertThat(answers).hasSize(4).allSatisfy(answer -> {
+            assertThat(answer.status()).isEqualTo(503);
+            assertThat(answer.retryAfter()).isEqualTo("5");
+            assertThat(answer.body()).contains("SERVER_BUSY").doesNotContain("Connection", "ticketledger -");
+        });
+        assertThat(output).contains("got no connection to the database").doesNotContain("\tat com.ticketledger");
+        assertThat(new ApiCalls(client).get(token, "/api/v1/me").status())
+                .as("with connections again")
+                .isEqualTo(200);
+    }
+
+    @Test
+    void jobWithoutAConnectionWritesOneLine(CapturedOutput output) throws Exception {
+        String line = "A job got no connection to the database and goes on at its next run";
+
+        withoutConnections(() -> {
+            var job = scheduler.scheduleWithFixedDelay(cleanup::cleanupAndVerifyExpiredBookings, Duration.ofHours(1));
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(15))
+                    .untilAsserted(() -> assertThat(output).contains(line));
+            return job.cancel(false);
+        });
+
+        assertThat(output.getOut().split(line, -1)).hasSize(2);
+        assertThat(output).doesNotContain("\tat com.ticketledger");
+    }
+
+    @Test
+    void showThatIsLockedForLongerThanOneTryIsStillChangedOnce() throws Exception {
+        var cinema = new Cinema(client, jdbc, logins);
+        String paused = cinema.onSale(inDays(1));
+        String cancelled = cinema.onSale(inDays(2));
+        String repriced = cinema.onSale(inDays(3));
+        long version = cinema.read(repriced).version();
+        jdbc.update("DELETE FROM admin_audit_log");
+
+        List<Answer> answers = Unfinished.keptFor(
+                Duration.ofMillis(3_500),
+                dataSource,
+                "SELECT id FROM showtimes FOR SHARE",
+                () -> AtOnce.run(List.of(
+                        () -> pause(cinema, paused),
+                        () -> cinema.cancel(cancelled, "Projector"),
+                        () -> cinema.reprice(repriced, version, "300.00"))));
+
+        assertThat(answers).extracting(Answer::status).containsOnly(200);
+        assertThat(jdbc.queryForList(
+                        "SELECT status FROM showtimes WHERE screen_id = ?::uuid ORDER BY start_time",
+                        String.class,
+                        Cinema.SCREEN))
+                .containsExactly("PAUSED", "CANCELLED", "ACTIVE");
+        assertThat(cinema.read(repriced).version()).isEqualTo(version + 1);
+        assertThat(jdbc.queryForList("SELECT action FROM admin_audit_log", String.class))
+                .containsExactlyInAnyOrder("PAUSE_SHOWTIME", "CANCEL_SHOWTIME", "CHANGE_SHOWTIME_PRICES");
+    }
+
+    @Test
+    void showThatStaysLockedIsNotChangedAtAll() throws Exception {
+        var cinema = new Cinema(client, jdbc, logins);
+        String show = cinema.onSale(inDays(1));
+        jdbc.update("DELETE FROM admin_audit_log");
+        jdbc.update("DELETE FROM idempotency_keys");
+
+        Instant start = Instant.now();
+        Answer answer =
+                Unfinished.keptFor(Duration.ofSeconds(16), dataSource, "SELECT id FROM showtimes FOR SHARE", () -> {
+                    Answer refused = pause(cinema, show);
+                    assertThat(Duration.between(start, Instant.now()))
+                            .isBetween(Duration.ofSeconds(12), Duration.ofSeconds(15));
+                    return refused;
+                });
+
+        assertThat(answer.status()).isEqualTo(503);
+        assertThat(answer.code()).isEqualTo("CONCURRENCY_FAILURE");
+        assertThat(cinema.read(show).body().path("status").asString()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT (SELECT count(*) FROM admin_audit_log) + (SELECT count(*) FROM idempotency_keys)",
+                        Integer.class))
+                .isZero();
+    }
+
+    /** Flyway waits on a second connection while a migration runs. */
+    @Test
+    void migrationMayTakeLongerThanAnIdleTransaction() {
+        var pool = (HikariDataSource) dataSource;
+        jdbc.execute("CREATE DATABASE slow_migration");
+        try {
+            String url = pool.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/slow_migration$1");
+            String options = (url.contains("?") ? "&" : "?") + "options=-c%20idle_in_transaction_session_timeout=500ms";
+
+            var result = Flyway.configure()
+                    .configuration(flyway.getConfiguration())
+                    .dataSource(url + options, pool.getUsername(), pool.getPassword())
+                    .locations("classpath:db/slow-migration")
+                    .load()
+                    .migrate();
+
+            assertThat(result.migrationsExecuted).isEqualTo(1);
+        } finally {
+            jdbc.execute("DROP DATABASE slow_migration WITH (FORCE)");
+        }
+    }
+
+    private static Answer pause(Cinema cinema, String show) {
+        return cinema.patch(show + "/status", Map.of("status", "PAUSED", "reason", "Projector"));
+    }
+
+    private static Refusal refusal(RestTestClient.RequestHeadersSpec<?> request) {
+        var result = request.exchange().expectBody(String.class).returnResult();
+        return new Refusal(
+                result.getStatus().value(),
+                result.getResponseHeaders().getFirst("Retry-After"),
+                String.valueOf(result.getResponseBody()));
+    }
+
+    private <T> T withoutConnections(Callable<T> work) throws Exception {
+        List<Connection> all = new ArrayList<>();
+        try {
+            for (int i = 0; i < ((HikariDataSource) dataSource).getMaximumPoolSize(); i++) {
+                all.add(dataSource.getConnection());
+            }
+            return work.call();
+        } finally {
+            for (Connection connection : all) {
+                connection.close();
+            }
+        }
+    }
+}

@@ -22,9 +22,18 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       pool-name: ticketledger
-      # No request waits longer for a lock. Set here and not as a query hint, because Hibernate hides the
-      # timeout behind a second error when it resets the hint in a failed transaction.
-      connection-init-sql: SET lock_timeout = '3s'
+      # Hikari counts in milliseconds and does not understand 5s. All connections stay open, because opening one while
+      # everybody waits is the slowest moment for it.
+      connection-timeout: 5000
+      validation-timeout: 2000
+      data-source-properties:
+        # No request waits longer than 3 s for a lock. Set here and not as a query hint, because Hibernate hides the
+        # timeout behind a second error when it resets the hint in a failed transaction. The second one frees the locks
+        # of a transaction that nobody goes on with. "options" inside DB_URL would replace both.
+        options: -c lock_timeout=3s -c idle_in_transaction_session_timeout=30s
+
+  # Otherwise Flyway keeps an idle transaction open for its lock, and PostgreSQL would end it in a migration of 30 s.
+  flyway.postgresql.transactional-lock: false
 
   jpa:
     open-in-view: false
@@ -168,6 +177,7 @@ ticketledger:
     max-size: 64KB
     max-admin-size: 256KB # Below /admin/: a whole seat plan or price list in one request.
     max-webhook-size: 512KB
+    retry-after-busy: 5s # What we tell a client if all connections to the database are in use.
 
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:} # Empty: no browser on another origin may call the API.
