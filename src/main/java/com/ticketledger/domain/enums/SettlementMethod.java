@@ -6,5 +6,12 @@ public enum SettlementMethod {
     CASH,
     /** On the website of the payment provider, past our program. Needs the reference of the refund there. */
     PROVIDER_DASHBOARD,
-    OTHER
+    /** The customer has the money through the bank, because of disputes. Nobody has paid them again. */
+    DISPUTE,
+    OTHER;
+
+    /** Then the reference is a name of the provider, which only the owner may read. */
+    public boolean isAtProvider() {
+        return this == PROVIDER_DASHBOARD || this == DISPUTE;
+    }
 }

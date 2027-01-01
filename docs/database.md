@@ -40,6 +40,7 @@ erDiagram
     bookings ||--o{ refunds : "is paid back by"
     payments ||--o{ refunds : "is paid back by"
     payments ||--o{ payment_attempts : "is tried by"
+    payments ||--o{ disputes : "is disputed in"
     bookings ||--o{ admin_audit_log : "is named in"
 ```
 
@@ -54,10 +55,11 @@ erDiagram
 | `showtime_prices` | What a seat type costs in one show, taken from the price list when the show is created. New holds read it from here. |
 | `bookings` | Never deleted. `locked_until` is the end of the hold. With `REFUND_INITIATED`, `system_cancellation_reason` means that the customer was told that the show is cancelled. |
 | `booking_seats` | `price_at_booking` keeps what the customer was told. A seat can appear in several bookings over time, but only one row has no `released_at`: that booking has the seat. `ticket_code` opens the door for this seat; whether it is valid says the status of the booking. It is a secret, so no query for a report should read it. `checked_in_at` and `checked_in_by` say when somebody came in, and which admin was at the door. |
-| `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. |
+| `payments` | The row with `attempt_number` 1 is the payment that we open for the booking. Each higher one is another charge for the same booking, which is paid back. `opened_at` is when the customer first opened it. `status` `FAILED` can still become `SUCCESS`; only `closed_at` ends that. `known_refunds` lists the refunds at the provider that we have counted or told a person about. |
+| `disputes` | One row for each time that a customer asks the bank for the money back; a payment can have several. `amount` and `currency` can differ from the payment. `payment_id` is empty if the provider has not named a payment of ours. |
 | `payment_attempts` | One row for each time that a customer tried to pay: the provider's code, and whose fault it was. No card and no customer data. |
-| `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. `kind` says why we pay back. The four `settled_...` columns are filled only if a person has paid the customer in another way. |
-| `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment or refund at the provider. The message itself is not kept. |
+| `refunds` | One row for each time that we owe a customer money, and the to-do list of the refund job. `request_key` is the key of the admin, `provider_idempotency_key` the one for Stripe. `kind` says why we pay back. The four `settled_...` columns are filled only if a person has closed it by hand. `left_to_pay` is what is still owed while it needs a person. `paid_by_hand` and `through_bank` say how much of it did not come from the provider; what came through the bank is owed again if the dispute is won. `look_again_at` is when we ask the provider whether it is still paid. |
+| `webhook_events` | One row for each message of a payment provider that is done, saved together with what it changed. `reference` is the payment, refund or dispute at the provider. The message itself is not kept. |
 | `idempotency_keys` | The ID is the key that the client sent. `request_hash` tells a repeat from a different request. |
 | `users` | `disabled_at` stops a user from logging in and ends every use of a session. `disabled_reason` is what the owner wrote about it. A deleted user keeps the row, with name and email, because bookings point to it. `email_verified_at` says when the email was confirmed; without it nobody can log in. `password_hash` is empty for an account that only uses Google. |
 | `sessions` | One login on one device. `expires_at` never moves. `revoked_at` and `end_reason` say when and why it ended early. `device` is what the client calls itself. `second_factor_at` is when a code of the app was last shown, and `half_open` a login that still waits for one. |
@@ -94,6 +96,7 @@ These hold even if the Java code has a bug:
 | A seat type has one price in a show | Unique on showtime and seat type |
 | A payment at a provider belongs to one row | Unique on `payments.provider` and `provider_transaction_id` |
 | A try to pay is stored once | Unique on `payment_attempts.provider` and `provider_attempt_id` |
+| A dispute is stored once | Unique on `disputes.provider` and `provider_dispute_id` |
 | A payment is paid back once | Unique index `uq_refunds_payment` on refunds that were not refused |
 | A refund settled by hand says who, when and how | Check constraint `chk_refund_settled`. One that was paid at the provider also needs its reference |
 | A cancelled show has a time and a reason, any other show has none | Check constraint `chk_showtime_cancelled` |
@@ -112,7 +115,7 @@ These hold even if the Java code has a bug:
 - **Deleting:** users, theatres, screens, movies, seat types and showtimes get a `deleted_at`. Only `User` hides those rows by itself, with `@SQLRestriction`. For all others the query decides: one that shows or sells leaves them out, and one about money or an old ticket must find them. Bookings, payments and audit entries are never deleted.
 - **Times** are `TIMESTAMPTZ`. Only `shedlock` differs, because its library asks for it.
 - **Money** is `DECIMAL(10,2)` with a currency next to it. The default currency in the table is USD, but the application always writes its own (INR).
-- **States** are PostgreSQL enums, except in `showtimes.format`, `refunds`, `webhook_events`, `payment_attempts`, `admin_audit_log` and the tables about accounts, access and mails, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
+- **States** are PostgreSQL enums, except in `showtimes.format`, `refunds`, `disputes`, `webhook_events`, `payment_attempts`, `admin_audit_log` and the tables about accounts, access and mails, which use text. Compare the enums with string literals in JPQL (`b.status = 'HELD'`); an enum constant there fails at runtime.
 - **`version`** columns detect two updates of the same row at once. They are the second line of defence behind the locks.
 
 ## Adding a migration

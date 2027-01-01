@@ -101,6 +101,7 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | Method and path | Success |
 |---|---|
 | `GET /refunds?needsPerson=` | 200, the refunds of all theatres, with their IDs at the payment provider |
+| `GET /disputes?open=` | 200, the payments that customers dispute at their bank, see [operations](operations.md#a-customer-disputes-a-payment-at-the-bank) |
 | `POST /refunds/{id}/settle` | 200, the refund is [settled by hand](#settling-a-refund-by-hand) |
 | `GET /audit-log?action=` | 200, what admins, the owner and the system did |
 
@@ -251,7 +252,7 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`, except 
 | Wrong passwords for one account from everywhere | 50 in an hour, then 15 minutes |
 | Wrong passwords, wrong codes from mails and refused tokens of Google, from one address | 100 in 15 minutes, then 15 minutes |
 | Wrong codes of an app, and wrong recovery codes, of one user | 5, then pauses that grow from 1 to 15 minutes |
-| Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6) |
+| Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6), and 5 while only the mails that are kept for codes are left of the day |
 
 `503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
 
@@ -416,7 +417,7 @@ For a changed request, always use a **new** key.
 | `409 BOOKING_NOT_CANCELLABLE` | The hold or the show is over, it was paid in this very moment, or an admin has refunded it. Read the booking: they may have a ticket. |
 | `503 PAYMENT_PROVIDER_UNAVAILABLE` | We do not know whether the payment of the hold is closed, so nothing has changed. Try again after a moment. |
 
-A repeat shows how the booking stands then, for example `REFUNDED`. **If Stripe refuses to pay back, the booking is `CONFIRMED` again**, without `refund`, and the customer gets a mail that the ticket is valid. Another cancel is then a new try. So do not tell them that it is gone before `refund.status` is `PAID_BACK`.
+A repeat shows how the booking stands then, for example `REFUNDED`. **If Stripe refuses to pay back, the booking is `CONFIRMED` again**, without `refund`, and the customer gets a mail that the ticket is valid. Another cancel is then a new try. So do not tell them that it is gone before `refund.status` is `PAID_BACK`. That means that they have the money back, from us or through their bank; the bank can need some days more to show it.
 
 ## Tickets
 
@@ -540,13 +541,13 @@ A refund names its `kind` (who or what caused it), its `status`, and the `nextSt
 | `NOTHING` | It is finished. |
 | `WAIT` | We go on by ourselves. That can take up to 45 days if Stripe has accepted it. |
 | `CAN_REFUND_AGAIN` | Stripe refused, and the ticket is valid. A new refund with a new key is possible. |
-| `SETTLE_BY_HAND` | We still owe the money. The owner [settles it](#settling-a-refund-by-hand). |
+| `SETTLE_BY_HAND` | We still owe the money, as much as `stillOwed` says. The owner [settles it](#settling-a-refund-by-hand). |
 
 | Who sees it | What |
 |---|---|
 | Admins, in lists | The name of a customer, never the email |
 | Admins, in one single booking | The email too |
-| Only the owner, in `GET /owner/refunds` and `/owner/audit-log` | IDs of the payment provider. In texts for admins they are replaced by `(ID hidden)`. |
+| Only the owner, in `GET /owner/refunds`, `/owner/disputes` and `/owner/audit-log` | IDs of the payment provider. In texts for admins they are replaced by `(ID hidden)`. |
 
 If somebody has deleted their account, `deleted` is true, and name and email are left out. The bookings and refunds stay. In the log and in refunds, the ID `00000000-0000-0000-0000-000000000000` is the system itself.
 
@@ -564,13 +565,15 @@ Admins and the owner cannot be blocked: `409 USER_IS_NOT_CUSTOMER`. Remove an ad
 
 For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in another way. [Operations](operations.md#who-is-still-owed-money) says what to check before.
 
-`POST /owner/refunds/{id}/settle` with `{"how": "BANK_TRANSFER", "reference": "..."}`. `how` is `BANK_TRANSFER`, `CASH`, `PROVIDER_DASHBOARD` or `OTHER`. `reference` names the payment; it is only required for `PROVIDER_DASHBOARD`. Needs a code of the app from the last 5 minutes, and no key.
+`POST /owner/refunds/{id}/settle` with `{"how": "BANK_TRANSFER", "reference": "..."}`. `how` is `BANK_TRANSFER`, `CASH`, `PROVIDER_DASHBOARD`, `OTHER`, or `DISPUTE` if nobody has paid because the customer has the money through the bank. `reference` names the payment; it is only required for `PROVIDER_DASHBOARD`, where it has to be the ID of the refund and nothing else. Needs a code of the app from the last 5 minutes, and no key.
 
 | Answer | Meaning |
 |---|---|
-| `200`, `SETTLED` | Saved. The booking is `REFUNDED`, its seats are free, and the customer gets a mail. After a second charge, the ticket stays as it is. |
+| `200`, `SETTLED` | Saved. The booking is `REFUNDED`, its seats are free, and the customer gets a mail that says who has paid. After a second charge, the ticket stays as it is. |
 | `200`, `ALREADY_PAID` | The payment provider has paid everything after all, in one refund or in several, and that was saved instead. If you have paid too, the customer has the money twice. |
-| `409 WARNING_NOT_CONFIRMED` | The provider has paid a part already: `context.alreadyPaid` and `context.rest`. Pay only the rest. Then send the request again with `"understood": true`. |
+| `409 WARNING_NOT_CONFIRMED` | Show `context.warning`. The provider has paid a part already: `context.alreadyPaid` and `context.rest`. Pay only the rest, then send the request again with `"understood": true`. Or the customer disputes the payment: then it needs `"understoodDispute": true`, always for `DISPUTE`. One does not replace the other, so do not send the second one before it was asked for. |
+| `409 DISPUTE_COVERS_TOO_LITTLE` | The disputes have not given the customer all of it. Pay `context.stillOwed` first. |
+| `409 REFERENCE_COVERS_TOO_LITTLE` | The refund that `reference` names has failed, or it is a part that was counted before. `context.stillOwed` is still missing. |
 | `409 REFUND_NOT_OPEN_FOR_SETTLING` | It is still running, finished, or settled already; `context.status` says which. |
 | `503 PAYMENT_PROVIDER_UNAVAILABLE` | The provider still works on it or gives no clear answer. Nothing has changed. Try again later, and do not pay a second time. |
 
@@ -616,13 +619,14 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 409 | `CHECK_IN_CLOSED` | Too early for this show, or it is over |
 | 409 | `INVALID_REFUND_STATE` | The booking is neither confirmed nor completed |
 | 409 | `REFUND_NOT_OPEN_FOR_SETTLING` | The refund does not wait for a person |
+| 409 | `DISPUTE_COVERS_TOO_LITTLE`, `REFERENCE_COVERS_TOO_LITTLE` | What should close the refund has not paid all of it; `context.stillOwed` is missing |
 | 409 | `EMAIL_ALREADY_EXISTS` | Somebody else has confirmed this email first |
 | 409 | `ACCOUNT_STILL_NEEDED` | The account cannot be deleted yet; `context.neededFor` names each reason |
 | 409 | `LAST_WAY_TO_LOG_IN` | Nothing else would open the account |
 | 409 | `USER_IS_NOT_CUSTOMER` | Admins and the owner cannot be blocked |
 | 409 | `INVITATION_ALREADY_ACCEPTED`, `OWNER_CANNOT_ACCEPT_INVITATION` | The invitation was used and cannot be revoked; the owner gives access to themselves instead |
 | 409 | `USER_IS_NOT_ADMIN` | Only admins can be removed or get a theatre |
-| 409 | `WARNING_NOT_CONFIRMED` | Read `context.warning`, then repeat with `"understood": true`, after an entry also with `"understoodCheckIn": true` |
+| 409 | `WARNING_NOT_CONFIRMED` | Read `context.warning`, then repeat with `"understood": true`, after an entry also with `"understoodCheckIn": true`, and for a disputed payment with `"understoodDispute": true` |
 | 409 | `CANNOT_BE_SWITCHED_OFF` | An admin or the owner must keep this |
 | 409 | `AUTHENTICATOR_SETUP_OVER` | Step 2 of connecting an app is missing or too long ago |
 | 409 | `SHOWTIME_ALREADY_PAUSED`, `SHOWTIME_HAS_SOLD_TICKETS` | The showtime cannot be paused |
@@ -654,6 +658,7 @@ Stripe calls `POST /webhooks/stripe`. Each payment provider has an address of it
 | `payment_intent.succeeded` | The booking is confirmed, or [recovered](failure-recovery.md#late-payments) if the hold had run out. If the customer had cancelled, or the show is cancelled, the money goes back. If the amount or the currency is wrong, there is no ticket and a person is told. Another payment than the one we opened is [paid back](failure-recovery.md#charged-twice). |
 | `payment_intent.payment_failed` | The payment is marked as failed and the try is stored; the hold stays until it runs out, and the customer can try again |
 | `refund.created`, `refund.updated`, `refund.failed` | The refund is finished, refused, or [given to a person](failure-recovery.md#while-money-goes-back). One that was made in Stripe's dashboard for a payment of ours sends an alert. |
+| `charge.dispute.created`, `.updated`, `.closed`, `.funds_withdrawn`, `.funds_reinstated` | The [dispute](operations.md#a-customer-disputes-a-payment-at-the-bank) is stored and the owner is told. The ticket does not change. |
 | Anything else, or a payment without `metadata.paymentId` | Accepted and ignored |
 
 The payment intents that we open carry our payment ID as `metadata.paymentId`. Refunds that we make carry `metadata.refundId`.

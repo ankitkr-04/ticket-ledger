@@ -80,7 +80,7 @@ public class GoogleLogins {
         loginLimits.countCodeRequest(person.email(), client.address());
 
         return transactionTemplate.execute(status -> {
-            mailBudget.requireRoomFor(CodePurpose.GOOGLE_LOGIN);
+            mailBudget.requireRoomFor(CodePurpose.GOOGLE_LOGIN, client.address());
             if (userRepository
                     .findByEmail(person.email())
                     .filter(User::isDisabled)

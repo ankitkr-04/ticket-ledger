@@ -176,7 +176,7 @@ class TicketCancellationIntegrationTest {
         assertHasTicket(ticket);
         assertThat(mails(ticket)).containsExactly("REFUND_REFUSED");
         assertThat(bookings.text("SELECT body FROM mails WHERE kind = 'REFUND_REFUSED'"))
-                .contains("No money was paid back", "your ticket is valid", "Inception", "250.00 INR");
+                .contains("We have not paid any money back", "your ticket is valid", "Inception", "250.00 INR");
         assertThat(read(ticket).body().has("refund")).isFalse();
 
         steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);

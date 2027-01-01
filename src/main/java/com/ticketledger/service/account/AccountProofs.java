@@ -61,7 +61,7 @@ public class AccountProofs {
         loginLimits.countCodeRequest(user.getEmail(), client.address());
 
         transactionTemplate.executeWithoutResult(status -> {
-            mailBudget.requireRoomFor(CodePurpose.ACCOUNT_PROOF);
+            mailBudget.requireRoomFor(CodePurpose.ACCOUNT_PROOF, client.address());
             accountMails.writeAccountProofCode(
                     user, codes.open(CodePurpose.ACCOUNT_PROOF, user.getEmail(), user.getId()));
         });

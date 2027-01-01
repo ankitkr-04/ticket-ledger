@@ -51,10 +51,14 @@ public class MailOutbox {
             MailKind.ACCOUNT_PROOF_CODE,
             MailKind.EMAIL_CHANGE_CODE);
 
+    /** Go out first, and also when the day has only room for codes left. */
+    public static final Set<MailKind> BEFORE_OTHERS = EnumSet.copyOf(ANSWERS_TO_A_REQUEST);
+
     /** They go to people who may have no account. */
     private static final Set<MailKind> ABOUT_A_CODE = EnumSet.copyOf(ANSWERS_TO_A_REQUEST);
 
     static {
+        BEFORE_OTHERS.add(MailKind.ADMIN_ALERT);
         ABOUT_A_CODE.add(MailKind.ADMIN_INVITATION);
     }
 
@@ -62,6 +66,7 @@ public class MailOutbox {
     private final ApplicationEventPublisher eventPublisher;
     private final MailDeliveryProperties properties;
     private final SecretTexts secretTexts;
+    private final MailBudget budget;
 
     /**
      * A mail that the caller may send alone for a while.
@@ -112,12 +117,17 @@ public class MailOutbox {
      * Locks the mail and then the row of its code. Everybody else locks codes first, but only adds mails and never waits
      * for one, so nobody waits in a circle.
      *
-     * @return empty if somebody else has it, or it is not due, already finished or no longer wanted
+     * @return empty if somebody else has it, or it is not due, already finished, no longer wanted or has to wait for the
+     *     next day
      */
     @Transactional
     public Optional<Claim> claim(UUID mailId) {
         Instant now = Instant.now();
         return mailRepository.lockIfDue(mailId, now).flatMap(mail -> {
+            if (!budget.maySendNow(mail.getKind(), now)) {
+                waitForNextDay(mail, now);
+                return Optional.empty();
+            }
             UUID secretId = mail.getSecretId();
             Optional<String> text =
                     secretId == null ? Optional.ofNullable(mail.getBody()) : textWithSecret(mail, secretId);
@@ -129,9 +139,25 @@ public class MailOutbox {
             mail.setAttempts(mail.getAttempts() + 1);
             mail.setFirstAttemptAt(Objects.requireNonNullElse(mail.getFirstAttemptAt(), now));
             mail.setNextAttemptAt(now.plus(properties.lease()));
+            mail.setLastError(null); // Without an error it counts as on the way, see countTakenOrOnTheWay.
             String sendingId = secretId == null ? mail.getId().toString() : mail.getId() + "-" + mail.getAttempts();
             return Optional.of(new Claim(mail.getId(), sendingId, mail.getRecipient(), mail.getSubject(), text.get()));
         });
+    }
+
+    /** The time for trying is moved too: a mail is not given up because it had to wait here. */
+    private static void waitForNextDay(Mail mail, Instant now) {
+        Instant nextDay = MailBudget.startOfNextDay(now);
+        Instant firstAttempt = mail.getFirstAttemptAt();
+        if (firstAttempt != null) {
+            mail.setFirstAttemptAt(firstAttempt.plus(Duration.between(now, nextDay)));
+        }
+        mail.setNextAttemptAt(nextDay);
+        mail.setLastError("Waits until 00:00 UTC, because the rest of the day is kept for codes");
+        log.warn(
+                "Mail {} ({}) waits until 00:00 UTC: the rest of the day is kept for codes",
+                mail.getId(),
+                mail.getKind());
     }
 
     /** Only the newest mail gets a code. Two that go out together would end each other's code. */

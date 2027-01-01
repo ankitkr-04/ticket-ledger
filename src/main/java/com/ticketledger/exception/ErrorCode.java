@@ -27,6 +27,9 @@ public enum ErrorCode {
     CODE_INVALID(HttpStatus.BAD_REQUEST, "This code is wrong or no longer valid. Please ask for a new one."),
     CONCURRENCY_FAILURE(HttpStatus.SERVICE_UNAVAILABLE, "The resource is currently locked. Please try again later."),
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "The request conflicts with existing data"),
+    DISPUTE_COVERS_TOO_LITTLE(
+            HttpStatus.CONFLICT,
+            "The customer has not got all of this refund through disputes. The rest is still owed."),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email already in use"),
     EXTERNAL_LOGIN_NOT_FOUND(HttpStatus.NOT_FOUND, "Your account has no such login"),
     GOOGLE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "The login with Google did not work. Please try again."),
@@ -71,6 +74,10 @@ public enum ErrorCode {
     PRICE_CHANGED(HttpStatus.CONFLICT, "The price has changed, so nothing was reserved. Please check the new price."),
     PRICE_MISSING(HttpStatus.CONFLICT, "Some seats of this showtime have no price yet"),
     PROOF_REQUIRED(HttpStatus.FORBIDDEN, "Please prove first that this is your account"),
+    REFERENCE_COVERS_TOO_LITTLE(
+            HttpStatus.CONFLICT,
+            "The refund with this reference has failed, or it does not pay what is still owed. Look at it at the payment"
+                    + " provider."),
     REFUND_NOT_FOUND(HttpStatus.NOT_FOUND, "Refund not found"),
     REFUND_NOT_OPEN_FOR_SETTLING(
             HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),

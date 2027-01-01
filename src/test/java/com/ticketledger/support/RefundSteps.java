@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -101,6 +102,19 @@ public class RefundSteps {
     public void report(Ticket ticket, String providerRefundId, UUID refundId, String status) {
         String type = "failed".equals(status) ? "refund.failed" : "refund.updated";
         send(StripeWebhooks.refundPayload(type, providerRefundId, refundId, ticket.transactionId(), status));
+    }
+
+    /** The customer disputes the whole payment. The status is spelled like at Stripe. */
+    public void dispute(Ticket ticket, String status) {
+        dispute(ticket, "dp_1", status, "25000 inr");
+    }
+
+    /** @param disputed in the smallest unit, such as "10000 inr" */
+    public void dispute(Ticket ticket, String disputeId, String status, String disputed) {
+        send(StripeWebhooks.disputePayload(
+                        "charge.dispute.updated", disputeId, ticket.transactionId(), status, Instant.now(), null)
+                .replace("25000", disputed.substring(0, disputed.indexOf(' ')))
+                .replace("\"inr\"", "\"" + disputed.substring(disputed.indexOf(' ') + 1) + "\""));
     }
 
     public void send(String payload) {

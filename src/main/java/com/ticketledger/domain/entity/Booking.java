@@ -71,6 +71,10 @@ public class Booking extends BaseEntity {
         }
     }
 
+    public boolean hasValidTicket() {
+        return status.isTicket() && !showtime.isCancelled();
+    }
+
     /** @throws IllegalStateException if the state machine does not allow this step */
     public void transitionTo(BookingStatus newStatus) {
         if (!this.status.canTransitionTo(newStatus)) {

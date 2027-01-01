@@ -46,6 +46,19 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
             """)
     List<UUID> findDue(@Param("now") Instant now, Limit limit);
 
+    /** Like {@link #claim}, but for a second look at a refund that the provider has paid. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE Refund r
+            SET r.lookAgainAt = :leaseEnd, r.updatedAt = :now, r.version = r.version + 1
+            WHERE r.id = :id AND r.status = RefundStatus.SUCCEEDED AND r.providerRefundId IS NOT NULL
+              AND r.settledAt IS NULL AND r.lookAgainAt <= :now
+            """)
+    int claimLook(@Param("id") UUID id, @Param("now") Instant now, @Param("leaseEnd") Instant leaseEnd);
+
+    @Query("SELECT r.id FROM Refund r WHERE r.lookAgainAt <= :now ORDER BY r.lookAgainAt")
+    List<UUID> findToLookAgain(@Param("now") Instant now, Limit limit);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Refund r WHERE r.id = :id")
     Optional<Refund> findByIdWithLock(@Param("id") UUID id);
@@ -70,6 +83,14 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     /** The newest first, in any state. */
     @Query("SELECT r FROM Refund r WHERE r.booking.id = :bookingId ORDER BY r.id DESC")
     List<Refund> findAllOfBooking(@Param("bookingId") UUID bookingId);
+
+    /** Reads no entity, because the row can change until it is locked. */
+    @Query("SELECT r.id FROM Refund r WHERE r.payment.id = :paymentId AND r.status <> RefundStatus.REFUSED")
+    Optional<UUID> findIdNotRefusedOfPayment(@Param("paymentId") UUID paymentId);
+
+    /** The database allows only one that was not refused. */
+    @Query("SELECT r FROM Refund r WHERE r.payment.id = :paymentId AND r.status <> RefundStatus.REFUSED")
+    Optional<Refund> findNotRefusedOfPayment(@Param("paymentId") UUID paymentId);
 
     /** 0 for those that are not finished, 1 for the others. */
     String GROUP = """

@@ -17,6 +17,16 @@ public final class MailSettings {
 
     /** Both servers are the same one on this computer, so nothing leaves it whatever is chosen. */
     public static MailDeliveryProperties of(Delivery delivery, int port, Duration timeout, Duration timeBudget) {
+        return withRoomForCodes(delivery, port, timeout, timeBudget, 0, 0);
+    }
+
+    public static MailDeliveryProperties withRoomForCodes(
+            Delivery delivery,
+            int port,
+            Duration timeout,
+            Duration timeBudget,
+            int reservedForCodes,
+            int reservedForNewPeople) {
         return new MailDeliveryProperties(
                 delivery,
                 "Tickets <tickets@cinema.invalid>",
@@ -37,6 +47,8 @@ public final class MailSettings {
                 100,
                 80,
                 60,
+                reservedForCodes,
+                reservedForNewPeople,
                 ANY,
                 ANY,
                 new Cleanup(ANY, ANY, ANY, ANY, ANY, ANY));

@@ -122,7 +122,7 @@ An account cannot be deleted while it has an unpaid booking, a ticket for a show
 | Stripe has paid, but we could not save it | The row stays open. The next attempt finds the refund at Stripe and saves it. |
 | Stripe says "already refunded" | We look the refund up and take its real status. |
 | Somebody refunds the payment in Stripe's dashboard first | Each attempt looks for a refund before it asks for one, so nothing is paid twice. |
-| The money comes back weeks after a refund worked | Stripe reports it, and the refund becomes `NEEDS_PERSON`. The seats stay with whoever has them now. |
+| The money comes back weeks after a refund worked | Stripe reports it, and the refund becomes `NEEDS_PERSON`. The seats stay with whoever has them now. If that message is lost, we ask ourselves 7 and 30 days after the refund. Without an answer to the last question we ask again each day. "Not found" changes nothing, because it proves nothing. |
 | The request, the job and another server work at once | An attempt reserves the row for two minutes. Only one gets it. |
 | Stripe's messages arrive twice or in the wrong order | A refund that has failed never counts as paid again. Everything else that is finished stays as it is. |
 
@@ -136,10 +136,26 @@ If Stripe cannot pay, the owner pays in another way and [settles the refund](ope
 |---|---|
 | Stripe has paid after all | We ask once more before we save anything. The refund is finished as paid by Stripe, and the owner is told `ALREADY_PAID`. |
 | Stripe has paid only a part | 409 with the part and the rest, and nothing changes until the owner confirms. |
+| The payment is disputed | 409 with what that means for the money, and a yes of its own. Closing it with `DISPUTE` works only if the disputes cover all that is owed. |
+| The owner names a refund that has failed, or a part that was counted before | 409 with what is still owed. |
 | Stripe still works on it, or gives no clear answer | 503, and nothing changes. |
 | Two people settle at once, or Stripe's message comes in between | The first one counts. The other gets 409. |
 | Stripe reports a refund after it was settled | Nothing changes, but a person is told that the customer may be paid twice. If the refund at Stripe was the one named when settling, that is no surprise. |
 | Stripe reports that a refund failed after it was settled | Nothing changes, and a person is told. |
+
+#### While a customer disputes a payment
+
+The bank can give a customer the money back too, so the danger is to pay twice. One place, `CustomerMoney`, adds up what we, the owner and the bank have paid. Settling, alerts and mails all ask it.
+
+| What happens | What we do |
+|---|---|
+| A dispute begins, waits for an answer or ends | It is stored and [the owner is told](operations.md#a-customer-disputes-a-payment-at-the-bank). The ticket stays valid. |
+| Messages arrive twice or in the wrong order | The newest time of Stripe counts; with the same time, the later step. |
+| The message does not say which payment it is | It is stored, and the owner is told. Once a later message names the payment, the owner is told again. |
+| A refund is asked for while the payment is disputed | Stripe refuses it, and the usual rules for a refusal count. The alert warns against paying by hand before the dispute has ended. |
+| One payment has several disputes, or a dispute is about a part | All of them are added up. What is missing is still owed. |
+| A dispute is in another currency | We cannot compare it, so the owner has to find out how much the customer has got. |
+| A dispute is won after it had closed a refund | The refund becomes `NEEDS_PERSON` again over what is really owed, unless another dispute covers it. |
 
 ### While a mail goes out
 
@@ -161,7 +177,9 @@ stateDiagram-v2
 | The server dies after the commit, before the mail | The row is in the table, and the job sends it. |
 | The server dies after the mail went out, before we saved that | The mail goes out **a second time** five minutes later. Both copies have the same `Message-ID`, so many mail programs show one; only a mail with a code gets a new code and a new ID. A lost mail would be worse than a double one. |
 | The change is rolled back | There is no mail either. |
-| The mail service takes no more mails today | New people get no code after 60 mails of the day, and nobody gets one after 80 (503). The rest is for bookings, alerts and warnings. |
+| The mail service takes no more mails today | New people get no code after 60 mails of the day, and nobody gets one after 80. The rest is for bookings, alerts and warnings. |
+| Many other mails wait, for example after a big show was cancelled | 20 mails of each day are still kept for codes, 10 of them for new people. One address gets 5 of these in 24 hours (429), so that nobody can use them up for all others. When they are gone: 503. |
+| Only the mails that are kept for codes are left | All others wait until 00:00 UTC, without counting as tried. Codes and alerts go out. |
 
 A mail is given up [visibly](operations.md#mails-do-not-arrive), and an alert is also in the log as an error, whatever happens to its mail.
 
@@ -242,8 +260,10 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `PaymentAttemptIntegrationTest` | Each try to pay is stored once |
 | `AdminRefundIntegrationTest` | What an admin is told, repeated and simultaneous requests, twelve refunds with ten connections |
 | `RefundProcessingIntegrationTest` | Timeouts, lost servers, the 24 hours, alerts, one bad row among good ones |
-| `RefundSettlementIntegrationTest` | Settling by hand: twice, against Stripe's messages, without a clear answer, later messages |
+| `RefundSettlementIntegrationTest` | Settling by hand: twice, against Stripe's messages, without a clear answer, later messages, with lost and won disputes |
 | `WebhookIntegrationTest` | Messages about payments: twice, at once, unreadable, over a wrong amount, for a deleted customer |
+| `DisputeIntegrationTest` | Disputes: every status, twice, in any order, without a payment, several for one payment, the reminder |
+| `CodeLimitsIntegrationTest` | Who gets how many codes, a long queue of other mails, one address against all others |
 | `RefundEventIntegrationTest` | Stripe's messages: twice, in any order, and a failure after a success |
 | `MailIntegrationTest`, `MailDeliveryTest` | A mail server that is away, refuses or answers late, two senders at once, giving up |
 | `CodeMailIntegrationTest`, `RegistrationIntegrationTest`, `ForgottenPasswordIntegrationTest` | Codes: each try has its own, late, twice, at once, and for an email without an account |

@@ -10,6 +10,8 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.jspecify.annotations.Nullable;
+
 import com.stripe.Stripe;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -125,6 +127,57 @@ public final class StripeWebhooks {
                         paymentIntentId,
                         status,
                         metadata,
+                        eventType);
+    }
+
+    /**
+     * A dispute over the amount of {@link PaidBookings}, with the reason "fraudulent".
+     *
+     * @param paymentIntentId null if Stripe does not name it
+     * @param status as Stripe spells it
+     * @param created Stripe's time of the message
+     * @param dueBy deadline for the answer, or null
+     */
+    public static String disputePayload(
+            String eventType,
+            String disputeId,
+            @Nullable String paymentIntentId,
+            String status,
+            Instant created,
+            @Nullable Instant dueBy) {
+        return """
+                {
+                    "id": "%s",
+                    "object": "event",
+                    "api_version": "%s",
+                    "created": %d,
+                    "data": {
+                        "object": {
+                            "id": "%s",
+                            "object": "dispute",
+                            "amount": 25000,
+                            "charge": "ch_1",
+                            "currency": "inr",
+                            "evidence_details": { "due_by": %s, "has_evidence": false },
+                            "is_charge_refundable": false,
+                            "payment_intent": %s,
+                            "reason": "fraudulent",
+                            "status": "%s"
+                        }
+                    },
+                    "livemode": false,
+                    "pending_webhooks": 1,
+                    "request": { "id": null, "idempotency_key": null },
+                    "type": "%s"
+                }
+                """.formatted(
+                        newEventId(),
+                        Stripe.API_VERSION,
+                        created.getEpochSecond(),
+                        disputeId,
+                        dueBy == null ? "null" : String.valueOf(dueBy.getEpochSecond()),
+                        paymentIntentId == null ? "null" : "\"" + paymentIntentId + "\"",
+                        status,
                         eventType);
     }
 

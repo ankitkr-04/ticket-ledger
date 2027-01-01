@@ -17,7 +17,7 @@ import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 
-/** Runs V11 again on rows from before. PostgreSQL rolls back created and dropped tables too, so nothing is left. */
+/** Runs V11 and V29 again on rows from before. PostgreSQL rolls back created and dropped tables too, so nothing is left. */
 @IntegrationTest
 @Sql("/sql/seed_test_data.sql")
 class RefundMigrationIntegrationTest {
@@ -60,6 +60,70 @@ class RefundMigrationIntegrationTest {
                     .isEmpty();
             status.setRollbackOnly();
         });
+    }
+
+    /** Without the plan nobody would ever look at them, and without the spread the first runs would do nothing else. */
+    @Test
+    void secondLookAtOldRefundsIsPlannedAndSpread() throws IOException {
+        bookings.createAdmin();
+        for (int n = 0; n < 40; n++) {
+            oldRefund("SUCCEEDED", "re_old", "now() - interval '100 days'", null);
+        }
+        Ticket fresh = oldRefund("SUCCEEDED", "re_fresh", "now() - interval '1 hour'", null);
+        Ticket byHand = oldRefund("SUCCEEDED", null, "now()", "CASH");
+        Ticket owed = oldRefund("NEEDS_PERSON", null, "NULL", null);
+        String migration = new ClassPathResource("db/migration/V29__money_and_alerts.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+
+        transaction.executeWithoutResult(status -> {
+            jdbc.execute(
+                    "DROP TABLE disputes; ALTER TABLE payments DROP COLUMN known_refunds;"
+                            + " ALTER TABLE refunds DROP COLUMN left_to_pay, DROP COLUMN paid_by_hand, DROP COLUMN through_bank, DROP COLUMN look_again_at");
+            jdbc.execute(migration);
+
+            assertThat(jdbc.queryForObject("""
+                            SELECT count(DISTINCT date_trunc('hour', look_again_at)) FROM refunds
+                            WHERE provider_refund_id = 're_old'
+                              AND look_again_at BETWEEN now() AND now() + interval '7 days'
+                            """, Integer.class))
+                    .as("spread over the hours of a week")
+                    .isGreaterThan(20);
+            assertThat(lookOf(fresh)).isEqualTo("167");
+            assertThat(lookOf(byHand)).isNull();
+            assertThat(lookOf(owed)).isNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE known_refunds = '{}'", Integer.class))
+                    .isEqualTo(43);
+            status.setRollbackOnly();
+        });
+    }
+
+    private Ticket oldRefund(String status, String providerRefundId, String finishedAt, String settledHow) {
+        Ticket ticket = bookings.ticket();
+        jdbc.update(
+                """
+                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                                     status, provider_idempotency_key, provider_refund_id, settled_how, settled_by,
+                                     settled_at, finished_at)
+                VALUES (?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', ?, 'key-1', ?, ?::varchar,
+                        CASE WHEN ?::varchar IS NOT NULL THEN ?::uuid END,
+                        CASE WHEN ?::varchar IS NOT NULL THEN now() END, %s)
+                """.formatted(finishedAt),
+                ticket.bookingId(),
+                ticket.paymentId(),
+                status,
+                providerRefundId,
+                settledHow,
+                settledHow,
+                PaidBookings.ADMIN,
+                settledHow);
+        return ticket;
+    }
+
+    /** In hours from now. */
+    private String lookOf(Ticket ticket) {
+        return bookings.text(
+                "SELECT round(extract(epoch FROM look_again_at - now()) / 3600)::text FROM refunds WHERE booking_id = ?",
+                ticket.bookingId());
     }
 
     private Ticket oldBooking(String status) {

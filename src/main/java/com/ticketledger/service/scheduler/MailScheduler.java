@@ -35,7 +35,8 @@ public class MailScheduler {
             lockAtLeastFor = "${ticketledger.mail.lock-at-least-for}",
             lockAtMostFor = "${ticketledger.mail.lock-at-most-for}")
     public void sendDueMails() {
-        List<UUID> due = mailRepository.findDue(Instant.now(), Limit.of(properties.batchSize()));
+        List<UUID> due =
+                mailRepository.findDue(Instant.now(), MailOutbox.BEFORE_OTHERS, Limit.of(properties.batchSize()));
         Instant stopAt = Instant.now().plus(properties.timeBudget());
         int processed = 0;
         for (UUID mailId : due) {

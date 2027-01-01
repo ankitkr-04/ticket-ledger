@@ -122,9 +122,29 @@ public class Refund extends BaseEntity {
     @Column(name = "settled_reference")
     private @Nullable String settledReference;
 
+    /** While it needs a person: what is still owed. Settled: what that person had to pay. Null: the whole amount. */
+    @Column(name = "left_to_pay", precision = 10, scale = 2)
+    private @Nullable BigDecimal leftToPay;
+
+    /** Past the provider, also before it was opened again. */
+    @Column(name = "paid_by_hand", nullable = false, precision = 10, scale = 2)
+    private BigDecimal paidByHand = BigDecimal.ZERO;
+
+    /** The part of a finished one that the customer has through disputes. */
+    @Column(name = "through_bank", precision = 10, scale = 2)
+    private @Nullable BigDecimal throughBank;
+
+    /** When to ask the provider whether it has really paid. Null if that is not needed or not any more. */
+    @Column(name = "look_again_at")
+    private @Nullable Instant lookAgainAt;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
+
+    public BigDecimal requireLeftToPay() {
+        return leftToPay == null ? amount : leftToPay;
+    }
 
     public boolean isInProgress() {
         return status == RefundStatus.OPEN || status == RefundStatus.PENDING;

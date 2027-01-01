@@ -99,7 +99,10 @@ public record BookingResponse(
     public record RefundDetails(
             Money amount,
 
-            @Schema(description = "PAID_BACK: the payment provider has paid it. Your bank can need some days more.")
+            @Schema(
+                    description =
+                            "PAID_BACK: you have the money back, whoever has paid it. Your bank can need some days more to show "
+                                    + "it.")
             RefundState status,
 
             @Nullable Instant paidBackAt) {

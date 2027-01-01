@@ -136,8 +136,9 @@ public class AdminAuditLogService {
         entry.setProvider(refund.getPayment().getProvider());
         ObjectNode details = jsonMapper.createObjectNode();
         details.put("refundId", refund.getId().toString());
-        details.put("how", String.valueOf(refund.getSettledHow()));
-        if (refund.getSettledHow() != SettlementMethod.PROVIDER_DASHBOARD && refund.getSettledReference() != null) {
+        SettlementMethod how = refund.getSettledHow();
+        details.put("how", String.valueOf(how));
+        if (how != null && !how.isAtProvider() && refund.getSettledReference() != null) {
             details.put("reference", refund.getSettledReference());
         }
         entry.setDetails(details);

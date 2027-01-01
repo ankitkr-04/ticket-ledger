@@ -38,6 +38,13 @@ public record AdminRefundDetails(
         NextStep nextStep,
 
         Money amount,
+
+        @Schema(
+                description =
+                        "Only with NEEDS_PERSON: less than the amount if the payment provider, a person or the bank "
+                                + "after a lost dispute has paid a part. 0.00: the customer has all of it.")
+        @Nullable Money stillOwed,
+
         String reason,
 
         @Schema(description = "Left out if the customer asked, see kind, or the system decided it") @Nullable Actor requestedBy,
@@ -47,7 +54,10 @@ public record AdminRefundDetails(
 
         @Schema(description = "What went wrong at the last attempt. For people; may change.") @Nullable String lastError,
 
-        @Schema(description = "Only if a person has paid the customer back outside of our program") @Nullable Settlement settled) {
+        @Schema(
+                description =
+                        "Only if a person has closed it by hand: paid outside of our program, or DISPUTE, the bank has paid")
+        @Nullable Settlement settled) {
 
     public enum NextStep {
         NOTHING,

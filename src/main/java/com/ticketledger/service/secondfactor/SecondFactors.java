@@ -117,7 +117,7 @@ public class SecondFactors {
         loginLimits.countCodeRequest(email, client.address());
 
         transactionTemplate.executeWithoutResult(status -> {
-            mailBudget.requireRoomFor(CodePurpose.AUTHENTICATOR_SETUP);
+            mailBudget.requireRoomFor(CodePurpose.AUTHENTICATOR_SETUP, client.address());
             accountMails.writeAuthenticatorCode(email, emailCodes.open(CodePurpose.AUTHENTICATOR_SETUP, email, userId));
         });
     }

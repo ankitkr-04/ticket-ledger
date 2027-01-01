@@ -17,7 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
- * Finishes refunds that got no clear answer, that Stripe is still working on, or whose server stopped.
+ * Finishes refunds that got no clear answer, that Stripe is still working on, or whose server stopped. Then it asks
+ * once more about older ones that were paid.
  */
 @Component
 @RequiredArgsConstructor
@@ -47,6 +48,19 @@ public class RefundScheduler {
         }
         if (processed > 0) {
             log.info("Worked on {} refunds", processed);
+        }
+        if (processed == due.size() && due.size() < properties.batchSize()) {
+            lookAgainUntil(stopAt);
+        }
+    }
+
+    /** Only in the time that is left: whoever still waits for the money comes first. */
+    private void lookAgainUntil(Instant stopAt) {
+        for (UUID refundId : refundRepository.findToLookAgain(Instant.now(), Limit.of(properties.batchSize()))) {
+            if (!Instant.now().isBefore(stopAt)) {
+                return;
+            }
+            refundProcessor.lookAgain(refundId);
         }
     }
 }

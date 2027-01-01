@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
+import com.stripe.model.Dispute;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.PaymentIntent;
@@ -17,6 +18,7 @@ import com.stripe.net.Webhook;
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.DisputeWebhookRequest;
 import com.ticketledger.dto.IgnoredWebhookRequest;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.dto.ProviderEvent;
@@ -25,6 +27,7 @@ import com.ticketledger.dto.UnreadableWebhookRequest;
 import com.ticketledger.dto.WebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.service.gateway.impl.stripe.StripeDisputes;
 import com.ticketledger.service.gateway.impl.stripe.StripePayments;
 import com.ticketledger.service.gateway.impl.stripe.StripeRefunds;
 
@@ -65,6 +68,12 @@ public class StripeWebhookAdapter implements PaymentGatewayWebhookAdapter {
                 case "payment_intent.payment_failed" -> readPayment(event, PaymentStatus.FAILED);
                 case "refund.created", "refund.updated", "refund.failed" ->
                     new RefundWebhookRequest(StripeRefunds.read((Refund) objectOf(event)));
+                case "charge.dispute.created",
+                        "charge.dispute.updated",
+                        "charge.dispute.closed",
+                        "charge.dispute.funds_withdrawn",
+                        "charge.dispute.funds_reinstated" ->
+                    new DisputeWebhookRequest(StripeDisputes.read((Dispute) objectOf(event)));
                 default -> new IgnoredWebhookRequest(null);
             };
         } catch (EventDataObjectDeserializationException | RuntimeException e) {

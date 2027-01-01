@@ -62,6 +62,9 @@ ticketledger:
   refund:
     interval: 1h
     lock-at-least-for: 0s
+  dispute:
+    interval: 24h
+    lock-at-least-for: 0s
   stripe:
     secret-key: sk_test_not_a_real_key
     webhook-secret: whsec_test_not_a_real_secret

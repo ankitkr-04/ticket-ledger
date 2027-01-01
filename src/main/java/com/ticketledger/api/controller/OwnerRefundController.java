@@ -28,6 +28,7 @@ public class OwnerRefundController implements OwnerRefundApi {
                 request.how(),
                 request.reference(),
                 Boolean.TRUE.equals(request.understood()),
+                Boolean.TRUE.equals(request.understoodDispute()),
                 currentUser.getId()));
     }
 }

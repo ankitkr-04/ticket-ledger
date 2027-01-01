@@ -7,12 +7,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.WebhookEventRepository;
+import com.ticketledger.dto.DisputeWebhookRequest;
 import com.ticketledger.dto.IgnoredWebhookRequest;
 import com.ticketledger.dto.PaymentWebhookRequest;
 import com.ticketledger.dto.ProviderEvent;
 import com.ticketledger.dto.RefundWebhookRequest;
 import com.ticketledger.dto.UnreadableWebhookRequest;
 import com.ticketledger.service.booking.BookingPaymentService;
+import com.ticketledger.service.dispute.DisputeEventHandler;
 import com.ticketledger.service.refund.RefundEventHandler;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class WebhookService {
     private final WebhookEventRepository webhookEventRepository;
     private final BookingPaymentService bookingPaymentService;
     private final RefundEventHandler refundEventHandler;
+    private final DisputeEventHandler disputeEventHandler;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -52,6 +55,8 @@ public class WebhookService {
         return switch (event.request()) {
             case PaymentWebhookRequest payment -> bookingPaymentService.processPaymentWebhook(payment);
             case RefundWebhookRequest(var refund) -> refundEventHandler.handle(event.provider(), refund);
+            case DisputeWebhookRequest(var dispute) ->
+                disputeEventHandler.handle(event.provider(), event.occurredAt(), dispute);
             case IgnoredWebhookRequest(var reference) -> {
                 log.info("Event {} ({}) about {} is ignored", event.eventId(), event.type(), reference);
                 yield WebhookResult.IGNORED;

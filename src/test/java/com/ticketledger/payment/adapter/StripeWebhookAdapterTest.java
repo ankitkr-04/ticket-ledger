@@ -5,16 +5,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.ticketledger.config.StripeProperties;
+import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.enums.Fault;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.DisputeWebhookRequest;
 import com.ticketledger.dto.IgnoredWebhookRequest;
 import com.ticketledger.dto.Money;
 import com.ticketledger.dto.PaymentWebhookRequest;
@@ -23,6 +27,7 @@ import com.ticketledger.dto.WebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.gateway.ProviderAttempt;
+import com.ticketledger.service.gateway.ProviderDispute;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.support.StripeWebhooks;
 
@@ -115,6 +120,73 @@ class StripeWebhookAdapterTest {
                 .isInstanceOfSatisfying(
                         RefundWebhookRequest.class,
                         refund -> assertThat(refund.refund().refundId()).isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "charge.dispute.created",
+                "charge.dispute.updated",
+                "charge.dispute.closed",
+                "charge.dispute.funds_withdrawn",
+                "charge.dispute.funds_reinstated"
+            })
+    void everyMessageAboutADisputeIsReadTheSameWay(String eventType) {
+        Instant dueBy = Instant.ofEpochSecond(1_800_000_000);
+        String payload =
+                StripeWebhooks.disputePayload(eventType, "dp_1", "pi_1", "needs_response", Instant.now(), dueBy);
+
+        assertThat(parse(payload))
+                .isEqualTo(new DisputeWebhookRequest(new ProviderDispute(
+                        "dp_1",
+                        "pi_1",
+                        "ch_1",
+                        new Money(new BigDecimal("250.00"), "INR"),
+                        "fraudulent",
+                        DisputeStatus.NEEDS_RESPONSE,
+                        "needs_response",
+                        dueBy)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "warning_needs_response, INQUIRY_NEEDS_RESPONSE",
+        "warning_under_review, INQUIRY_UNDER_REVIEW",
+        "warning_closed, INQUIRY_CLOSED",
+        "needs_response, NEEDS_RESPONSE",
+        "under_review, UNDER_REVIEW",
+        "appeal_needs_response, APPEAL_NEEDS_RESPONSE",
+        "appeal_under_review, APPEAL_UNDER_REVIEW",
+        "prevented, PREVENTED",
+        "lost, LOST",
+        "won, WON",
+        "something_new, UNKNOWN"
+    })
+    void everyStatusOfADisputeIsKnown(String atStripe, DisputeStatus expected) {
+        ProviderDispute dispute = readDispute(
+                StripeWebhooks.disputePayload("charge.dispute.updated", "dp_1", "pi_1", atStripe, Instant.now(), null));
+
+        assertThat(dispute.status()).isEqualTo(expected);
+        assertThat(dispute.providerStatus()).isEqualTo(atStripe);
+    }
+
+    /** The bank can use another currency than the payment, also one that our refunds cannot have. */
+    @Test
+    void disputeCanLackAlmostEverythingAndHaveAnyCurrency() {
+        ProviderDispute dispute = readDispute(
+                StripeWebhooks.disputePayload("charge.dispute.created", "dp_1", null, "lost", Instant.now(), null)
+                        .replace("\"inr\"", "\"kwd\"")
+                        .replace("\"evidence_details\": { \"due_by\": null, \"has_evidence\": false },", "")
+                        .replace("\"reason\": \"fraudulent\",", ""));
+
+        assertThat(dispute.disputed()).isEqualTo(new Money(new BigDecimal("25.000"), "KWD"));
+        assertThat(dispute.providerTransactionId()).isNull();
+        assertThat(dispute.reason()).isNull();
+        assertThat(dispute.respondBy()).isNull();
+    }
+
+    private ProviderDispute readDispute(String payload) {
+        return ((DisputeWebhookRequest) parse(payload)).dispute();
     }
 
     @Test

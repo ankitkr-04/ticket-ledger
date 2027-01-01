@@ -56,7 +56,7 @@ public class EmailChanges {
             if (newEmail.equalsIgnoreCase(user.getEmail())) {
                 throw ApplicationException.wrongField("newEmail", "This is the email of your account already");
             }
-            mailBudget.requireRoomFor(CodePurpose.EMAIL_CHANGE);
+            mailBudget.requireRoomFor(CodePurpose.EMAIL_CHANGE, client.address());
             UUID id = codes.open(CodePurpose.EMAIL_CHANGE, newEmail, user.getId());
             accountMails.writeEmailChangeCode(user, newEmail, userRepository.existsByEmail(newEmail), id);
         });

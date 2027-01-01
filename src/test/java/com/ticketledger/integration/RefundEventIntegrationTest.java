@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import org.awaitility.Awaitility;
@@ -287,6 +288,88 @@ class RefundEventIntegrationTest {
 
         assertThat(steps.status(ticket)).isEqualTo("REFUSED");
         assertThat(steps.column(ticket, "alerted_at")).isNotNull();
+    }
+
+    /** The admin had asked for the money back, the provider refused, and somebody then paid a part in the dashboard. */
+    @Test
+    void partOfARefusedRefundAlertsAPersonOnce() {
+        steps.stripeRefuses();
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        jdbc.update("DELETE FROM mails");
+        String part = StripeWebhooks.refundPayload(
+                        "refund.updated", "re_part", steps.refundId(ticket), ticket.transactionId(), "succeeded")
+                .replace("25000", "10000");
+
+        steps.send(part);
+        steps.send(part.replace(StripeWebhooks.eventIdOf(part), "evt_another"));
+
+        assertThat(alerts()).containsExactly("A customer gets a part of the money, and the ticket may be valid");
+        assertThat(bookings.text("SELECT body FROM mails")).contains("re_part pays 100.00 of 250.00 INR");
+        assertThat(steps.status(ticket)).isEqualTo("REFUSED");
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void severalMessagesAboutARefundFromTheDashboardAreToldOnceForEachState() {
+        Ticket ticket = bookings.ticket();
+
+        steps.report(ticket, "re_dashboard", null, "pending");
+        steps.report(ticket, "re_dashboard", null, "pending");
+        assertThat(alerts()).hasSize(1);
+        steps.report(ticket, "re_dashboard", null, "succeeded");
+        steps.report(ticket, "re_dashboard", null, "succeeded");
+
+        assertThat(alerts()).hasSize(2);
+    }
+
+    /** Stripe refuses it because of the dispute, so "the customer is owed money" alone would make somebody pay twice. */
+    @Test
+    void refundOfADisputedPaymentTellsThePersonNotToPay() {
+        steps.stripeIsUnclear();
+        Ticket ticket = bookings.ticket();
+        steps.refund(ticket);
+        steps.dispute(ticket, "needs_response");
+        jdbc.update("DELETE FROM mails");
+        steps.letHoursPass(ticket, 25);
+
+        steps.runJobWhenDue();
+
+        assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
+        assertThat(bookings.text("SELECT body FROM mails"))
+                .contains("dp_1 over 250.00 INR is open. Do not pay by hand while it is");
+    }
+
+    /** An admin of the cinema could pay in cash, so they have to know too, but without the names at Stripe. */
+    @Test
+    void adminWhoseRefundIsRefusedHearsOfTheDispute() {
+        steps.stripeRefuses();
+        Ticket ticket = bookings.ticket();
+        steps.dispute(ticket, "lost");
+        jdbc.update("DELETE FROM mails");
+
+        steps.refund(ticket);
+
+        assertThat(jdbc.queryForList("SELECT recipient FROM mails WHERE kind = 'ADMIN_ALERT'", String.class))
+                .containsExactly(PaidBookings.ADMIN_EMAIL);
+        assertThat(bookings.text("SELECT body FROM mails WHERE kind = 'ADMIN_ALERT'"))
+                .contains("Do not pay it a second time", "only if the dispute ends without money")
+                .doesNotContain("dp_1", ticket.transactionId());
+    }
+
+    @Test
+    void refundFromTheDashboardNamesTheDispute() {
+        Ticket ticket = bookings.ticket();
+        steps.dispute(ticket, "needs_response");
+        jdbc.update("DELETE FROM mails");
+
+        steps.report(ticket, "re_dashboard", null, "failed");
+
+        assertThat(bookings.text("SELECT body FROM mails")).contains("dp_1 over 250.00 INR is open");
+    }
+
+    private List<String> alerts() {
+        return jdbc.queryForList("SELECT subject FROM mails WHERE kind = 'ADMIN_ALERT'", String.class);
     }
 
     private Ticket pendingRefund() {

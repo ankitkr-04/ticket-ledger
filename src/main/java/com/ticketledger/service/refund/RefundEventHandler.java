@@ -13,6 +13,7 @@ import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
+import com.ticketledger.service.dispute.CustomerMoney;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 
@@ -28,6 +29,7 @@ public class RefundEventHandler {
     private final RefundRepository refundRepository;
     private final PaymentRepository paymentRepository;
     private final RefundLedger refundLedger;
+    private final CustomerMoney customerMoney;
     private final ApplicationEventPublisher eventPublisher;
 
     public WebhookResult handle(PaymentProvider provider, ProviderRefund found) {
@@ -58,15 +60,19 @@ public class RefundEventHandler {
                 found.status(),
                 found.amount());
         Optional<Payment> payment = Optional.ofNullable(found.providerTransactionId())
-                .flatMap(id -> paymentRepository.findByProviderAndProviderTransactionId(provider, id));
+                .flatMap(id -> paymentRepository.findIdByTransaction(provider, id))
+                .flatMap(paymentRepository::findByIdWithLock);
         if (payment.isEmpty()) {
             return WebhookResult.IGNORED;
+        }
+        if (!payment.get().noteRefund(found.providerRefundId(), found.status(), found.amount())) {
+            return WebhookResult.PROCESSED;
         }
         eventPublisher.publishEvent(alertAbout(found, payment.get()));
         return WebhookResult.NEEDS_PERSON;
     }
 
-    private static AdminAlertEvent alertAbout(ProviderRefund found, Payment payment) {
+    private AdminAlertEvent alertAbout(ProviderRefund found, Payment payment) {
         boolean failed = found.status() == GatewayStatus.FAILED;
         String subject = failed
                 ? "A refund from the dashboard failed, a customer may be owed money"
@@ -78,11 +84,13 @@ public class RefundEventHandler {
         return new AdminAlertEvent(null, subject, """
                 Booking: %s
                 Refund at Stripe: %s over %s, payment %s
+                %s
                 %s""".formatted(
-                        payment.getBooking().getId(),
-                        found.providerRefundId(),
-                        found.amount(),
-                        found.providerTransactionId(),
-                        advice));
+                payment.getBooking().getId(),
+                found.providerRefundId(),
+                found.amount(),
+                found.providerTransactionId(),
+                advice,
+                customerMoney.of(payment).disputeLines()).strip());
     }
 }
