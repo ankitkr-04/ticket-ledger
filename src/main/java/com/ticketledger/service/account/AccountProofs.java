@@ -72,13 +72,27 @@ public class AccountProofs {
      * change refuses, a code from a mail is not used up.
      */
     public void change(AuthenticatedUser currentUser, AccountProof proof, Client client, Consumer<User> change) {
+        change(currentUser, proof, client, userRepository::lockAlsoIfDeleted, change);
+    }
+
+    /** The same with the lock that keeps everybody from adding a booking or a ticket. */
+    public void delete(AuthenticatedUser currentUser, AccountProof proof, Client client, Consumer<User> deletion) {
+        change(currentUser, proof, client, userRepository::lockForDeleting, deletion);
+    }
+
+    private void change(
+            AuthenticatedUser currentUser,
+            AccountProof proof,
+            Client client,
+            Consumer<UUID> lock,
+            Consumer<User> change) {
         User user = find(currentUser.getId());
         AccountProofKind needed = neededBy(user);
         switch (needed) {
             case APP_CODE ->
                 transactionTemplate.executeWithoutResult(status -> {
                     codes.lockAllUnused(user.getId(), user.getEmail());
-                    change.accept(lockProven(currentUser, needed, null));
+                    change.accept(lockProven(currentUser, lock, needed, null));
                 });
             case PASSWORD -> {
                 String password = proof.password();
@@ -88,7 +102,7 @@ public class AccountProofs {
                 String checkedHash = authService.checkCurrentPassword(user, password, client);
                 transactionTemplate.executeWithoutResult(status -> {
                     codes.lockAllUnused(user.getId(), user.getEmail());
-                    change.accept(lockProven(currentUser, needed, checkedHash));
+                    change.accept(lockProven(currentUser, lock, needed, checkedHash));
                 });
             }
             case EMAIL_CODE -> {
@@ -103,7 +117,7 @@ public class AccountProofs {
                             return codes.findNewest(user.getId(), CodePurpose.ACCOUNT_PROOF)
                                     .flatMap(id -> codes.use(id, CodePurpose.ACCOUNT_PROOF, code))
                                     .flatMap(used -> {
-                                        User proven = lockProven(currentUser, needed, null);
+                                        User proven = lockProven(currentUser, lock, needed, null);
                                         // The code says who reads that mailbox, and the email may have changed since.
                                         if (!used.getEmail().equalsIgnoreCase(proven.getEmail())) {
                                             return Optional.empty();
@@ -122,19 +136,20 @@ public class AccountProofs {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public User lock(AuthenticatedUser currentUser) {
-        return lockWithSession(currentUser).getUser();
+        return lockWithSession(currentUser, userRepository::lockAlsoIfDeleted).getUser();
     }
 
-    private UserSession lockWithSession(AuthenticatedUser currentUser) {
-        userRepository.lockAlsoIfDeleted(currentUser.getId());
+    private UserSession lockWithSession(AuthenticatedUser currentUser, Consumer<UUID> lock) {
+        lock.accept(currentUser.getId());
         return sessionService
                 .findOpen(currentUser.getSessionId(), currentUser.getId())
                 .orElseThrow(() -> new ApplicationException(ErrorCode.UNAUTHORIZED));
     }
 
     /** @param checkedHash of the password that was right */
-    private User lockProven(AuthenticatedUser currentUser, AccountProofKind shown, @Nullable String checkedHash) {
-        UserSession session = lockWithSession(currentUser);
+    private User lockProven(
+            AuthenticatedUser currentUser, Consumer<UUID> lock, AccountProofKind shown, @Nullable String checkedHash) {
+        UserSession session = lockWithSession(currentUser, lock);
         User user = session.getUser();
         AccountProofKind needed = neededBy(user);
         if (needed != shown || (needed == AccountProofKind.APP_CODE && isCodeOfTheAppMissing(session))) {

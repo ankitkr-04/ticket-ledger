@@ -12,7 +12,6 @@ import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.ExternalLoginRepository;
-import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.AccountProof;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -35,7 +34,6 @@ import lombok.RequiredArgsConstructor;
 public class AccountDeletion {
 
     private final AccountProofs proofs;
-    private final UserRepository userRepository;
     private final CustomerBookings bookings;
     private final OneTimeCodes codes;
     private final ExternalLoginRepository externalLogins;
@@ -45,13 +43,12 @@ public class AccountDeletion {
     private final AccountMails accountMails;
 
     public void delete(AuthenticatedUser currentUser, AccountProof proof, Client client) {
-        proofs.change(currentUser, proof, client, this::delete);
+        proofs.delete(currentUser, proof, client, this::delete);
     }
 
+    /** The user is locked so that nobody can add a hold or a ticket any more. */
     private void delete(User user) {
         UUID userId = user.getId();
-        // From here on nobody can add a hold or a ticket.
-        userRepository.lockForDeleting(userId);
         Set<AccountNeed> needs = bookings.stillNeedingTheAccount(userId);
         if (user.getRole() != UserRole.CUSTOMER) {
             needs.add(AccountNeed.ROLE);

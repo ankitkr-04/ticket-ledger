@@ -3,10 +3,15 @@ package com.ticketledger.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
@@ -22,7 +27,16 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.PaymentProvider;
+import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.dto.AccountProof;
 import com.ticketledger.dto.AuthResponse;
+import com.ticketledger.dto.Money;
+import com.ticketledger.dto.PaymentWebhookRequest;
+import com.ticketledger.security.AuthenticatedUser;
+import com.ticketledger.service.account.AccountDeletion;
+import com.ticketledger.service.booking.BookingPaymentService;
+import com.ticketledger.service.context.Client;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
@@ -35,6 +49,7 @@ import com.ticketledger.support.MailCodes;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
 import com.ticketledger.support.RefundSteps;
+import com.ticketledger.support.SqlOfThisThread;
 import com.ticketledger.support.Unfinished;
 
 /** A person deletes the account. Nobody gets in any more, and no money and no booking gets lost. */
@@ -52,6 +67,12 @@ class AccountDeletionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountDeletion deletion;
+
+    @Autowired
+    private BookingPaymentService payments;
 
     @Autowired
     private DataSource dataSource;
@@ -286,6 +307,7 @@ class AccountDeletionIntegrationTest {
     @Test
     void deletingAndPayingAtTheSameMoment() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
+            Duration headStart = Duration.ofMillis(2L * round);
             String email = round + anna;
             String token = logins.register(email, PASSWORD, null).accessToken();
             giveApp(idOf(email));
@@ -294,6 +316,8 @@ class AccountDeletionIntegrationTest {
 
             List<Integer> answers =
                     AtOnce.run(List.of(() -> api.delete(token, ME).status(), () -> {
+                        // Without it the payment wins nearly every time.
+                        Thread.sleep(headStart);
                         steps.pay(late);
                         return 200;
                     }));
@@ -306,6 +330,44 @@ class AccountDeletionIntegrationTest {
                 assertThat(bookings.ownerOfSeat(late)).isEqualTo(late.bookingId());
             }
         }
+    }
+
+    /**
+     * The race meets a wrong lock only once in some hundred rounds: PostgreSQL can give {@code FOR KEY SHARE} beside
+     * {@code FOR UPDATE} if a weaker lock was on the row just before.
+     */
+    @Test
+    void deletingAndPayingTakeLocksThatNeverFitTogether() {
+        Ticket late = bookings.expired();
+        List<String> ofPayment = SqlOfThisThread.during(() -> payments.processPaymentWebhook(new PaymentWebhookRequest(
+                late.paymentId(),
+                PaymentStatus.SUCCESS,
+                PaymentProvider.STRIPE,
+                late.transactionId(),
+                new Money(new BigDecimal(PaidBookings.AMOUNT), "INR"),
+                null)));
+        logins.register(anna, PASSWORD, null);
+        UUID user = idOf(anna);
+        UUID session = jdbc.queryForObject("SELECT id FROM sessions WHERE user_id = ?", UUID.class, user);
+        List<String> ofDeletion = SqlOfThisThread.during(() -> deletion.delete(
+                new AuthenticatedUser(user, session, null, false),
+                new AccountProof(PASSWORD, null),
+                new Client("127.0.0.1", null)));
+
+        assertThat(bookings.bookingStatus(late)).isEqualTo("CONFIRMED");
+        assertThat(count("users WHERE deleted_at IS NOT NULL")).isEqualTo(1);
+        assertThat(locksOnUser(ofPayment)).containsExactly("FOR SHARE");
+        assertThat(locksOnUser(ofDeletion)).first().isEqualTo("FOR UPDATE");
+    }
+
+    private static List<String> locksOnUser(List<String> statements) {
+        Pattern lock =
+                Pattern.compile("(?is).*\\bfrom\\s+users\\b.*\\b(for\\s+(no key update|update|share|key share))\\s*");
+        return statements.stream()
+                .map(lock::matcher)
+                .filter(Matcher::matches)
+                .map(found -> found.group(1).toUpperCase(Locale.ROOT))
+                .toList();
     }
 
     /** With the locks that the real one takes. */
