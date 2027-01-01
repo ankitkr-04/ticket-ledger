@@ -231,6 +231,7 @@ class CodeLimitsIntegrationTest {
                 .as("nothing is left behind")
                 .isEqualTo(1);
         assertThat(output).containsOnlyOnce("Nobody gets a code by mail");
+        assertThat(output).contains("80 mails count for today, 1 of them codes");
         transaction.executeWithoutResult(status -> accountMails.writePasswordChanged(
                 userRepository.findByEmail(anna).orElseThrow()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM mails WHERE kind = 'PASSWORD_CHANGED'", Integer.class))
@@ -388,6 +389,22 @@ class CodeLimitsIntegrationTest {
         assertThatThrownBy(() -> loginLimits.countCodeFromReserve("2001:db8:1:ffff::1"))
                 .isInstanceOf(ApplicationException.class);
         loginLimits.countCodeFromReserve("2001:db8:2::1");
+    }
+
+    /** Many mails of a cancelled show are due at the same moment. */
+    @Test
+    void mailsThatAreDueTogetherGoOutInTheOrderInWhichTheyWereSaved() {
+        UUID older = new UUID(0x7000, 0x8000_0000_0000_0000L);
+        UUID newer = new UUID(0x7001, 0x8000_0000_0000_0000L);
+        for (UUID id : List.of(newer, older)) {
+            jdbc.update("""
+                    INSERT INTO mails (id, kind, recipient, subject, body, next_attempt_at)
+                    VALUES (?, 'SHOW_CANCELLED', 'a@cinema.test', 'Subject', 'Text', '2020-01-01Z')
+                    """, id);
+        }
+
+        assertThat(mailRepository.findDue(Instant.now(), MailOutbox.BEFORE_OTHERS, Limit.of(50)))
+                .containsExactly(older, newer);
     }
 
     /** Otherwise somebody could count how many codes are left and see whether an email has an account. */
