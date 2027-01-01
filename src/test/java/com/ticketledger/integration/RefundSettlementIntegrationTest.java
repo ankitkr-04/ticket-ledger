@@ -744,6 +744,20 @@ class RefundSettlementIntegrationTest {
     }
 
     @Test
+    void nobodyIsToldToPayARestThatTheBankHasPaid() {
+        Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
+        steps.dispute(ticket, "dp_1", "lost", "10000 inr");
+        steps.stripeHas(providerRefund("re_rest", null, GatewayStatus.SUCCEEDED, "150.00"));
+
+        Answer warned = settle(ticket, WITH_DISPUTE);
+
+        assertRefused(warned, 409, "WARNING_NOT_CONFIRMED");
+        assertThat(warned.body().at("/context/warning").asString())
+                .contains("150.00 INR already", "Nothing is left to pay")
+                .doesNotContain("Pay only the rest");
+    }
+
+    @Test
     void severalMessagesAboutOnePartAreToldOnceForEachState() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
 

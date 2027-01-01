@@ -311,9 +311,11 @@ public class RefundLedger {
             BigDecimal alreadyPaid = settlement.paidByProvider().stream()
                     .map(ProviderRefund::amount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            warnings.add(
-                    "The payment provider has paid back %s %s already. Pay only the rest, %s %s. Then send \"understood\": true."
-                            .formatted(alreadyPaid, balance.currency(), balance.stillOwed(), balance.currency()));
+            String rest = balance.stillOwed().signum() > 0
+                    ? "Pay only the rest, %s %s.".formatted(balance.stillOwed(), balance.currency())
+                    : "Nothing is left to pay.";
+            warnings.add("The payment provider has paid back %s %s already. %s Then send \"understood\": true."
+                    .formatted(alreadyPaid, balance.currency(), rest));
             context.put("alreadyPaid", balance.money(alreadyPaid));
             context.put("rest", balance.money(balance.stillOwed()));
         }
