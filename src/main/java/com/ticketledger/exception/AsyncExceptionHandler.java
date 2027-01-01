@@ -19,12 +19,19 @@ public class AsyncExceptionHandler implements AsyncUncaughtExceptionHandler {
 
     @Override
     public void handleUncaughtException(Throwable ex, java.lang.reflect.Method method, Object... params) {
-        log.error(
-                "ASYNC FAILURE | Method: {} | Error: {} | Params: {}",
-                method.getName(),
-                ex.getMessage(),
-                Arrays.toString(params),
-                ex);
+        if (NoFreeConnection.caused(ex)) {
+            log.warn(
+                    "{} got no connection to the database, a job does it later: {}",
+                    method.getName(),
+                    NoFreeConnection.stateOfPool(ex));
+        } else {
+            log.error(
+                    "ASYNC FAILURE | Method: {} | Error: {} | Params: {}",
+                    method.getName(),
+                    ex.getMessage(),
+                    Arrays.toString(params),
+                    ex);
+        }
         meterRegistry
                 .counter(
                         "async.execution.failure",

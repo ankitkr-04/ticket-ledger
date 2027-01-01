@@ -2,6 +2,7 @@ package com.ticketledger.service.booking;
 
 import java.security.SecureRandom;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,8 +38,9 @@ public class TicketCodes {
     /** The caller holds the lock on the booking, which has its seats. A seat that has a code already keeps it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void giveTo(UUID bookingId) {
-        for (UUID seatId : bookingSeatRepository.findOwnedSeatIds(bookingId)) {
-            bookingSeatRepository.setTicketCode(bookingId, seatId, newCode());
-        }
+        UUID[] seats = bookingSeatRepository.findOwnedSeatIds(bookingId).toArray(UUID[]::new);
+        String[] codes =
+                Stream.generate(TicketCodes::newCode).limit(seats.length).toArray(String[]::new);
+        bookingSeatRepository.setTicketCodes(bookingId, seats, codes);
     }
 }

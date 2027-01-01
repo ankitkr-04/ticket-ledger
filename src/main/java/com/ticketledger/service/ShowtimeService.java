@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +54,12 @@ public class ShowtimeService {
 
     /** Not REPEATABLE_READ: its view would be older than the lock and miss holds that were made while we waited. */
     @Transactional
+    @Retryable(
+            includes = PessimisticLockingFailureException.class,
+            maxRetries = 3,
+            delay = 100,
+            jitter = 50,
+            multiplier = 2)
     public ShowtimePauseResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
         String requestHash =
                 CryptoUtil.sha256(String.join("|", "pause", adminId.toString(), showtimeId.toString(), reason));
@@ -61,6 +69,7 @@ public class ShowtimeService {
 
         log.info("Pausing showtime: {}", showtimeId);
 
+        showtimeRepository.queueAsAdmin(showtimeId);
         Showtime showtime = showtimeRepository
                 .findByIdWithLock(showtimeId)
                 .orElseThrow(
@@ -109,6 +118,12 @@ public class ShowtimeService {
      * one by one.
      */
     @Transactional
+    @Retryable(
+            includes = PessimisticLockingFailureException.class,
+            maxRetries = 3,
+            delay = 100,
+            jitter = 50,
+            multiplier = 2)
     public CancelledShowtimeResponse cancel(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
         String requestHash =
                 CryptoUtil.sha256(String.join("|", "cancel", adminId.toString(), showtimeId.toString(), reason));

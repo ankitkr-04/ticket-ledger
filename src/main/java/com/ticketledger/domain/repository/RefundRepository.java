@@ -92,25 +92,28 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     @Query("SELECT r FROM Refund r WHERE r.payment.id = :paymentId AND r.status <> RefundStatus.REFUSED")
     Optional<Refund> findNotRefusedOfPayment(@Param("paymentId") UUID paymentId);
 
-    /** 0 for those that are not finished, 1 for the others. */
-    String GROUP = """
-             (CASE WHEN r.status IN (RefundStatus.OPEN, RefundStatus.PENDING, RefundStatus.NEEDS_PERSON)
-              THEN 0 ELSE 1 END)
+    /** Written out and not as a parameter, so that PostgreSQL can use the index that holds only these. */
+    String UNFINISHED = " r.status IN (RefundStatus.OPEN, RefundStatus.PENDING, RefundStatus.NEEDS_PERSON) ";
+
+    /**
+     * Finds the IDs of the page first, which are all in one index. In one step PostgreSQL may go through the refunds of
+     * all theatres instead.
+     */
+    String PAGE_OF_THEATER = """
+            SELECT page FROM Refund page JOIN FETCH page.payment JOIN FETCH page.booking b
+            JOIN FETCH b.showtime s JOIN FETCH s.screen c JOIN FETCH c.theater
+            WHERE page.id IN (SELECT r.id FROM Refund r WHERE r.theater.id = :theaterId AND r.id < :before AND
             """;
 
-    /** By group and then the newest first, after the last one of the page before. */
-    @Query("""
-            SELECT r FROM Refund r JOIN FETCH r.payment JOIN FETCH r.booking b
-            JOIN FETCH b.showtime s JOIN FETCH s.screen c JOIN FETCH c.theater t
-            WHERE t.id = :theaterId AND
-            """ + GROUP + " IN :groups AND (" + GROUP + " > :lastGroup OR (" + GROUP
-            + " = :lastGroup AND r.id < :lastId)) ORDER BY " + GROUP + ", r.id DESC")
-    List<Refund> findPageOfTheater(
-            @Param("theaterId") UUID theaterId,
-            @Param("groups") Collection<Integer> groups,
-            @Param("lastGroup") int lastGroup,
-            @Param("lastId") UUID lastId,
-            Limit limit);
+    String NEWEST_FIRST = " ORDER BY r.id DESC LIMIT :count) ORDER BY page.id DESC";
+
+    @Query(PAGE_OF_THEATER + UNFINISHED + NEWEST_FIRST)
+    List<Refund> findUnfinishedOfTheater(
+            @Param("theaterId") UUID theaterId, @Param("before") UUID before, @Param("count") int count);
+
+    @Query(PAGE_OF_THEATER + " NOT (" + UNFINISHED + ")" + NEWEST_FIRST)
+    List<Refund> findFinishedOfTheater(
+            @Param("theaterId") UUID theaterId, @Param("before") UUID before, @Param("count") int count);
 
     /** Of all theatres, also hidden ones. */
     @Query("""
@@ -137,11 +140,7 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     List<UUID> findIdsByProviderTransactionId(
             @Param("provider") PaymentProvider provider, @Param("providerTransactionId") String providerTransactionId);
 
-    @Query("""
-            SELECT COUNT(r) > 0 FROM Refund r
-            WHERE r.booking.showtime.screen.theater.id = :theaterId
-              AND r.status IN (RefundStatus.OPEN, RefundStatus.PENDING, RefundStatus.NEEDS_PERSON)
-            """)
+    @Query("SELECT COUNT(r) > 0 FROM Refund r WHERE r.theater.id = :theaterId AND" + UNFINISHED)
     boolean existsUnfinishedInTheater(@Param("theaterId") UUID theaterId);
 
     long countByStatus(RefundStatus status);

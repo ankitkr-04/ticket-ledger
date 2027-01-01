@@ -15,6 +15,7 @@ import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.refund.RefundLedger;
 
 import lombok.RequiredArgsConstructor;
@@ -71,6 +72,7 @@ public class CancelledShowService {
             transactionTemplate.executeWithoutResult(status -> endIfWaiting(bookingId));
             return true;
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("Booking {} of a cancelled show was not ended and is tried again", bookingId, e);
             return false;
         }

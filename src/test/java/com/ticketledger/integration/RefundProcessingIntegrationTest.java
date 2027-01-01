@@ -712,8 +712,8 @@ class RefundProcessingIntegrationTest {
     @Test
     void databaseRefusesASecondRefundOfOnePayment() {
         Ticket ticket = refundWithUnclearAnswer();
-        String copy = "INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason,"
-                + " booking_status_before, provider_idempotency_key) SELECT booking_id, payment_id, amount, currency,"
+        String copy = "INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason,"
+                + " booking_status_before, provider_idempotency_key) SELECT theater_id, booking_id, payment_id, amount, currency,"
                 + " kind, reason, booking_status_before, 'another key' FROM refunds WHERE booking_id = ?";
 
         assertThat(catchThrowable(() -> jdbc.update(copy, ticket.bookingId())))

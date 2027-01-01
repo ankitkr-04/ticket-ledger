@@ -22,9 +22,18 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       pool-name: ticketledger
-      # No request waits longer for a lock. Set here and not as a query hint, because Hibernate hides the
-      # timeout behind a second error when it resets the hint in a failed transaction.
-      connection-init-sql: SET lock_timeout = '3s'
+      # Hikari counts in milliseconds and does not understand 5s. All connections stay open, because opening one while
+      # everybody waits is the slowest moment for it.
+      connection-timeout: 5000
+      validation-timeout: 2000
+      data-source-properties:
+        # No request waits longer than 3 s for a lock. Set here and not as a query hint, because Hibernate hides the
+        # timeout behind a second error when it resets the hint in a failed transaction. The second one frees the locks
+        # of a transaction that nobody goes on with. "options" inside DB_URL would replace both.
+        options: -c lock_timeout=3s -c idle_in_transaction_session_timeout=30s
+
+  # Otherwise Flyway keeps an idle transaction open for its lock, and PostgreSQL would end it in a migration of 30 s.
+  flyway.postgresql.transactional-lock: false
 
   jpa:
     open-in-view: false
@@ -64,6 +73,10 @@ management:
         add-additional-paths: true # /livez and /readyz on the port of the API.
 
 ticketledger:
+  job-lock: # If no connection is free to release it.
+    release-again-after: 1s
+    last-try-before-end: 10s # Of lock-at-most-for. Longer than connection-timeout and lock_timeout above together.
+
   jwt:
     secret: ${JWT_SECRET}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
@@ -127,6 +140,10 @@ ticketledger:
       privileged: # Admins and owners get a mail about every login.
         count: 20
         window: 24h
+    unchecked-tries: # No connection was free, neither for the check nor to take the counted try back.
+      attempts: 5 # Each can wait for the connection-timeout above. All together take less than a first-pause.
+      pause: 2s # Before each.
+      parallel: 50 # Each waits for a connection, like a request.
     forget-after: 24h # At least the longest window above.
     cleanup:
       interval: 1h
@@ -168,6 +185,7 @@ ticketledger:
     max-size: 64KB
     max-admin-size: 256KB # Below /admin/: a whole seat plan or price list in one request.
     max-webhook-size: 512KB
+    retry-after-busy: 5s # What we tell a client if all connections to the database are in use.
 
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:} # Empty: no browser on another origin may call the API.
@@ -180,7 +198,7 @@ ticketledger:
     shortest-hold: 5m
     longest-hold: 15m
     currency: INR
-    idempotency-key-ttl: 24h
+    idempotency-key-ttl: 24h # The job of retention deletes them afterwards.
     cleanup:
       interval: 1m
       safety-buffer: 30s # Covers late webhooks and clock differences before a hold is released.
@@ -285,6 +303,17 @@ ticketledger:
   dispute: # A customer asks the bank for the money back.
     remind-before: 3d # The deadline for our answer, if nobody has sent one.
     interval: 1h
+    lock-at-least-for: 30s
+    lock-at-most-for: 10m
+
+  retention: # How long old data is kept: a time with its unit, or never, which means that nothing is deleted.
+    ended-logins: 30d # After their end. The newest login of each user always stays. At least 1d.
+    provider-messages: 90d # One that comes again later is done a second time. At least 30d.
+    security-log: never # At least 1d.
+    admin-log: never # A refund that still runs stays in it. At least 1d.
+    interval: 1h
+    batch-size: 500 # Rows in one transaction.
+    time-budget: 1m # All jobs share one thread. What is left waits for the next run.
     lock-at-least-for: 30s
     lock-at-most-for: 10m
 

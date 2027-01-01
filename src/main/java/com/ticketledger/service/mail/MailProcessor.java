@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.mail.MailOutbox.Claim;
 
 import lombok.RequiredArgsConstructor;
@@ -24,8 +25,8 @@ public class MailProcessor {
     private final MailMetrics metrics;
 
     /**
-     * Does not throw: whatever goes wrong, the mail stays in the table and a job repeats it. If only the result cannot
-     * be saved, it is sent a second time.
+     * Throws only if the pool has no connection left, so that a job stops. Whatever goes wrong, the mail stays in the
+     * table and a job repeats it. If only the result cannot be saved, it is sent a second time.
      *
      * @return empty if there was nothing to send, or the database did not answer
      */
@@ -39,6 +40,7 @@ public class MailProcessor {
             outbox.record(mailId, result).ifPresent(metrics::countAttempt);
             return Optional.of(result);
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("Mail {} stays reserved until its lease ends", mailId, e);
             return Optional.empty();
         }

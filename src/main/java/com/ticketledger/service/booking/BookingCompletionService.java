@@ -14,6 +14,7 @@ import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
+import com.ticketledger.exception.NoFreeConnection;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +67,7 @@ public class BookingCompletionService {
         try {
             return Boolean.TRUE.equals(transactionTemplate.execute(status -> completeIfOver(bookingId)));
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("Booking {} was not completed and is tried again", bookingId, e);
             return false;
         }

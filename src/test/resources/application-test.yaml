@@ -1,5 +1,8 @@
 # Used only by @IntegrationTest. The database connection comes from PostgresTestConfiguration.
 # Nothing here reads the environment, so tests behave the same on every machine.
+spring:
+  datasource.hikari.leak-detection-threshold: 30000 # Warns about a connection that does not come back after 30 s.
+
 logging:
   level:
     "[com.ticketledger]": warn
@@ -19,6 +22,8 @@ ticketledger:
     email: ""
     password: ""
   login:
+    unchecked-tries:
+      pause: 100ms
     cleanup:
       lock-at-least-for: 0s
     leaked-passwords:
@@ -63,6 +68,9 @@ ticketledger:
     interval: 1h
     lock-at-least-for: 0s
   dispute:
+    interval: 24h
+    lock-at-least-for: 0s
+  retention:
     interval: 24h
     lock-at-least-for: 0s
   stripe:

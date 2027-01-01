@@ -29,6 +29,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
 @AutoConfigureRestTestClient
 @Import({
     PostgresTestConfiguration.class,
+    SqlOfThisThread.class,
     PaidBookings.class,
     RefundSteps.class,
     Logins.class,

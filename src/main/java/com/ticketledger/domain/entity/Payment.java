@@ -50,8 +50,8 @@ public class Payment extends BaseEntity {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
 
-    @Column(length = 3)
-    private String currency = "USD";
+    @Column(nullable = false, length = 3)
+    private String currency;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
@@ -62,7 +62,7 @@ public class Payment extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(columnDefinition = "payment_status")
+    @Column(nullable = false, columnDefinition = "payment_status")
     private PaymentStatus status = PaymentStatus.PENDING;
 
     @Column(name = "provider_transaction_id", length = 255)

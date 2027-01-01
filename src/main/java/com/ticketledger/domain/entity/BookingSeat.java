@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
+import com.ticketledger.domain.base.NewUntilSaved;
 import com.ticketledger.domain.key.BookingSeatId;
 
 import lombok.Getter;
@@ -21,7 +22,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class BookingSeat {
+public class BookingSeat extends NewUntilSaved<BookingSeatId> {
 
     @EmbeddedId
     private BookingSeatId id;
@@ -36,7 +37,7 @@ public class BookingSeat {
     @JoinColumn(name = "seat_id")
     private Seat seat;
 
-    @Column(name = "price_at_booking", precision = 10, scale = 2)
+    @Column(name = "price_at_booking", nullable = false, precision = 10, scale = 2)
     private BigDecimal priceAtBooking;
 
     /** Null while the booking has the seat. The database allows only one such row for each seat. */

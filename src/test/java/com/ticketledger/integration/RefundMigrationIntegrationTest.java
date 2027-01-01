@@ -101,13 +101,15 @@ class RefundMigrationIntegrationTest {
         Ticket ticket = bookings.ticket();
         jdbc.update(
                 """
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, provider_refund_id, settled_how, settled_by,
                                      settled_at, finished_at)
-                VALUES (?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', ?, 'key-1', ?, ?::varchar,
+                VALUES ((SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 250.00, 'INR', 'ADMIN', 'Reason', 'CONFIRMED', ?, 'key-1', ?, ?::varchar,
                         CASE WHEN ?::varchar IS NOT NULL THEN ?::uuid END,
                         CASE WHEN ?::varchar IS NOT NULL THEN now() END, %s)
                 """.formatted(finishedAt),
+                ticket.bookingId(),
                 ticket.bookingId(),
                 ticket.paymentId(),
                 status,

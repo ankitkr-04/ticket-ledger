@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import com.ticketledger.config.DisputeProperties;
 import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.repository.DisputeRepository;
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.dispute.DisputeEventHandler;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class DisputeScheduler {
             try {
                 disputeEventHandler.remind(id, before);
             } catch (RuntimeException e) {
+                NoFreeConnection.rethrow(e);
                 log.error("The reminder of dispute {} was not saved, the next run tries again", id, e);
             }
         }

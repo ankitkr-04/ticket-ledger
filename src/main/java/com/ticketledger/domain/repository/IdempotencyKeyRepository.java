@@ -28,8 +28,4 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
             @Param("userId") UUID userId,
             @Param("requestHash") String requestHash,
             @Param("expiresAt") Instant expiresAt);
-
-    @Modifying
-    @Query("DELETE FROM IdempotencyKey k WHERE k.expiresAt < :now")
-    int deleteExpiredKeys(@Param("now") Instant now);
 }

@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.RefundAnswer;
@@ -27,11 +28,15 @@ public class RefundProcessor {
     private final RefundLedger refundLedger;
     private final PaymentGateways gateways;
 
-    /** Does not throw: whatever goes wrong, the refund stays in the table and a job repeats it. */
+    /**
+     * Throws only if the pool has no connection left, so that a job stops. Whatever goes wrong, the refund stays in the
+     * table and a job repeats it.
+     */
     public void process(UUID refundId) {
         try {
             refundLedger.claim(refundId).ifPresent(claim -> refundLedger.record(refundId, ask(claim)));
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("Refund {} was not saved and will be repeated", refundId, e);
             postpone(refundId, e);
         }
@@ -53,7 +58,8 @@ public class RefundProcessor {
 
     /**
      * Asks whether a refund that was paid is still paid, because it can fail weeks later and the message can get lost.
-     * Only a clear "failed" changes anything. Never pays. Does not throw.
+     * Only a clear "failed" changes anything. Never pays. Throws only if the
+     * pool has no connection left.
      */
     public void lookAgain(UUID refundId) {
         try {
@@ -69,6 +75,7 @@ public class RefundProcessor {
                 refundLedger.endLook(refundId, !(answer instanceof Unclear));
             });
         } catch (RuntimeException e) {
+            NoFreeConnection.rethrow(e);
             log.error("The second look at refund {} was not saved and will be repeated", refundId, e);
         }
     }

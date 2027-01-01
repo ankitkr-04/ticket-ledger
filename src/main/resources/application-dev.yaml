@@ -1,4 +1,6 @@
 spring:
+  datasource.hikari.leak-detection-threshold: 30000 # Warns about a connection that does not come back after 30 s.
+
   # Hibernate starts in the background, so the application is ready sooner. A wrong entity or query is reported a
   # little later. Tests and production start in the strict order.
   data:

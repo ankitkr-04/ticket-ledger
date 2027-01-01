@@ -219,9 +219,10 @@ class TheaterIntegrationTest {
     void theaterStaysWhileCustomersWaitForTheirMoney(String refund, int answer) {
         showIsOver();
         jdbc.update("""
-                INSERT INTO refunds (booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key)
-                SELECT booking_id, id, amount, currency, 'ADMIN', 'Broken', 'CONFIRMED', ?, 'key' FROM payments
+                SELECT (SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = booking_id), booking_id, id, amount, currency, 'ADMIN', 'Broken', 'CONFIRMED', ?, 'key' FROM payments
                 """, refund);
 
         Answer deleted = api.delete(owner, OWNER_PATH + "/" + THEATER_B);

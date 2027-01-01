@@ -180,7 +180,7 @@ Two transactions that lock the same rows in a different order can wait for each 
 2. **Payment**, several of one booking sorted by ID
 3. **Booking**
 4. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
-5. **User**, only where a payment could become a ticket, with `FOR KEY SHARE`. It waits for somebody who deletes the account, but not for a login
+5. **User**, only where a payment could become a ticket, with `FOR SHARE`. It waits for somebody who deletes the account, and for a login of the same person. The weaker `FOR KEY SHARE` is not enough: PostgreSQL 19 can give it beside `FOR UPDATE` if a login was on the row just before
 6. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing, changing or cancelling the show in between
 7. **Seats**, sorted by ID
 
@@ -196,7 +196,7 @@ A **dispute** is locked after payment, booking and refund, and nothing after it.
 | The owner settles a refund by hand | Payment, booking, refund, seats |
 | A message about a dispute | Webhook event, payment, booking, refund, dispute |
 
-Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
+Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the queue of the show, the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
 
 **Work in a theatre** (`CinemaLocks`):
 
@@ -204,20 +204,23 @@ Creating a booking has no row to lock before the first one exists. So it locks i
 2. **Screen**
 3. **Seat types**, sorted by ID
 4. **Movie**
-5. **Showtime**, alone: it waits for all bookings that have begun, and stops others. So a show is either booked or moved, and a booking has all old prices or all new ones
-6. **Seats**, sorted by ID
+5. **Queue of the show**, directly before the showtime, see below
+6. **Showtime**, alone: it waits for all bookings that have begun, and stops others. So a show is either booked or moved, and a booking has all old prices or all new ones
+7. **Seats**, sorted by ID
 
-Bookings begin at the showtime, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
+**The queue** is a second lock for each show, and a fair one (`queueForBooking`, `queueAsAdmin`). PostgreSQL gives the shared lock on the showtime also to bookings that come while an admin waits, so at a very busy show the admin would wait as long as people book. New bookings share the queue and an admin takes it alone; whoever comes after the admin waits behind them. Payments, cancels and entries must not wait there: they have locked a booking already, and the admin may wait for it.
+
+Bookings begin at the queue, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
 
 Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 
-Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
+Pausing a showtime starts with its queue and the showtime, both alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two. The pause tries again by itself, and Stripe sends its message again.
 
-**Deleting an account** (`AccountDeletion`) locks the unused codes of the account, then the user with `FOR UPDATE`, and only then looks at the bookings. No booking and no ticket can be added until it ends: a payment takes the lock on the user from the list above, and a new booking has the same one through its idempotency key, because PostgreSQL locks a row that another one points to. Whoever comes second sees what the first one did: either the account stays because of the ticket, or the money goes back.
+**Deleting an account** (`AccountDeletion`) locks the unused codes of the account, then the user with `FOR UPDATE`, and only then looks at the bookings. This must be its first lock on the user, for the same reason. No booking and no ticket can be added until it ends: a payment takes the lock on the user from the list above, and a new booking has a weaker one through its idempotency key, because PostgreSQL locks a row that another one points to. Whoever comes second sees what the first one did: either the account stays because of the ticket, or the money goes back.
 
 And two rules that make the locks worth something:
 
 - **Lock first, then look.** A status that was read before the lock may be old.
 - **Never call Stripe or send email while seat rows are locked.** A slow answer would stop everybody who wants these seats. Publish an event and act after the commit instead. A mail is only [saved in the transaction](failure-recovery.md#while-a-mail-goes-out) and sent afterwards.
 
-PostgreSQL's `lock_timeout` of 3 seconds is set on each connection. A transaction that waits longer fails instead of hanging.
+PostgreSQL's `lock_timeout` of 3 seconds is set on each connection. A transaction that waits longer fails instead of hanging. Booking, pausing, cancelling a show and new prices then begin again, up to three times.

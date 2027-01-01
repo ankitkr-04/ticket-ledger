@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.ticketledger.config.RequestProperties;
 import com.ticketledger.service.context.BookingRequestContext;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final String LOCK_NOT_AVAILABLE = "55P03";
 
     private final BookingRequestContext requestContext;
+    private final RequestProperties properties;
 
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<Object> handleApplicationException(ApplicationException ex) {
@@ -56,18 +58,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         ResponseEntity<Object> answer = answer(ex.getErrorCode(), ex.getContext());
         Duration retryAfter = ex.getRetryAfter();
-        if (retryAfter == null) {
-            return answer;
-        }
-        return ResponseEntity.status(answer.getStatusCode())
-                .header(
-                        HttpHeaders.RETRY_AFTER,
-                        String.valueOf(retryAfter.plusMillis(999).toSeconds()))
-                .body(answer.getBody());
+        return retryAfter == null ? answer : withRetryAfter(answer, retryAfter);
     }
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<Object> handleAuthentication(AuthenticationException ex) {
+        // Spring Security puts every failure during a login into one of its own exceptions.
+        if (NoFreeConnection.caused(ex)) {
+            return handleNoFreeConnection(ex);
+        }
         log.debug("Login refused: {}", ex.getMessage());
         return answer(ErrorCode.UNAUTHORIZED);
     }
@@ -102,6 +101,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleAllUncaughtException(Exception ex, HttpServletRequest request) {
+        if (NoFreeConnection.caused(ex)) {
+            return handleNoFreeConnection(ex);
+        }
         log.error(
                 "Request {} {} {} failed",
                 requestContext.getRequestId(),
@@ -109,6 +111,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 request.getRequestURI(),
                 ex);
         return answer(ErrorCode.INTERNAL_ERROR);
+    }
+
+    private ResponseEntity<Object> handleNoFreeConnection(Exception ex) {
+        log.warn(
+                "Request {} got no connection to the database: {}",
+                requestContext.getRequestId(),
+                NoFreeConnection.stateOfPool(ex));
+        return withRetryAfter(answer(ErrorCode.SERVER_BUSY), properties.retryAfterBusy());
     }
 
     @Override
@@ -154,6 +164,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status)
                 .headers(headers)
                 .body(Problem.of(code, status, requestContext.getRequestId()));
+    }
+
+    private static ResponseEntity<Object> withRetryAfter(ResponseEntity<Object> answer, Duration retryAfter) {
+        return ResponseEntity.status(answer.getStatusCode())
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        String.valueOf(retryAfter.plusMillis(999).toSeconds()))
+                .body(answer.getBody());
     }
 
     private ResponseEntity<Object> answer(ErrorCode code) {

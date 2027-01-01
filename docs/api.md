@@ -145,6 +145,7 @@ Every error has the same body. It follows the standard [RFC 9457](https://www.rf
 - `context` is only there when it helps.
 - `INVALID_REQUEST` has `errors` instead, one entry for each problem: `{"field": "email", "message": "..."}`.
 - Every answer names its request in the header `X-Request-ID`. Show it to users who need support, because it is in our log.
+- **Every path can answer `503 SERVER_BUSY`**, when all connections to our database are in use. Wait as long as the header `Retry-After` says, a few seconds, and repeat, with the same `Idempotency-Key` if there is one.
 - A website can read the headers `ETag`, `Location`, `Retry-After` and `X-Request-ID`. A browser hides all others of ours.
 
 **Lists** look like `{"items": [...], "nextCursor": "..."}`, at most 100 items, the newest first. Cities are sorted by name, shows by their start, and the refunds of a theatre begin with those that are not finished. To get the next page, send `nextCursor` as the parameter `cursor`. On the last page it is left out.
@@ -254,7 +255,7 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`, except 
 | Wrong codes of an app, and wrong recovery codes, of one user | 5, then pauses that grow from 1 to 15 minutes |
 | Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6), and 5 while only the mails that are kept for codes are left of the day |
 
-`503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
+`503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once, or that no connection to our database was free; repeat after a moment. A password or code that we could not check does not count as a try.
 
 ## Your own account
 
@@ -355,7 +356,7 @@ Networks fail after the server has done the work. The key makes a repeat harmles
 2. Send the same key **and the same body** each time you retry.
 3. If the first request succeeded, you get its answer again and no second booking. The answer is the one from back then, so the status is `HELD` even if the booking was confirmed since.
 
-The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a request that failed, the key is still free and may be used again.
+The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a request that failed, the key is still free and may be used again. We keep the stored answer for 24 hours; the same key after that counts as a new request.
 
 ### What to do with an error
 
@@ -530,7 +531,9 @@ The answer to cancelling has the `showtime` and `waitingBookings`: how many held
 
 ### Repeating admin requests
 
-Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`.
+Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`. After 24 hours the first answer of a pause is gone, and the same key gets a 409.
+
+Pausing or cancelling a show, or giving it new prices, waits for customers who are booking at that moment. Normally that is less than a second. If somebody keeps the show locked, the answer comes after 13 to 25 seconds: `503 CONCURRENCY_FAILURE`, and nothing has changed. Repeat it.
 
 ### Looking up bookings, refunds and the log
 
@@ -645,7 +648,7 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused a refund or to open a payment, and nothing was paid |
 | 503 | `PAYMENT_PROVIDER_UNAVAILABLE` | Stripe gave no clear answer when a payment was opened or closed, or a refund was settled. Nothing has changed. Repeat. |
 | 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat, with the same key if there is one. |
-| 503 | `SERVER_BUSY`, `NO_MORE_MAILS_TODAY` | Too many passwords are checked at once; the mails of today are used up. `Retry-After` says how long to wait. |
+| 503 | `SERVER_BUSY`, `NO_MORE_MAILS_TODAY` | All connections to the database are in use, or too many passwords are checked at once; the mails of today are used up. `Retry-After` says how long to wait. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
 

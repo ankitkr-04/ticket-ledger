@@ -21,7 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public abstract class BaseEntity {
+public abstract class BaseEntity extends NewUntilSaved<UUID> {
 
     @Id
     private UUID id = Generators.timeBasedEpochGenerator().generate();

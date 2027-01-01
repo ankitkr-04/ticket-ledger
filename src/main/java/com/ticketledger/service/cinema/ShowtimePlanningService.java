@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -173,6 +175,12 @@ public class ShowtimePlanningService {
 
     /** Also while it is on sale. Bookings read the prices under a shared lock on the showtime, so each gets one list. */
     @Transactional
+    @Retryable(
+            includes = PessimisticLockingFailureException.class,
+            maxRetries = 3,
+            delay = 100,
+            jitter = 50,
+            multiplier = 2)
     public ShowtimeDetailsResponse changePrices(UUID showtimeId, ChangeShowtimePricesRequest request, UUID adminId) {
         Showtime showtime = locks.showtime(showtimeId);
         showtime.requireNotCancelled();

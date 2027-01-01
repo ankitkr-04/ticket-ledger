@@ -39,7 +39,7 @@ public class Booking extends BaseEntity {
     private Showtime showtime;
 
     @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "booking_status")
+    @Column(nullable = false, columnDefinition = "booking_status")
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private BookingStatus status = BookingStatus.HELD;
 

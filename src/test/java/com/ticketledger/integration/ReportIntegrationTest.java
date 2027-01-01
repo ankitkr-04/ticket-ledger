@@ -1,10 +1,13 @@
 package com.ticketledger.integration;
 
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.LongStream;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -31,6 +34,7 @@ import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
+import com.ticketledger.support.SqlOfThisThread;
 
 import tools.jackson.databind.JsonNode;
 
@@ -39,6 +43,7 @@ import tools.jackson.databind.JsonNode;
 @Sql("/sql/seed_test_data.sql")
 class ReportIntegrationTest {
 
+    private static final Pattern ROWS = Pattern.compile("actual rows=([0-9.]+)");
     private static final String THEATER = "01937b5c-a000-7000-8000-000000000001";
     private static final UUID OTHER_THEATER = UUID.fromString("01937b5c-a000-7000-8000-000000000002");
     private static final UUID SECOND_ADMIN = UUID.fromString("01937b5c-b111-7000-8000-000000000002");
@@ -226,8 +231,8 @@ class ReportIntegrationTest {
         refund(1, stuck, "LATE_PAYMENT", "NEEDS_PERSON", "No answer: java.net.SocketException: 10.0.0.1");
         refund(2, open, "ADMIN", "OPEN", null);
         refund(3, done, "ADMIN", "SUCCEEDED", null);
-        refund(4, foreign, "ADMIN", "OPEN", null);
         moveToOtherTheater(foreign);
+        refund(4, foreign, "ADMIN", "OPEN", null);
         jdbc.update("UPDATE refunds SET requested_by = ? WHERE kind = 'ADMIN'", SECOND_ADMIN);
         bookings.deleteCustomer(stuck);
         delete(SECOND_ADMIN);
@@ -354,6 +359,50 @@ class ReportIntegrationTest {
         assertThat(allPages(owner, OWNER_REFUNDS + "?", "/refund/refundId")).isEqualTo(newest);
         assertThat(allPages(owner, OWNER_REFUNDS + "?needsPerson=true&", "/refund/refundId"))
                 .isEqualTo(unfinishedFirst.subList(0, 125));
+    }
+
+    /** Of 40,000 refunds 36,000 belong to another theatre and are newer. With few, PostgreSQL rather reads all. */
+    @Test
+    void pageOfRefundsReadsNoOthers() {
+        manyRefundsOfTwoTheaters(bookings.ticket());
+        UUID theater = UUID.fromString(THEATER);
+
+        List<String> statements =
+                SqlOfThisThread.during(() -> refundReports.ofTheater(theater, null, "1_" + id(99999)));
+
+        List<Map<String, Object>> plan = jdbc.queryForList(
+                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) " + statements.getFirst(),
+                theater,
+                UUID.fromString(id(99999)),
+                101);
+        String text = plan.stream()
+                .map(line -> line.values().iterator().next().toString())
+                .collect(joining("\n"));
+        assertThat(text)
+                .contains("idx_refunds_theater_finished")
+                .doesNotContain("Seq Scan on refunds", "Seq Scan on bookings", "Rows Removed by Filter");
+        assertThat(ROWS.matcher(text)
+                        .results()
+                        .mapToDouble(found -> Double.parseDouble(found.group(1)))
+                        .max())
+                .as(text)
+                .hasValue(101);
+    }
+
+    private void manyRefundsOfTwoTheaters(Ticket ticket) {
+        jdbc.update("""
+                WITH charges AS (
+                    INSERT INTO payments (booking_id, amount, currency, provider, status, attempt_number)
+                    SELECT ?, 250, 'INR', 'STRIPE', 'SUCCESS', n + 1 FROM generate_series(1, 40000) n
+                    RETURNING id, attempt_number - 1 AS n)
+                INSERT INTO refunds (id, theater_id, booking_id, payment_id, amount, currency, kind, reason,
+                                     booking_status_before, status, provider_idempotency_key)
+                SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid,
+                       CASE WHEN n <= 4000 THEN ?::uuid ELSE ? END, ?, id, 250, 'INR', 'DUPLICATE_PAYMENT', 'Twice',
+                       'CONFIRMED', 'SUCCEEDED', 'key-' || n
+                FROM charges
+                """, ticket.bookingId(), THEATER, OTHER_THEATER, ticket.bookingId());
+        jdbc.execute("ANALYZE refunds");
     }
 
     @Test
@@ -532,11 +581,13 @@ class ReportIntegrationTest {
     private void refund(int number, UUID booking, UUID payment, String kind, String status, String lastError) {
         jdbc.update(
                 """
-                INSERT INTO refunds (id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (id, theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, next_attempt_at, provider_refund_id, last_error)
-                VALUES (?::uuid, ?, ?, 250, 'INR', ?, ?, 'CONFIRMED', ?, ?, now() + interval '1 day', ?, ?)
+                VALUES (?::uuid, (SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                         JOIN screens c ON c.id = s.screen_id WHERE b.id = ?), ?, ?, 250, 'INR', ?, ?, 'CONFIRMED', ?, ?, now() + interval '1 day', ?, ?)
                 """,
                 id(number),
+                booking,
                 booking,
                 payment,
                 kind,
@@ -554,14 +605,17 @@ class ReportIntegrationTest {
                     INSERT INTO payments (booking_id, amount, currency, provider, status, attempt_number)
                     SELECT ?, 250, 'INR', 'STRIPE', 'SUCCESS', n + 1 FROM generate_series(1, 250) n
                     RETURNING id, attempt_number - 1 AS n)
-                INSERT INTO refunds (id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
+                INSERT INTO refunds (id, theater_id, booking_id, payment_id, amount, currency, kind, reason, booking_status_before,
                                      status, provider_idempotency_key, next_attempt_at)
-                SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, ?, id, 250, 'INR',
+                SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid,
+                       (SELECT c.theater_id FROM bookings b JOIN showtimes s ON s.id = b.showtime_id
+                        JOIN screens c ON c.id = s.screen_id WHERE b.id = ?),
+                       ?, id, 250, 'INR',
                        'DUPLICATE_PAYMENT', 'Twice', 'CONFIRMED',
                        CASE WHEN n % 2 = 0 THEN 'NEEDS_PERSON' ELSE 'REFUSED' END, 'key-' || n,
                        now() + interval '1 day'
                 FROM charges
-                """, ticket.bookingId(), ticket.bookingId());
+                """, ticket.bookingId(), ticket.bookingId(), ticket.bookingId());
     }
 
     private void manyBookings() {

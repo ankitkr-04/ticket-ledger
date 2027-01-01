@@ -36,19 +36,23 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<UUID> lockAlsoIfDeleted(@Param("id") UUID id);
 
     /**
-     * For whoever deletes the account, on top of the usual lock. It waits for everybody who used
-     * {@link #lockAgainstDeleting}, and they wait for it. A new booking has that lock without asking: PostgreSQL takes
-     * it for each row that points to the user, and the first one is the idempotency key.
+     * For whoever deletes the account, instead of the usual lock. It waits for everybody who used
+     * {@link #lockAgainstDeleting}, and they wait for it. A new booking has {@code FOR KEY SHARE} without asking:
+     * PostgreSQL takes it for each row that points to the user, and the first one is the idempotency key.
+     *
+     * <p>It must be the first lock of the transaction on this row. PostgreSQL 19 can give {@code FOR KEY SHARE} beside
+     * this one if a weaker lock was on the row just before, and ours would always be such a weaker lock.
      */
     @Query(value = "SELECT id FROM users WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<UUID> lockForDeleting(@Param("id") UUID id);
 
     /**
-     * For whoever turns a payment into a ticket. Waits only for {@link #lockForDeleting}, not for a login or a
-     * new password. Look afterwards, in a query of its own, whether the account is deleted: this one can still see the
-     * old row.
+     * For whoever turns a payment into a ticket. Waits also for a login, because {@code FOR KEY SHARE}, which would
+     * not, can be given beside {@link #lockForDeleting}. Nobody who has locked a user waits for a payment, a booking or
+     * a seat. Look afterwards, in a query of its own, whether the account is deleted: this one can still see the old
+     * row.
      */
-    @Query(value = "SELECT id FROM users WHERE id = :id FOR KEY SHARE", nativeQuery = true)
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR SHARE", nativeQuery = true)
     Optional<UUID> lockAgainstDeleting(@Param("id") UUID id);
 
     boolean existsByRoleAndDisabledAtIsNull(UserRole role);
