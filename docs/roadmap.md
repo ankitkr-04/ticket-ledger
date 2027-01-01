@@ -53,5 +53,3 @@ The API is complete for its first version: from an empty theatre to a customer a
 **Housekeeping**
 
 - A deleted account keeps its name and email in the table `users`. Nothing removes them later.
-- Expired idempotency keys, sessions that are over and their refresh tokens are never deleted.
-- Old rows in `webhook_events` are never deleted.

@@ -180,7 +180,7 @@ Two transactions that lock the same rows in a different order can wait for each 
 2. **Payment**, several of one booking sorted by ID
 3. **Booking**
 4. **Refund**, when its result is saved. Reserving a refund for one attempt locks only this row and nothing after it.
-5. **User**, only where a payment could become a ticket, with `FOR KEY SHARE`. It waits for somebody who deletes the account, but not for a login
+5. **User**, only where a payment could become a ticket, with `FOR SHARE`. It waits for somebody who deletes the account, and for a login of the same person. The weaker `FOR KEY SHARE` is not enough: PostgreSQL 19 can give it beside `FOR UPDATE` if a login was on the row just before
 6. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing, changing or cancelling the show in between
 7. **Seats**, sorted by ID
 
@@ -211,13 +211,13 @@ Bookings begin at the showtime, so a change of a seat plan or a price list never
 
 Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 
-Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two, and Stripe or the admin repeats it.
+Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two. The pause tries again by itself, and Stripe sends its message again.
 
-**Deleting an account** (`AccountDeletion`) locks the unused codes of the account, then the user with `FOR UPDATE`, and only then looks at the bookings. No booking and no ticket can be added until it ends: a payment takes the lock on the user from the list above, and a new booking has the same one through its idempotency key, because PostgreSQL locks a row that another one points to. Whoever comes second sees what the first one did: either the account stays because of the ticket, or the money goes back.
+**Deleting an account** (`AccountDeletion`) locks the unused codes of the account, then the user with `FOR UPDATE`, and only then looks at the bookings. This must be its first lock on the user, for the same reason. No booking and no ticket can be added until it ends: a payment takes the lock on the user from the list above, and a new booking has a weaker one through its idempotency key, because PostgreSQL locks a row that another one points to. Whoever comes second sees what the first one did: either the account stays because of the ticket, or the money goes back.
 
 And two rules that make the locks worth something:
 
 - **Lock first, then look.** A status that was read before the lock may be old.
 - **Never call Stripe or send email while seat rows are locked.** A slow answer would stop everybody who wants these seats. Publish an event and act after the commit instead. A mail is only [saved in the transaction](failure-recovery.md#while-a-mail-goes-out) and sent afterwards.
 
-PostgreSQL's `lock_timeout` of 3 seconds is set on each connection. A transaction that waits longer fails instead of hanging.
+PostgreSQL's `lock_timeout` of 3 seconds is set on each connection. A transaction that waits longer fails instead of hanging. Booking, pausing, cancelling a show and new prices then begin again, up to three times.

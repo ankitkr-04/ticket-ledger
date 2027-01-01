@@ -49,6 +49,17 @@ Settings of payments are under `ticketledger.payment`. `provider` is who gets ea
 
 Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80): for a forgotten password, a new app, a new email, and the proof for an account that only uses Google. So strangers cannot use up the mails for forgotten passwords, and nobody those for bookings and alerts. The other way round, `reserved-for-codes` (20) is kept for codes however many other mails wait, and `reserved-for-new-people` (10) of these for new people. While only that part is left, one address gets 5 codes in 24 hours (`ticketledger.login.code-requests.from-reserve`). A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
+Settings of old data are under `ticketledger.retention`. Each is a time with its unit, such as `90d`, or the word `never`, which deletes nothing. An empty or mistyped value, or more than `36500d`, stops the start.
+
+| Setting | Default | What is deleted after this time |
+|---|---|---|
+| `ended-logins` | `30d` | Logins that are over, with their refresh tokens. The newest one of each user stays, because a login from a new device is noticed by comparing. |
+| `provider-messages` | `90d`, at least `30d` | The note that a message of Stripe is done. One that came again later would be worked on again. |
+| `security-log` | `never` | Entries of the [security log](#security-log) |
+| `admin-log` | `never` | Entries of the admin log. One about a refund that still runs stays. |
+
+Stored answers for idempotency keys are always deleted after `ticketledger.booking.idempotency-key-ttl` (24 hours).
+
 Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others count for all theatres. `check-in-opens` (60 minutes) says how long before the start the door opens; it closes at the end of the show. Three are limits: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer. `cancel-show` belongs to the job that ends the bookings of cancelled shows: `interval` (1 minute), `batch-size` (200 bookings in a run) and `time-budget` (1 minute). The job that completes bookings after the show has the same three under `ticketledger.booking.completion`.
 
 A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`).
@@ -57,11 +68,15 @@ Answers in JSON are compressed for clients that ask for it (`server.compression`
 
 All business settings are in [application.yaml](../src/main/resources/application.yaml) under `ticketledger`. Spring lets you override each one, for example with `TICKETLEDGER_BOOKING_HOLDDURATION=8m`. A currency with three decimals, such as KWD, stops the start, because the tables keep two.
 
-`./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each uses up to 20 database connections, so PostgreSQL's `max_connections` must fit.
+`./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each keeps 20 database connections open, so PostgreSQL's `max_connections` must fit.
+
+A request waits 5 seconds at most for a connection, then it gets `503 SERVER_BUSY`. Two limits are set on each connection: nobody waits longer than 3 seconds for a lock, and a transaction that does nothing for 30 seconds is ended. They are sent as `options` of the JDBC driver, so **do not put `options` into `DB_URL`**: it would replace both.
 
 ### Updating a database
 
 **Migration V23 deletes** all shows, seats, bookings, payments, refunds, stored answers for idempotency keys, and the entries of the admin log about bookings and shows. Accounts, rights, theatres, screens, movies, mails and `webhook_events` stay. It was written while there were only test data. If your database is older than V23 and holds something that you need, save it first. Afterwards each screen needs a seat plan and each theatre a price list. The time zone of theatres from before is set to `Asia/Kolkata`; the owner can change it.
+
+**Migration V30** stops, and changes nothing, if a booking, payment or user has no value where one is needed. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 2 seconds on a laptop.
 
 ### Stripe
 
@@ -83,8 +98,9 @@ Keep some money in the Stripe balance. If it is too low for a refund, the custom
 | | hour | Deletes mails 30 days after they were sent, and 90 days after they were given up. Mails about codes go after a day |
 | `OneTimeCodeScheduler` | hour | Deletes codes and registrations after 24 hours, and unfinished set-ups of apps and logins with Google |
 | `LoginAttemptScheduler` | hour | Deletes counters of login attempts after 24 hours |
+| `OldDataScheduler` | hour | Deletes [old data](#configuration) in small steps, for about a minute. The rest waits for the next run |
 
-Each runs on one server at a time and may safely run twice. Expired idempotency keys, sessions that are over, refresh tokens and the rows in `webhook_events` are not deleted yet, so these four tables grow. `security_events` and `admin_audit_log` keep everything too.
+Each runs on one server at a time and may safely run twice. `security_events` and `admin_audit_log` keep everything unless you set a time for them.
 
 ## Watching it
 
@@ -106,7 +122,7 @@ Metrics of our own, next to the usual ones of Spring Boot:
 
 `theater_id` is `global` if the theatre is not known. A booking that needed retries counts once.
 
-Also watch `hikaricp.connections.pending`. If it stays above zero, requests wait for a database connection, and virtual threads do not help against that.
+Also watch `hikaricp.connections.pending`. If it stays above zero, requests wait for a database connection, and virtual threads do not help against that. In the log, `got no connection to the database` comes with the number of connections in use and of those who wait. It looks the same if the database does not answer at all.
 
 To find a request, search the log for the `X-Request-ID` that the client got. Refused and failed requests are logged with it.
 
