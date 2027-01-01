@@ -69,6 +69,7 @@ public class ShowtimeService {
 
         log.info("Pausing showtime: {}", showtimeId);
 
+        showtimeRepository.queueAsAdmin(showtimeId);
         Showtime showtime = showtimeRepository
                 .findByIdWithLock(showtimeId)
                 .orElseThrow(

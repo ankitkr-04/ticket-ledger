@@ -28,7 +28,7 @@ import com.ticketledger.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Locks the rows of a cinema, always in this order: theatre, screen, seat types by ID, movie, showtime, seats by ID.
+ * Locks the rows of a cinema, always in this order: theatre, screen, seat types by ID, movie, queue of the showtime, showtime, seats by ID.
  * Whoever works below a theatre shares its lock, so that it cannot be hidden in the meantime. Bookings begin at the
  * showtime and never wait for the rows before it.
  *
@@ -99,6 +99,7 @@ public class CinemaLocks {
     /** Shares the lock on its theatre too. Waits for all bookings of this show that have begun, and stops new ones. */
     public Showtime showtime(UUID showtimeId) {
         shareTheaterOf(showtimeId);
+        showtimeRepository.queueAsAdmin(showtimeId);
         return visible(showtimeRepository.findByIdWithLock(showtimeId), ErrorCode.SHOWTIME_NOT_FOUND, showtimeId);
     }
 

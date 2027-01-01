@@ -105,7 +105,7 @@ class SavingIntegrationTest {
         List<String> ten = SqlOfThisThread.during(() -> book(seats("A", 10)));
 
         assertThat(ten).noneMatch(sql -> SEARCH_BY_ID.matcher(sql).matches());
-        assertSameNumber(ten, one, 17);
+        assertSameNumber(ten, one, 18);
     }
 
     @Test

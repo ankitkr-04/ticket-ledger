@@ -93,6 +93,8 @@ public class BookingCreationService {
         }
 
         bookingRepository.lockCustomerInShow(userId, request.showtimeId());
+        // After the lock above. The other way round, two requests of one customer and an admin could wait in a circle.
+        showtimeRepository.queueForBooking(request.showtimeId());
         Showtime showtime = lockBookableShowtime(request.showtimeId());
         requireSameStart(showtime, request.expected().startTime());
         requireNoUnpaidBooking(userId, showtime);

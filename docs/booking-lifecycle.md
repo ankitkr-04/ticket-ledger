@@ -196,7 +196,7 @@ A **dispute** is locked after payment, booking and refund, and nothing after it.
 | The owner settles a refund by hand | Payment, booking, refund, seats |
 | A message about a dispute | Webhook event, payment, booking, refund, dispute |
 
-Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
+Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the queue of the show, the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
 
 **Work in a theatre** (`CinemaLocks`):
 
@@ -204,10 +204,13 @@ Creating a booking has no row to lock before the first one exists. So it locks i
 2. **Screen**
 3. **Seat types**, sorted by ID
 4. **Movie**
-5. **Showtime**, alone: it waits for all bookings that have begun, and stops others. So a show is either booked or moved, and a booking has all old prices or all new ones
-6. **Seats**, sorted by ID
+5. **Queue of the show**, directly before the showtime, see below
+6. **Showtime**, alone: it waits for all bookings that have begun, and stops others. So a show is either booked or moved, and a booking has all old prices or all new ones
+7. **Seats**, sorted by ID
 
-Bookings begin at the showtime, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
+**The queue** is a second lock for each show, and a fair one (`queueForBooking`, `queueAsAdmin`). PostgreSQL gives the shared lock on the showtime also to bookings that come while an admin waits, so at a very busy show the admin would wait as long as people book. New bookings share the queue and an admin takes it alone; whoever comes after the admin waits behind them. Payments, cancels and entries must not wait there: they have locked a booking already, and the admin may wait for it.
+
+Bookings begin at the queue, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
 
 Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 

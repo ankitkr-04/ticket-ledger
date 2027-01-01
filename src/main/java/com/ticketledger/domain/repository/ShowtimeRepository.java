@@ -38,6 +38,26 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, UUID> {
     @Query("SELECT s FROM Showtime s WHERE s.id = :id")
     Optional<Showtime> findByIdWithSharedLock(@Param("id") UUID id);
 
+    /**
+     * For a new booking, before it shares the lock of the showtime, until the transaction ends. That lock alone is not
+     * fair: PostgreSQL gives it to further bookings while an admin waits, who then waits as long as people book. Here
+     * whoever comes after the admin waits behind them.
+     *
+     * <p>Only for new bookings. Whoever has locked a booking must not wait here, because the admin may wait for it.
+     *
+     * @return always 1
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock_shared(1, hashtext(CAST(:id AS text)))", nativeQuery = true)
+    int queueForBooking(@Param("id") UUID id);
+
+    /**
+     * For whoever takes the lock of the showtime alone, directly before it.
+     *
+     * @return always 1
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(1, hashtext(CAST(:id AS text)))", nativeQuery = true)
+    int queueAsAdmin(@Param("id") UUID id);
+
     /** Coming or still running, and customers can know of it. */
     @Query("""
             SELECT COUNT(s) > 0 FROM Showtime s

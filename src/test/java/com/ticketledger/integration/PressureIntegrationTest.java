@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.sql.DataSource;
 
@@ -228,6 +230,21 @@ class PressureIntegrationTest {
                 .isZero();
     }
 
+    /** PostgreSQL lets a booking share the row of the show, also while an admin waits for it. So many could starve them. */
+    @Test
+    void bookingThatComesAfterAnAdminWaitsBehindThem() throws Exception {
+        var cinema = new Cinema(client, jdbc, logins);
+        String paused = cinema.onSale(inDays(1));
+        String cancelled = cinema.onSale(inDays(2));
+
+        assertThat(bookedWhileAnAdminWaits(cinema, paused, () -> pause(cinema, paused)))
+                .isEqualTo("SHOWTIME_CLOSED");
+        assertThat(bookedWhileAnAdminWaits(cinema, cancelled, () -> cinema.cancel(cancelled, "Projector")))
+                .isEqualTo("SHOWTIME_CLOSED");
+        assertThat(cinema.seatsThatAreNotFree(paused)).isEmpty();
+        assertThat(cinema.seatsThatAreNotFree(cancelled)).isEmpty();
+    }
+
     /** Flyway waits on a second connection while a migration runs. */
     @Test
     void migrationMayTakeLongerThanAnIdleTransaction() {
@@ -248,6 +265,22 @@ class PressureIntegrationTest {
         } finally {
             jdbc.execute("DROP DATABASE slow_migration WITH (FORCE)");
         }
+    }
+
+    /** @return the code of the booking, which begins while another one is under way and the admin waits for that */
+    private String bookedWhileAnAdminWaits(Cinema cinema, String show, Callable<Answer> admin) throws Exception {
+        return Unfinished.keptFor(Duration.ofSeconds(2), dataSource, "SELECT id FROM showtimes FOR SHARE", () -> {
+            try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                Future<Answer> change = executor.submit(admin);
+                Awaitility.await()
+                        .until(() -> jdbc.queryForObject(
+                                "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+                                Boolean.class));
+                Answer booking = cinema.book(show, "A1");
+                assertThat(change.get().status()).isEqualTo(200);
+                return String.valueOf(booking.code());
+            }
+        });
     }
 
     private static Answer pause(Cinema cinema, String show) {
