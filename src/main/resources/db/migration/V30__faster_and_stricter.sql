@@ -56,6 +56,12 @@ CREATE INDEX idx_refunds_theater_unfinished ON refunds (theater_id, id)
 CREATE INDEX idx_refunds_theater_finished ON refunds (theater_id, id)
     WHERE status NOT IN ('OPEN', 'PENDING', 'NEEDS_PERSON');
 
+-- ---------- Old data ----------
+
+-- The job that deletes looks here every hour and mostly finds nothing.
+CREATE INDEX idx_sessions_end ON sessions (LEAST(revoked_at, expires_at), id);
+CREATE INDEX idx_webhook_events_received ON webhook_events (received_at, id);
+
 -- ---------- Indexes that only cost time ----------
 
 DROP INDEX idx_booking_seats_booking; -- The primary key begins with the booking.
@@ -64,7 +70,8 @@ DROP INDEX idx_theaters_name_city; -- The same as the unique idx_theaters_name_c
 DROP INDEX idx_audit_idempotency; -- The column is unique already, with admin_audit_log_idempotency_key_key.
 DROP INDEX idx_screens_theater; -- The unique idx_screens_name_theater_active begins with the theatre.
 DROP INDEX idx_seats_version; -- The primary key finds the one row.
--- We only look for rows where these are NULL, which are nearly all. Other indexes leave the rest out.
+-- No query looks for rows where these are set. Those that look for NULL have uq_admin_theater_active,
+-- idx_admin_access_theater and the indexes of names.
 DROP INDEX idx_admin_access_revoked;
 DROP INDEX idx_theaters_deleted;
 DROP INDEX idx_screens_deleted;

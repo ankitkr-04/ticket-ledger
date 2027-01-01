@@ -32,13 +32,17 @@ public class IdempotencyService {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lock(UUID key, UUID userId, String requestHash) {
         Instant expiresAt = Instant.now().plus(bookingProperties.idempotencyKeyTtl());
-        if (repository.insertIfAbsent(key, userId, requestHash, expiresAt) == 1) {
-            return true;
+        while (repository.insertIfAbsent(key, userId, requestHash, expiresAt) == 0) {
+            Optional<IdempotencyKey> stored = repository.findById(key);
+            // Empty: the key was so old that the job has deleted it a moment ago, so this request is the first one.
+            if (stored.isPresent()) {
+                if (!requestHash.equals(stored.get().getRequestHash())) {
+                    throw new ApplicationException(ErrorCode.IDEMPOTENCY_CONFLICT);
+                }
+                return false;
+            }
         }
-        if (!requestHash.equals(repository.findById(key).orElseThrow().getRequestHash())) {
-            throw new ApplicationException(ErrorCode.IDEMPOTENCY_CONFLICT);
-        }
-        return false;
+        return true;
     }
 
     public Optional<IdempotencyKey> findKey(UUID key) {

@@ -180,7 +180,7 @@ ticketledger:
     shortest-hold: 5m
     longest-hold: 15m
     currency: INR
-    idempotency-key-ttl: 24h
+    idempotency-key-ttl: 24h # The job of retention deletes them afterwards.
     cleanup:
       interval: 1m
       safety-buffer: 30s # Covers late webhooks and clock differences before a hold is released.
@@ -285,6 +285,17 @@ ticketledger:
   dispute: # A customer asks the bank for the money back.
     remind-before: 3d # The deadline for our answer, if nobody has sent one.
     interval: 1h
+    lock-at-least-for: 30s
+    lock-at-most-for: 10m
+
+  retention: # How long old data is kept: a time with its unit, or never, which means that nothing is deleted.
+    ended-logins: 30d # After their end. The newest login of each user always stays. At least 1d.
+    provider-messages: 90d # One that comes again later is done a second time. At least 30d.
+    security-log: never # At least 1d.
+    admin-log: never # A refund that still runs stays in it. At least 1d.
+    interval: 1h
+    batch-size: 500 # Rows in one transaction.
+    time-budget: 1m # All jobs share one thread. What is left waits for the next run.
     lock-at-least-for: 30s
     lock-at-most-for: 10m
 
