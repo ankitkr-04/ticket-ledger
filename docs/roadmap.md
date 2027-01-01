@@ -16,8 +16,9 @@ The API is complete for its first version: from an empty theatre to a customer a
 **Money and seats**
 
 - Customers can cancel only a whole booking, not single seats of it.
-- If a refund fails after it had succeeded and Stripe's message about it never reaches us, nobody notices.
-- Chargebacks are not noticed, because we do not listen to Stripe's messages about disputes.
+- Disputes at the bank are only watched. The evidence has to be sent in Stripe's dashboard, and the ticket stays valid, also if the money is lost.
+- When a show is cancelled, the mail promises the money back also to a customer who disputes the payment.
+- If a refund was paid in several parts, we notice only for the biggest one that it failed later, unless Stripe tells us.
 
 **Tickets**
 
@@ -46,7 +47,7 @@ The API is complete for its first version: from an empty theatre to a customer a
 **Mails**
 
 - All people share the mails of a day. Somebody with two networks, or with about five accounts, can still use up most of them. Then nobody can register or reset a password until 00:00 UTC, and confirmations wait for the next day.
-- When a big show is cancelled, its mails can take more than a day, and [some can be given up](operations.md#a-big-show-is-cancelled).
+- When a big show is cancelled, its mails can take [several days](operations.md#a-big-show-is-cancelled).
 - We do not learn whether a mail arrived. A mail that comes back is only seen at the mail service.
 
 **Housekeeping**

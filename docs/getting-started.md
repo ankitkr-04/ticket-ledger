@@ -167,7 +167,7 @@ There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli
 
    ```sh
    stripe listen --latest \
-     --events=payment_intent.succeeded,payment_intent.payment_failed,refund.created,refund.updated,refund.failed \
+     --events=payment_intent.succeeded,payment_intent.payment_failed,refund.created,refund.updated,refund.failed,charge.dispute.created,charge.dispute.updated,charge.dispute.closed,charge.dispute.funds_withdrawn,charge.dispute.funds_reinstated \
      --forward-to localhost:8080/api/v1/webhooks/stripe
    ```
 
@@ -178,7 +178,7 @@ There is no frontend yet, so the [Stripe CLI](https://docs.stripe.com/stripe-cli
    stripe payment_intents confirm <pi_...> --payment-method pm_card_visa
    ```
 
-The booking is now `CONFIRMED`: read it with `GET $A/bookings/$BOOKING`. The mail about the ticket is in the mailbox. `GET $A/bookings/$BOOKING/tickets` has the code of each seat, and an admin lets somebody in with it from one hour before the start: `POST $A/admin/theaters/$THEATER/check-ins` with `{"code": "..."}`. The same `cancel` as above now pays the money back, because the show is more than 3 hours away; read the booking again to see `REFUNDED`. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes.
+The booking is now `CONFIRMED`: read it with `GET $A/bookings/$BOOKING`. The mail about the ticket is in the mailbox. `GET $A/bookings/$BOOKING/tickets` has the code of each seat, and an admin lets somebody in with it from one hour before the start: `POST $A/admin/theaters/$THEATER/check-ins` with `{"code": "..."}`. The same `cancel` as above now pays the money back, because the show is more than 3 hours away; read the booking again to see `REFUNDED`. `pm_card_chargeDeclinedInsufficientFunds` is declined, and the refund of a payment with `pm_card_refundFail` fails after about two minutes. `pm_card_createDispute` is paid and then disputed at the bank: the owner gets an alert, and `GET $A/owner/disputes` lists it.
 
 Stripe refuses very small amounts, about 0.50 USD for an account that is paid out in USD. That is why no price can be below 50.00 INR. If your account needs more, raise `ticketledger.payment.minimum-amount`.
 

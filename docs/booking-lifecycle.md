@@ -134,7 +134,7 @@ stateDiagram-v2
     REFUND_INITIATED --> CONFIRMED: Stripe refused
     REFUND_INITIATED --> COMPLETED: Stripe refused, and it was completed before
     REFUND_INITIATED --> REFUND_FAILED: unclear for a day, or refused after the show began or was cancelled
-    REFUNDED --> REFUND_REQUIRED_MANUAL: the money came back to us
+    REFUNDED --> REFUND_REQUIRED_MANUAL: the money came back to us, or a dispute is won after all
     REFUND_FAILED --> REFUNDED: a person paid it back
     REFUND_REQUIRED_MANUAL --> REFUNDED: a person paid it back
     CONFIRMED --> CANCELLED: not used
@@ -164,8 +164,9 @@ A ticket that its customer cancels never becomes `CANCELLED`; that state is only
 
 ## States of the others
 
-- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, `REFUNDED` becomes `SUCCESS` again. `FAILED` is not the end, because the customer can try again; only `closed_at` says that no money can come any more.
+- **Payment:** `PENDING`, then `SUCCESS` or `FAILED`, then `REFUNDED`. A later message about the payment never takes a `SUCCESS` back. If a refund comes back to us, or the dispute that closed it is won, `REFUNDED` becomes `SUCCESS` again. `FAILED` is not the end, because the customer can try again; only `closed_at` says that no money can come any more.
 - **Refund:** a row of its own in `refunds`, see [failure recovery](failure-recovery.md#while-money-goes-back).
+- **Dispute:** open until it is `WON`, `LOST`, `PREVENTED` or `INQUIRY_CLOSED`, and none of these is final: a lost one can still be won. It changes no booking, except that a finished refund [waits for a person again](failure-recovery.md#while-a-customer-disputes-a-payment).
 - **Showtime:** `DRAFT`, then `ACTIVE`, which can change to `PAUSED` and back. Only admins see a draft. A draft or a paused show goes on sale when each of its seat types has a price and it has not begun. `CANCELLED` is final: an active or paused show can get there until its end, and then nothing about it changes any more, but its screen is free for another show. A draft is deleted instead. Only an active showtime that has not begun can be booked. Its movie and its start can change only while there is no booking, not even one that has ended, because a late payment must find the show that the customer chose. It cannot be paused while tickets are sold, or while the refund of a ticket is running or needs a person (`REFUND_FAILED`): the ticket can be valid again, and its seats are still sold.
 - **Seat:** `AVAILABLE`, `HELD` and `SOLD` follow the booking. An admin can make a free seat `BLOCKED` and free again. A blocked seat belongs to no booking, and customers see it as sold. If its former customer pays late, they get the money back, and it stays blocked.
 
@@ -183,6 +184,8 @@ Two transactions that lock the same rows in a different order can wait for each 
 6. **Showtime**, shared: many bookings hold this lock together, and it only keeps an admin from pausing, changing or cancelling the show in between
 7. **Seats**, sorted by ID
 
+A **dispute** is locked after payment, booking and refund, and nothing after it. Whoever holds the payment can rely on its disputes, because each new or changed one waits for the payment.
+
 | Who | Locks |
 |---|---|
 | Somebody comes in | Booking, showtime (shared), then the row of this ticket in `booking_seats`. So an entry and a refund come one after the other, and the show is not cancelled in between |
@@ -191,6 +194,7 @@ Two transactions that lock the same rows in a different order can wait for each 
 | Stripe refuses a refund | Payment, booking, refund, showtime (shared), so that the show cannot be cancelled while the ticket becomes valid again |
 | The job ends a booking of a cancelled show | Payment, booking, seats. It need not lock the show, because its state is final |
 | The owner settles a refund by hand | Payment, booking, refund, seats |
+| A message about a dispute | Webhook event, payment, booking, refund, dispute |
 
 Creating a booking has no row to lock before the first one exists. So it locks its idempotency key, then a number made of the customer and the show (`pg_advisory_xact_lock`), then the showtime and the seats. Two requests of one customer for one show come one after the other, and the second one finds the booking of the first. The unique index `uq_bookings_one_hold` would refuse it anyway.
 
