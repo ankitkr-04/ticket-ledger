@@ -152,7 +152,10 @@ class StricterTablesMigrationIntegrationTest {
                         "idx_seats_version",
                         "idx_admin_access_revoked",
                         "idx_theaters_deleted",
-                        "idx_screens_deleted")
+                        "idx_screens_deleted",
+                        "idx_movies_deleted",
+                        "idx_showtimes_deleted",
+                        "idx_users_deleted")
                 .contains(
                         "booking_seats_pkey",
                         "uq_payments_booking_attempt",

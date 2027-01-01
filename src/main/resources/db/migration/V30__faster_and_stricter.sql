@@ -70,8 +70,10 @@ DROP INDEX idx_theaters_name_city; -- The same as the unique idx_theaters_name_c
 DROP INDEX idx_audit_idempotency; -- The column is unique already, with admin_audit_log_idempotency_key_key.
 DROP INDEX idx_screens_theater; -- The unique idx_screens_name_theater_active begins with the theatre.
 DROP INDEX idx_seats_version; -- The primary key finds the one row.
--- No query looks for rows where these are set. Those that look for NULL have uq_admin_theater_active,
--- idx_admin_access_theater and the indexes of names.
+-- No query looks for rows where these are set. Nearly all rows have NULL, so an index on it finds nothing faster.
 DROP INDEX idx_admin_access_revoked;
 DROP INDEX idx_theaters_deleted;
 DROP INDEX idx_screens_deleted;
+DROP INDEX idx_movies_deleted;
+DROP INDEX idx_showtimes_deleted;
+DROP INDEX idx_users_deleted;
