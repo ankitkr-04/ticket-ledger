@@ -26,8 +26,7 @@ public class MailProcessor {
 
     /**
      * Throws only if the pool has no connection left, so that a job stops. Whatever goes wrong, the mail stays in the
-     * table and a job repeats it. If only the result cannot
-     * be saved, it is sent a second time.
+     * table and a job repeats it. If only the result cannot be saved, it is sent a second time.
      *
      * @return empty if there was nothing to send, or the database did not answer
      */

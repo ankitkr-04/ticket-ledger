@@ -76,6 +76,11 @@ class PressureIntegrationTest {
         assertThat(jdbc.queryForObject("SHOW lock_timeout", String.class)).isEqualTo("3s");
         assertThat(jdbc.queryForObject("SHOW idle_in_transaction_session_timeout", String.class))
                 .isEqualTo("30s");
+        var pool = (HikariDataSource) dataSource;
+        assertThat(pool.getConnectionTimeout()).isEqualTo(5_000);
+        assertThat(pool.getValidationTimeout()).isEqualTo(2_000);
+        assertThat(pool.getLeakDetectionThreshold()).isEqualTo(30_000);
+        assertThat(pool.getMinimumIdle()).isEqualTo(pool.getMaximumPoolSize());
     }
 
     @Test
