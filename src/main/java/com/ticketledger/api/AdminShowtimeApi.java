@@ -43,7 +43,7 @@ public interface AdminShowtimeApi {
 
     String NO_ACCESS = "the showtime is unknown, or in a theatre where you have no access";
 
-    String LOCKED = "the showtime stayed locked through four tries, about 13 seconds; try again";
+    String LOCKED = "the showtime stayed locked through four tries, 13 to 25 seconds; try again";
 
     @Operation(
             summary = "Start or pause the sale of a showtime",

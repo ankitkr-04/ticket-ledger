@@ -533,7 +533,7 @@ The answer to cancelling has the `showtime` and `waitingBookings`: how many held
 
 Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`. After 24 hours the first answer of a pause is gone, and the same key gets a 409.
 
-Pausing or cancelling a show, or giving it new prices, waits for customers who are booking at that moment. On a busy show this can take about 13 seconds. Then the answer is `503 CONCURRENCY_FAILURE`, and nothing has changed: repeat it.
+Pausing or cancelling a show, or giving it new prices, waits for customers who are booking at that moment. Normally that is less than a second. If somebody keeps the show locked, the answer comes after 13 to 25 seconds: `503 CONCURRENCY_FAILURE`, and nothing has changed. Repeat it.
 
 ### Looking up bookings, refunds and the log
 

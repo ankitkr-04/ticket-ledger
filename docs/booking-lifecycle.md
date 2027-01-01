@@ -214,7 +214,7 @@ Bookings begin at the queue, so a change of a seat plan or a price list never ma
 
 Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 
-Pausing a showtime starts with the showtime, now alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two. The pause tries again by itself, and Stripe sends its message again.
+Pausing a showtime starts with its queue and the showtime, both alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two. The pause tries again by itself, and Stripe sends its message again.
 
 **Deleting an account** (`AccountDeletion`) locks the unused codes of the account, then the user with `FOR UPDATE`, and only then looks at the bookings. This must be its first lock on the user, for the same reason. No booking and no ticket can be added until it ends: a payment takes the lock on the user from the list above, and a new booking has a weaker one through its idempotency key, because PostgreSQL locks a row that another one points to. Whoever comes second sees what the first one did: either the account stays because of the ticket, or the money goes back.
 

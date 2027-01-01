@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
@@ -245,6 +246,27 @@ class PressureIntegrationTest {
         assertThat(cinema.seatsThatAreNotFree(cancelled)).isEmpty();
     }
 
+    /** Otherwise it, the other request and an admin in the queue between them would wait in a circle. */
+    @Test
+    void requestThatWaitsForAnotherOneOfItsCustomerIsNotInTheQueueYet() throws Exception {
+        var cinema = new Cinema(client, jdbc, logins);
+        String show = cinema.onSale(inDays(1));
+        String customer =
+                jdbc.queryForObject("SELECT id::text FROM users WHERE email = 'customer@example.com'", String.class);
+        String otherRequest =
+                "SELECT pg_advisory_xact_lock(hashtextextended('%s' || '%s', 0))".formatted(customer, show);
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Answer> booking = Unfinished.change(dataSource, otherRequest, 2, () -> {
+                Future<Answer> waiting = executor.submit(() -> cinema.book(show, "A1"));
+                Awaitility.await().until(() -> Unfinished.waitingForALock(jdbc) == 1);
+                assertThat(pause(cinema, show).status()).isEqualTo(200);
+                return waiting;
+            });
+            assertThat(booking.get().code()).isEqualTo("SHOWTIME_CLOSED");
+        }
+    }
+
     /** Flyway waits on a second connection while a migration runs. */
     @Test
     void migrationMayTakeLongerThanAnIdleTransaction() {
@@ -269,18 +291,17 @@ class PressureIntegrationTest {
 
     /** @return the code of the booking, which begins while another one is under way and the admin waits for that */
     private String bookedWhileAnAdminWaits(Cinema cinema, String show, Callable<Answer> admin) throws Exception {
-        return Unfinished.keptFor(Duration.ofSeconds(2), dataSource, "SELECT id FROM showtimes FOR SHARE", () -> {
-            try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                Future<Answer> change = executor.submit(admin);
-                Awaitility.await()
-                        .until(() -> jdbc.queryForObject(
-                                "SELECT count(*) > 0 FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
-                                Boolean.class));
-                Answer booking = cinema.book(show, "A1");
-                assertThat(change.get().status()).isEqualTo(200);
-                return String.valueOf(booking.code());
-            }
-        });
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var change = new AtomicReference<Future<Answer>>();
+            // The other booking ends as soon as this one waits too, or has its answer.
+            Answer booking = Unfinished.change(dataSource, "SELECT id FROM showtimes FOR SHARE", 2, () -> {
+                change.set(executor.submit(admin));
+                Awaitility.await().until(() -> Unfinished.waitingForALock(jdbc) == 1);
+                return cinema.book(show, "A1");
+            });
+            assertThat(change.get().get().status()).isEqualTo(200);
+            return String.valueOf(booking.code());
+        }
     }
 
     private static Answer pause(Cinema cinema, String show) {

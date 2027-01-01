@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * Locks the rows of a cinema, always in this order: theatre, screen, seat types by ID, movie, queue of the showtime, showtime, seats by ID.
  * Whoever works below a theatre shares its lock, so that it cannot be hidden in the meantime. Bookings begin at the
- * showtime and never wait for the rows before it.
+ * queue and never wait for the rows before it.
  *
  * <p>What was hidden while we waited is not found.
  */
