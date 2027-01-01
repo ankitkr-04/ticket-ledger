@@ -357,6 +357,9 @@ class AccountDeletionIntegrationTest {
         assertThat(bookings.bookingStatus(late)).isEqualTo("CONFIRMED");
         assertThat(count("users WHERE deleted_at IS NOT NULL")).isEqualTo(1);
         assertThat(locksOnUser(ofPayment)).containsExactly("FOR SHARE");
+        assertThat(ofPayment)
+                .as("two payments share this lock, so each would wait for the other before a change")
+                .noneMatch(sql -> sql.toLowerCase(Locale.ROOT).contains("update users"));
         assertThat(locksOnUser(ofDeletion)).first().isEqualTo("FOR UPDATE");
     }
 
