@@ -255,7 +255,7 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`, except 
 | Wrong codes of an app, and wrong recovery codes, of one user | 5, then pauses that grow from 1 to 15 minutes |
 | Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6), and 5 while only the mails that are kept for codes are left of the day |
 
-`503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once; repeat after a moment.
+`503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once, or that no connection to our database was free; repeat after a moment. A password or code that we could not check does not count as a try.
 
 ## Your own account
 

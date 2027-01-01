@@ -49,7 +49,7 @@ Settings of payments are under `ticketledger.payment`. `provider` is who gets ea
 
 Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80): for a forgotten password, a new app, a new email, and the proof for an account that only uses Google. So strangers cannot use up the mails for forgotten passwords, and nobody those for bookings and alerts. The other way round, `reserved-for-codes` (20) is kept for codes however many other mails wait, and `reserved-for-new-people` (10) of these for new people. While only that part is left, one address gets 5 codes in 24 hours (`ticketledger.login.code-requests.from-reserve`). A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
-Settings of old data are under `ticketledger.retention`. Each is a time with its unit, such as `90d`, or the word `never`, which deletes nothing. An empty or mistyped value stops the start.
+Settings of old data are under `ticketledger.retention`. Each is a time with its unit, such as `90d`, or the word `never`, which deletes nothing. An empty or mistyped value, or more than `36500d`, stops the start.
 
 | Setting | Default | What is deleted after this time |
 |---|---|---|

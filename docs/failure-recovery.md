@@ -213,7 +213,7 @@ A code is made in the moment in which its mail goes out, and only a hash of it i
 | Several servers run the same job | A lock in the table `shedlock` lets one of them work. |
 | A server dies while it runs a job | The lock ends after 10 minutes at most, and another server takes over. |
 | All connections to the database are in use | After 5 seconds the request gets 503 with `Retry-After`. Stripe sends its message again. |
-| ... while a job runs | The job stops, because every further row would wait in vain. Its next run goes on. |
+| ... while a job runs | The job stops, because every further row would wait in vain. Its next run goes on. If its lock cannot be released either, it is tried again each second. Only if no connection becomes free until the lock ends by itself, after 10 minutes, the runs until then do nothing, and the log says so. |
 | ... after Stripe has answered | The answer cannot be saved. The jobs ask Stripe again how it stands before they do anything. |
 | A server hangs in the middle of a transaction | PostgreSQL ends the transaction after 30 seconds, and its locks are free. |
 
