@@ -37,7 +37,9 @@ class RetentionPropertiesTest {
         "provider-messages, 30d",
         "provider-messages, never",
         "security-log, 24h",
-        "admin-log, 365d"
+        "admin-log, 365d",
+        "admin-log, 36500d",
+        "admin-log, 876000h"
     })
     void aTimeOrNeverIsAllowed(String setting, String value) {
         start.withPropertyValues("ticketledger.retention." + setting + "=" + value)
@@ -58,6 +60,10 @@ class RetentionPropertiesTest {
                 "ended-logins, 23h, must be at least 1d",
                 "security-log, 0d, must be at least 1d",
                 "admin-log, 59m, must be at least 1d",
+                "ended-logins, 36501d, write the word never",
+                "security-log, 876001h, write the word never",
+                "admin-log, 99999999999999d, write the word never",
+                "provider-messages, 9223372036854775808ms, write the word never",
                 "provider-messages, 29d, must be at least 30d",
                 "batch-size, 0, batchSize"
             })
