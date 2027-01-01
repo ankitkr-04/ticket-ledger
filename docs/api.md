@@ -145,6 +145,7 @@ Every error has the same body. It follows the standard [RFC 9457](https://www.rf
 - `context` is only there when it helps.
 - `INVALID_REQUEST` has `errors` instead, one entry for each problem: `{"field": "email", "message": "..."}`.
 - Every answer names its request in the header `X-Request-ID`. Show it to users who need support, because it is in our log.
+- **Every path can answer `503 SERVER_BUSY`**, when all connections to our database are in use. Wait as long as the header `Retry-After` says, a few seconds, and repeat, with the same `Idempotency-Key` if there is one.
 - A website can read the headers `ETag`, `Location`, `Retry-After` and `X-Request-ID`. A browser hides all others of ours.
 
 **Lists** look like `{"items": [...], "nextCursor": "..."}`, at most 100 items, the newest first. Cities are sorted by name, shows by their start, and the refunds of a theatre begin with those that are not finished. To get the next page, send `nextCursor` as the parameter `cursor`. On the last page it is left out.
@@ -355,7 +356,7 @@ Networks fail after the server has done the work. The key makes a repeat harmles
 2. Send the same key **and the same body** each time you retry.
 3. If the first request succeeded, you get its answer again and no second booking. The answer is the one from back then, so the status is `HELD` even if the booking was confirmed since.
 
-The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a request that failed, the key is still free and may be used again.
+The same key with a different body gives `422 IDEMPOTENCY_CONFLICT`. After a request that failed, the key is still free and may be used again. We keep the stored answer for 24 hours; the same key after that counts as a new request.
 
 ### What to do with an error
 
@@ -530,7 +531,9 @@ The answer to cancelling has the `showtime` and `waitingBookings`: how many held
 
 ### Repeating admin requests
 
-Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`.
+Refunds, changes of the status and cancelling a show need an `Idempotency-Key`: a UUID that you choose for each action and repeat when you retry. A repeated change of the status, or a repeated cancelling, gets its first answer again. A repeated refund shows how the refund stands now, without asking Stripe again. The same key for anything else gives `422 IDEMPOTENCY_CONFLICT`. After 24 hours the first answer of a pause is gone, and the same key gets a 409.
+
+Pausing or cancelling a show, or giving it new prices, waits for customers who are booking at that moment. On a busy show this can take about 13 seconds. Then the answer is `503 CONCURRENCY_FAILURE`, and nothing has changed: repeat it.
 
 ### Looking up bookings, refunds and the log
 
@@ -645,7 +648,7 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 502 | `PAYMENT_GATEWAY_PERMANENT_ERROR` | Stripe refused a refund or to open a payment, and nothing was paid |
 | 503 | `PAYMENT_PROVIDER_UNAVAILABLE` | Stripe gave no clear answer when a payment was opened or closed, or a refund was settled. Nothing has changed. Repeat. |
 | 503 | `CONCURRENCY_FAILURE` | Rows stayed locked too long, or another request changed them first. Repeat, with the same key if there is one. |
-| 503 | `SERVER_BUSY`, `NO_MORE_MAILS_TODAY` | Too many passwords are checked at once; the mails of today are used up. `Retry-After` says how long to wait. |
+| 503 | `SERVER_BUSY`, `NO_MORE_MAILS_TODAY` | All connections to the database are in use, or too many passwords are checked at once; the mails of today are used up. `Retry-After` says how long to wait. |
 
 A path that does not exist answers 401 without a token, so that nobody can explore the API from outside.
 
