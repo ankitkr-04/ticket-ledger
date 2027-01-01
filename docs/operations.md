@@ -76,7 +76,7 @@ A request waits 5 seconds at most for a connection, then it gets `503 SERVER_BUS
 
 **Migration V23 deletes** all shows, seats, bookings, payments, refunds, stored answers for idempotency keys, and the entries of the admin log about bookings and shows. Accounts, rights, theatres, screens, movies, mails and `webhook_events` stay. It was written while there were only test data. If your database is older than V23 and holds something that you need, save it first. Afterwards each screen needs a seat plan and each theatre a price list. The time zone of theatres from before is set to `Asia/Kolkata`; the owner can change it.
 
-**Migration V30** stops, and changes nothing, if a booking, payment or user has no value where one is needed. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 2 seconds on a laptop.
+**Migration V30** stops, and changes nothing, if a booking, payment or user has no value where one is needed. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 3 seconds on a laptop.
 
 ### Stripe
 
