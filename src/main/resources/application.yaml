@@ -140,6 +140,10 @@ ticketledger:
       privileged: # Admins and owners get a mail about every login.
         count: 20
         window: 24h
+    unchecked-tries: # No connection was free, neither for the check nor to take the counted try back.
+      attempts: 5 # Each can wait for the connection-timeout above. All together take less than a first-pause.
+      pause: 2s # Before each.
+      parallel: 50 # Each waits for a connection, like a request.
     forget-after: 24h # At least the longest window above.
     cleanup:
       interval: 1h

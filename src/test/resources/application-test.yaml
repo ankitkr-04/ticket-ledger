@@ -22,6 +22,8 @@ ticketledger:
     email: ""
     password: ""
   login:
+    unchecked-tries:
+      pause: 100ms
     cleanup:
       lock-at-least-for: 0s
     leaked-passwords:

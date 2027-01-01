@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -30,6 +31,7 @@ import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
+import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -53,6 +55,7 @@ public class LoginLimits {
     private final SecondFactorProperties secondFactorProperties;
     private final UserRepository userRepository;
     private final SecurityEvents securityEvents;
+    private final UncheckedTries uncheckedTries;
 
     /**
      * Runs the check of a password, unless there is a pause. The try is counted before, because otherwise a hundred
@@ -65,23 +68,20 @@ public class LoginLimits {
         Counter pair = accountAndAddress(email, address);
         Counter account = within(Kind.ACCOUNT, email, properties.account());
         Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
-        List<Counter> paused = count(List.of(pair, account, ofAddress));
+        List<Counted> counted = count(List.of(pair, account, ofAddress));
 
         T result;
         try {
             result = check.get();
         } catch (RuntimeException failure) {
             if (meansWrongPassword(failure)) {
-                rememberPauses(paused, email);
+                rememberPauses(counted, email);
             } else {
-                takeBack(List.of(pair, account, ofAddress));
+                takeBackAfter(failure, counted);
             }
             throw failure;
         }
-        transactionTemplate.executeWithoutResult(status -> {
-            forget(pair);
-            takeBack(List.of(account, ofAddress));
-        });
+        endCounting(counted, pair);
         return result;
     }
 
@@ -141,16 +141,20 @@ public class LoginLimits {
 
     private <T> T guardAddress(String address, ErrorCode refusal, Supplier<Optional<T>> check) {
         Counter ofAddress = within(Kind.ADDRESS, network(address), properties.address());
-        List<Counter> paused = count(List.of(ofAddress));
+        List<Counted> counted = count(List.of(ofAddress));
 
         T result;
         try {
             result = check.get().orElseThrow(() -> new ApplicationException(refusal));
         } catch (RuntimeException failure) {
-            rememberPauses(paused, (UUID) null);
+            if (NoFreeConnection.caused(failure)) {
+                takeBackAfter(failure, counted);
+            } else {
+                rememberPauses(counted, (UUID) null);
+            }
             throw failure;
         }
-        takeBack(List.of(ofAddress));
+        endCounting(counted, null);
         return result;
     }
 
@@ -163,20 +167,20 @@ public class LoginLimits {
     public <T> T guardSecondFactor(UUID userId, Supplier<Optional<T>> check) {
         Counter ofUser =
                 growing(Kind.SECOND_FACTOR, CryptoUtil.sha256(userId.toString()), secondFactorProperties.wrongCodes());
-        List<Counter> paused = count(List.of(ofUser));
+        List<Counted> counted = count(List.of(ofUser));
 
         Optional<T> result;
         try {
             result = check.get();
         } catch (RuntimeException failure) {
-            takeBack(List.of(ofUser));
+            takeBackAfter(failure, counted);
             throw failure;
         }
         if (result.isEmpty()) {
-            rememberPauses(paused, userId);
+            rememberPauses(counted, userId);
             throw new ApplicationException(ErrorCode.SECOND_FACTOR_INVALID);
         }
-        transactionTemplate.executeWithoutResult(status -> forget(ofUser));
+        endCounting(counted, ofUser);
         return result.get();
     }
 
@@ -244,12 +248,13 @@ public class LoginLimits {
     /**
      * Everybody goes through the counters in the same order, so nobody waits for each other.
      *
-     * @return the counters for which this try is the last one before a pause, if it turns out to be wrong
+     * @return what was written, to take exactly this try back later
      */
-    private List<Counter> count(List<Counter> counters) {
+    private List<Counted> count(List<Counter> counters) {
         return transactionTemplate.execute(status -> {
-            Instant now = Instant.now();
-            var paused = new ArrayList<Counter>();
+            // The database keeps microseconds, and the values are compared later.
+            Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            var counted = new ArrayList<Counted>();
             Instant blockedUntil = now;
             for (Counter counter : counters) {
                 State state = lock(counter, now);
@@ -257,15 +262,13 @@ public class LoginLimits {
                 if (until != null && until.isAfter(blockedUntil)) {
                     blockedUntil = until;
                 }
-                if (save(counter, state, now)) {
-                    paused.add(counter);
-                }
+                counted.add(save(counter, state, now));
             }
             if (blockedUntil.isAfter(now)) {
                 // Also takes back what was counted in the loop: a refused try does not make the pause longer.
                 throw new ApplicationException(ErrorCode.TOO_MANY_ATTEMPTS, Duration.between(now, blockedUntil));
             }
-            return paused;
+            return counted;
         });
     }
 
@@ -288,8 +291,7 @@ public class LoginLimits {
                 .single();
     }
 
-    /** @return whether a pause begins */
-    private boolean save(Counter counter, State state, Instant now) {
+    private Counted save(Counter counter, State state, Instant now) {
         boolean startAgain = counter.window() != null
                 && (state.blockedUntil() != null
                         || !state.windowStart().plus(counter.window()).isAfter(now));
@@ -312,14 +314,14 @@ public class LoginLimits {
                 .param("kind", counter.kind().name())
                 .param("key", counter.keyHash())
                 .update();
-        return blockedUntil != null;
+        return new Counted(counter, windowStart, blockedUntil);
     }
 
     /** Only after the password was found wrong, because a right one ends the pause before it began. */
-    private void rememberPauses(List<Counter> paused, @Nullable String email) {
-        if (!paused.isEmpty()) {
+    private void rememberPauses(List<Counted> tries, @Nullable String email) {
+        if (tries.stream().anyMatch(Counted::startedAPause)) {
             rememberPauses(
-                    paused,
+                    tries,
                     Optional.ofNullable(email)
                             .flatMap(userRepository::findByEmail)
                             .map(User::getId)
@@ -327,13 +329,16 @@ public class LoginLimits {
         }
     }
 
-    private void rememberPauses(List<Counter> paused, @Nullable UUID userId) {
-        transactionTemplate.executeWithoutResult(status -> paused.forEach(counter -> securityEvents.record(
-                SecurityEventKind.LOGIN_PAUSED,
-                null,
-                counter.kind() == Kind.ADDRESS ? null : userId,
-                null,
-                counter.kind().name())));
+    private void rememberPauses(List<Counted> tries, @Nullable UUID userId) {
+        transactionTemplate.executeWithoutResult(status -> tries.stream()
+                .filter(Counted::startedAPause)
+                .map(counted -> counted.counter().kind())
+                .forEach(kind -> securityEvents.record(
+                        SecurityEventKind.LOGIN_PAUSED,
+                        null,
+                        kind == Kind.ADDRESS ? null : userId,
+                        null,
+                        kind.name())));
     }
 
     /**
@@ -357,14 +362,65 @@ public class LoginLimits {
         }
     }
 
-    /** No try passes during a pause. So if there is one now, it began while this try ran, and one try less ends it. */
-    private void takeBack(List<Counter> counters) {
-        transactionTemplate.executeWithoutResult(status -> counters.forEach(counter -> jdbc.sql("""
-                        UPDATE login_attempts SET attempts = greatest(attempts - 1, 0), blocked_until = NULL
-                        WHERE kind = :kind AND key_hash = :key
+    /** The answer says why the check failed, never that taking the try back failed too. */
+    private void takeBackAfter(RuntimeException failure, List<Counted> tries) {
+        try {
+            takeBack(tries);
+        } catch (RuntimeException second) {
+            if (NoFreeConnection.caused(second)) {
+                uncheckedTries.takeBackLater(() -> takeBack(tries));
+            } else {
+                failure.addSuppressed(second);
+            }
+        }
+    }
+
+    /**
+     * After a right password or code. What it allowed is done already and cannot be shown twice, so it is answered also
+     * without a connection. Then only this try is taken back later: wrong ones may come in between, and must not be
+     * forgotten.
+     *
+     * @param forgotten the counter that a success ends, with all tries before
+     */
+    private void endCounting(List<Counted> tries, @Nullable Counter forgotten) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                if (forgotten != null) {
+                    forget(forgotten);
+                }
+                takeBack(tries.stream()
+                        .filter(counted -> !counted.counter().equals(forgotten))
+                        .toList());
+            });
+        } catch (RuntimeException failure) {
+            if (!NoFreeConnection.caused(failure)) {
+                throw failure;
+            }
+            uncheckedTries.takeBackLater(() -> takeBack(tries));
+        }
+    }
+
+    /**
+     * Nothing happens if counting has started again since then. A pause ends if this try began it, or if too few tries
+     * are left for it.
+     */
+    private void takeBack(List<Counted> tries) {
+        transactionTemplate.executeWithoutResult(status -> tries.forEach(counted -> jdbc.sql("""
+                        UPDATE login_attempts
+                        SET attempts = greatest(attempts - 1, 0),
+                            blocked_until = CASE
+                                WHEN blocked_until = :ownPause OR attempts - 1 < :allowed THEN NULL
+                                ELSE blocked_until END
+                        WHERE kind = :kind AND key_hash = :key AND window_started_at = :windowStart
                         """)
-                .param("kind", counter.kind().name())
-                .param("key", counter.keyHash())
+                .param(
+                        "ownPause",
+                        counted.blockedUntil() == null ? null : Timestamp.from(counted.blockedUntil()),
+                        java.sql.Types.TIMESTAMP)
+                .param("allowed", counted.counter().allowed())
+                .param("kind", counted.counter().kind().name())
+                .param("key", counted.counter().keyHash())
+                .param("windowStart", Timestamp.from(counted.windowStart()))
                 .update()));
     }
 
@@ -398,6 +454,19 @@ public class LoginLimits {
             int allowed,
             @Nullable Duration window,
             Pause pause) {}
+
+    /**
+     * One try in one counter.
+     *
+     * @param blockedUntil the pause that begins if this try is wrong, or null
+     */
+    private record Counted(
+            Counter counter, Instant windowStart, @Nullable Instant blockedUntil) {
+
+        boolean startedAPause() {
+            return blockedUntil != null;
+        }
+    }
 
     private interface Pause {
         Instant end(int attempts, Instant windowStart, Instant now);
