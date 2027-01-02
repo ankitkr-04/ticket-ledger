@@ -25,31 +25,35 @@ import com.ticketledger.support.LockSwitch.Strength;
  */
 public final class LockSwitchRun {
 
-    private static final String LAST_MOMENT = "ShowChangeInTheLastMoment";
+    private static final String LAST_MOMENT = "show.ShowChangeInTheLastMoment";
 
     private record Try(Place place, List<String> tests) {}
 
     private static final List<Try> TRIES = List.of(
             // Both locks together: either of them alone keeps two servers apart.
-            new Try(new Place("CancelledShowService.endIfWaiting", ""), List.of("ShowCancellation")),
-            new Try(new Place("BookingCreationService.createBooking", "lock_shared"), List.of("Pressure")),
-            new Try(new Place("BookingPaymentService.isDeleted", "users"), List.of("AccountDeletion")),
+            new Try(new Place("CancelledShowService.endIfWaiting", ""), List.of("show.ShowCancellation")),
+            new Try(new Place("BookingCreationService.createBooking", "lock_shared"), List.of("technical.Pressure")),
+            new Try(new Place("BookingPaymentService.isDeleted", "users"), List.of("account.AccountDeletion")),
             new Try(
                     new Place("BookingPaymentService.handleLatePayment", "from showtimes"),
-                    List.of(LAST_MOMENT, "PaymentFollowUp", "Webhook", "ShowCancellation")),
+                    List.of(LAST_MOMENT, "payment.PaymentFollowUp", "payment.Webhook", "show.ShowCancellation")),
             new Try(
                     new Place("BookingCancellationService.giveTicketBack", "from showtimes"),
-                    List.of(LAST_MOMENT, "TicketCancellation")),
+                    List.of(LAST_MOMENT, "booking.TicketCancellation")),
             new Try(
                     new Place("BookingCreationService.lockBookableShowtime", "from showtimes"),
-                    List.of(LAST_MOMENT, "ShowtimeRace", "Concurrency")),
+                    List.of(LAST_MOMENT, "show.ShowtimeRace", "booking.Concurrency")),
             new Try(
                     new Place("RefundLedger.canTicketComeBack", "from showtimes"),
-                    List.of(LAST_MOMENT, "TicketCancellation", "RefundProcessing", "ShowCancellation")),
+                    List.of(
+                            LAST_MOMENT,
+                            "booking.TicketCancellation",
+                            "refund.RefundProcessing",
+                            "show.ShowCancellation")),
             new Try(
                     new Place("BookingCompletionService.completeIfOver", "from showtimes"),
-                    List.of(LAST_MOMENT, "BookingCompletion")),
-            new Try(new Place("CheckInService.checkIn", "from showtimes"), List.of("CheckIn")));
+                    List.of(LAST_MOMENT, "booking.BookingCompletion")),
+            new Try(new Place("CheckInService.checkIn", "from showtimes"), List.of("booking.CheckIn")));
 
     private LockSwitchRun() {}
 
