@@ -294,7 +294,7 @@ class TicketCancellationIntegrationTest {
                             .post(
                                     admin,
                                     "/api/v1/admin/showtimes/" + PaidBookings.SHOWTIME + "/cancel",
-                                    Map.of("reason", "Projector"))
+                                    Map.of("reason", "TECHNICAL_PROBLEM"))
                             .status()));
 
             assertThat(answers).containsExactly(200, 200);
@@ -346,7 +346,7 @@ class TicketCancellationIntegrationTest {
 
     private void cancelShowInTheTableOnly() {
         jdbc.update(
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'"
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'TECHNICAL_PROBLEM'"
                         + " WHERE id = ?",
                 PaidBookings.SHOWTIME);
     }

@@ -64,7 +64,7 @@ Stored answers for idempotency keys are always deleted after `ticketledger.booki
 
 Settings of theatres are under `ticketledger.cinema`. They count where a theatre has not decided itself: `max-seats-per-customer` (10), `cancel-before` (3 hours), `break-after-show` (20 minutes). The others count for all theatres. `check-in-opens` (60 minutes) says how long before the start the door opens; it closes at the end of the show. Three are limits: `max-seats-per-screen` (1000), `max-price-lines` (500), and `plan-ahead` (365 days), so that nobody plans a show in a wrong year. `seat-map-poll-after` (4 seconds) tells apps how often to ask which seats are taken. Raise it if these requests become too many; apps follow with the next answer. `cancel-show` belongs to the job that ends the bookings of cancelled shows: `interval` (1 minute), `batch-size` (200 bookings in a run) and `time-budget` (1 minute). The job that completes bookings after the show has the same three under `ticketledger.booking.completion`.
 
-A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`).
+A price for one seat lies between `payment.minimum-amount` (50.00) and `payment.maximum-amount` (10000.00). **Set the lowest one to what your Stripe account accepts:** an account that is paid out in another currency needs about 0.50 USD. Below that, Stripe refuses the payment, and nobody notices before a customer tries to pay. `booking.hold-duration` (10 minutes) counts for each show without its own time, and shows can choose between `shortest-hold` and `longest-hold` (5 and 15 minutes). The largest request is 64 KB, and below `/admin/` 256 KB, because a seat plan is sent as a whole (`request.max-admin-size`). A request has 20 seconds to arrive (`request.max-body-time`), and each wait for a client ends after 10 (`server.tomcat.connection-timeout`, which also counts while we answer). Requests are read before the login is checked, so strangers can fill memory with them: **put a proxy in front, and then set `server.tomcat.max-connections`**, for example to 2000.
 
 Answers in JSON are compressed for clients that ask for it (`server.compression`). This makes a seat plan about seven times smaller.
 
@@ -94,6 +94,8 @@ To change the password, use the second line again, change `DB_APP_PASSWORD`, and
 **Migration V23 deletes** all shows, seats, bookings, payments, refunds, stored answers for idempotency keys, and the entries of the admin log about bookings and shows. Accounts, rights, theatres, screens, movies, mails and `webhook_events` stay. It was written while there were only test data. If your database is older than V23 and holds something that you need, save it first. Afterwards each screen needs a seat plan and each theatre a price list. The time zone of theatres from before is set to `Asia/Kolkata`; the owner can change it.
 
 **Migration V30** stops, and changes nothing, if a row has no value where one is needed, for example a booking without a status. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 3 seconds on a laptop.
+
+**Before migration V31, stop all servers with the older version.** On them, cancelling a show fails afterwards. Mails about cancelled shows that were written before V31 and still wait keep the words of the admin.
 
 ### Stripe
 
@@ -300,6 +302,46 @@ The old address gets a mail when the email of an account changes, and it asks to
    If somebody has made another account with this email, PostgreSQL refuses it. If an app of the stranger is connected, remove it with `DELETE /api/v1/owner/users/{id}/authenticator`. Then unblock the account with `/enable`, and let the customer use "forgot password". That sets a new password and removes all logins with Google.
 
 If the email is still the old one, none of this is needed: "forgot password" ends all sessions and locks the stranger out, and an app that the stranger has connected is removed as in step 4.
+
+### The account of an admin is stolen
+
+`/disable` works only for customers, so remove the admin: `DELETE /api/v1/owner/admins/{id}`. This ends all sessions and all rights at once. The answer lists the invitations that are still open; revoke those that you do not know, because another account could use them. Then look at the admin log and the [security log](#security-log): which shows, prices and refunds were changed, and when. What was refunded stays refunded.
+
+The person chooses a new password with "forgot password", and, if a stranger has connected an app, you remove it with `DELETE /api/v1/owner/users/{id}/authenticator`. Only then send a new invitation. Older ones do not work for this person any more.
+
+### The account of the owner is stolen
+
+Nobody can stop it through the API, only the database can. Find the account by its role, as in [the next section](#the-owner-has-lost-the-phone-and-the-recovery-codes), and block it. The last `UPDATE` revokes the invitations that the stranger may have made:
+
+```sql
+BEGIN;
+SELECT id FROM users WHERE id = '<owner>' FOR UPDATE;
+UPDATE users SET disabled_at = now(), disabled_reason = 'Stolen' WHERE id = '<owner>';
+UPDATE sessions SET revoked_at = now(), end_reason = 'ACCOUNT_DISABLED' WHERE user_id = '<owner>' AND revoked_at IS NULL;
+UPDATE admin_invitations SET revoked_at = now(), revoked_by = created_by
+    WHERE created_by = '<owner>' AND accepted_at IS NULL AND revoked_at IS NULL;
+INSERT INTO security_events (kind, subject_id, detail) VALUES ('ACCOUNT_DISABLED', '<owner>', 'by hand in the database');
+COMMIT;
+```
+
+Customers and admins can go on. **Do not start the application with `OWNER_EMAIL` and `OWNER_PASSWORD` meanwhile:** without an active owner it would create a second one. Then see what the stranger did, above all `INVITATION_ACCEPTED` and `ACCESS_GIVEN`:
+
+```sql
+SELECT created_at, kind, subject_id, theater_id, detail FROM security_events
+WHERE actor_id = '<owner>' OR subject_id = '<owner>' ORDER BY id DESC LIMIT 100;
+```
+
+Make sure that only you can read your mailbox. Then set your email again, in case it was changed, and open the account:
+
+```sql
+BEGIN;
+UPDATE users SET email = '<your email>', email_verified_at = now(), disabled_at = NULL, disabled_reason = NULL
+    WHERE id = '<owner>';
+INSERT INTO security_events (kind, subject_id, detail) VALUES ('ACCOUNT_ENABLED', '<owner>', 'by hand in the database');
+COMMIT;
+```
+
+Use "forgot password" at once: it sets a new password and removes all logins with Google. If a stranger has connected an app, remove it as in the next section. At last, remove the admins that you did not invite.
 
 ### The owner has lost the phone and the recovery codes
 

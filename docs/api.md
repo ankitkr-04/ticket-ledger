@@ -110,8 +110,8 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | Method and path | Success |
 |---|---|
 | `POST /invitations` | 201, the invitation, with its code if it does not go out by mail |
-| `GET /invitations`, `DELETE /invitations/{id}` | 200, 204 |
-| `GET /admins`, `DELETE /admins/{userId}` | 200, 204; a removed admin is a customer again |
+| `GET /invitations?open=`, `DELETE /invitations/{id}` | 200, 204. `open=true`: only those that somebody can still accept |
+| `GET /admins`, `DELETE /admins/{userId}` | 200, 200; a removed admin is a customer again, and the answer lists the invitations that are still open |
 | `PUT`, `DELETE /theaters/{theaterId}/admins/{userId}` | 204, access to one theatre is given or taken away |
 | `DELETE /users/{userId}/authenticator` | 204, for somebody who has lost the phone and the recovery codes |
 | `GET /users?email=` | 200, the account with exactly this email, or an empty list |
@@ -152,7 +152,7 @@ Every error has the same body. It follows the standard [RFC 9457](https://www.rf
 
 **Times** are answered in UTC. A theatre has a `timeZone`: show the start of a show in it, not in the one of the phone. In a request, a time needs seconds and an offset, such as `2027-01-10T18:30:00+05:30`.
 
-A body may have 64 KB at most, below `/admin/` 256 KB, otherwise the answer is `413 REQUEST_TOO_LARGE`.
+A body may have 64 KB at most, below `/admin/` 256 KB, otherwise the answer is `413 REQUEST_TOO_LARGE`. It must arrive within about 20 seconds, otherwise the answer is `408 REQUEST_TOO_SLOW`. Both are checked before the login. A body in chunks may have no chunk extensions and no trailers, otherwise the answer is `400 MALFORMED_REQUEST`.
 
 ## Creating an account
 
@@ -454,6 +454,8 @@ Admins reach only the theatres they were given, and the owner too needs access t
 
 **Becoming an admin:** the owner creates an invitation with `theaterIds`, and optionally a `note` and an `email`. With an email, the code goes there; without one, the answer contains it, only this once. The person signs in with any account and sends `{"code": "..."}` to `/invitations/accept` within 7 days. A customer is then logged out everywhere and signs in again as an admin.
 
+**Removing an admin**, or taking one theatre away, also ends older invitations for this person, for all theatres: `/invitations/accept` answers `404 INVITATION_NOT_FOUND`. A new invitation works. An open code still works for every *other* account, so look at the list in the answer of `DELETE /owner/admins/{userId}` and revoke what you do not know.
+
 ### From an empty theatre to a show on sale
 
 [Getting started](getting-started.md#2-open-a-cinema) has these calls ready to copy.
@@ -479,6 +481,8 @@ Admins reach only the theatres they were given, and the owner too needs access t
 **Changes need a `version`.** Send the one that you have read. If somebody was faster, the answer is `409 VERSION_OUTDATED`: read again, and repeat the change. The seat plan has the version of its screen, and the price list the one of its theatre.
 
 In a `PATCH`, a missing field stays as it is, and `null` empties a field that may be empty: a rule of a theatre then goes back to the default of the platform. Deleting hides things, so old bookings keep their names. A theatre, screen or movie with a coming show cannot be deleted, and a cancelled show counts until its end. A cancelled show itself cannot be changed or deleted.
+
+The title of a movie and the name of a screen may have at most 9 digits, because customers read them in our mails and a longer number could be a phone number.
 
 ### At the door
 
@@ -518,13 +522,13 @@ If somebody has come in with a ticket of this booking, the refund needs **both**
 
 | | Pause | Cancel |
 |---|---|---|
-| Request | `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` | `POST /admin/showtimes/{id}/cancel` with `{"reason": "..."}` |
+| Request | `PATCH /admin/showtimes/{id}/status` with `{"status": "PAUSED", "reason": "..."}` | `POST /admin/showtimes/{id}/cancel` with `{"reason": "TECHNICAL_PROBLEM", "note": "..."}` |
 | Possible | On sale, and nobody has a ticket or waits for the money of one, otherwise `409 SHOWTIME_HAS_SOLD_TICKETS` | On sale or paused, until its end, also with sold tickets. A draft is deleted instead. |
 | Held seats | Free at once | A job frees them |
 | Tickets | There are none | A job pays all of them back in full, and customers get a mail |
 | Way back | `{"status": "ACTIVE"}`, until the show begins | None |
 
-**Customers read the reason for cancelling in their mail**, so write it for them, at most 500 characters. Cancelling needs a code of the app from the last 5 minutes.
+The `reason` for cancelling is `TECHNICAL_PROBLEM`, `MOVIE_NOT_AVAILABLE`, `CINEMA_CLOSED` or `OTHER`. **Customers read a sentence of ours for it in their mail.** The `note`, at most 500 characters, is only for the admin log, and `OTHER` needs one. Cancelling needs a code of the app from the last 5 minutes.
 
 The answer to cancelling has the `showtime` and `waitingBookings`: how many held and paid bookings the job ends now. It does not wait for the job. To see how far it is, read the bookings of the show and the refunds of the theatre. The screen is free for another show at once.
 
@@ -563,7 +567,7 @@ For the owner, below `/owner/users`. `GET ?email=` finds only the whole address,
 
 `POST /{userId}/disable` with a `reason` (up to 500 characters, which only the owner reads) ends all sessions at once. No login and no new password works any more. **Paid tickets stay valid at the door**, and an unpaid booking runs out by itself. The customer gets no mail about it. `POST /{userId}/enable` undoes it, and the person has to log in again. Repeating either one changes nothing, also not the reason.
 
-Admins and the owner cannot be blocked: `409 USER_IS_NOT_CUSTOMER`. Remove an admin as admin first. Both requests need a code of the app from the last 5 minutes.
+Both work only for customers, otherwise the answer is `409 USER_IS_NOT_CUSTOMER`. Remove an admin as admin first. Both requests need a code of the app from the last 5 minutes.
 
 ### Settling a refund by hand
 
@@ -608,7 +612,7 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 404 | `REFUND_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
 | 404 | `TICKET_NOT_FOUND` | No such ticket, or it is for another theatre |
 | 404 | `EXTERNAL_LOGIN_NOT_FOUND` | Your account has no such login |
-| 404 | `INVITATION_NOT_FOUND` | Unknown, expired, used or revoked |
+| 404 | `INVITATION_NOT_FOUND` | Unknown, expired, used, revoked, or older than the day when this person lost rights |
 | 404 | `GOOGLE_LOGIN_NOT_AVAILABLE` | This server has no client ID of Google |
 | 404 | `RESOURCE_NOT_FOUND` | There is no such path |
 | 405, 406, 415 | `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE` | Wrong method or format |
@@ -643,6 +647,7 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 409 | `NAME_TAKEN` | There is one with this name already |
 | 409 | `HAS_COMING_SHOWS`, `HAS_OPEN_REFUNDS`, `SEAT_TYPE_IN_USE` | It cannot be deleted while something needs it |
 | 409 | `DATA_INTEGRITY_VIOLATION` | The request contradicts stored data |
+| 408 | `REQUEST_TOO_SLOW` | The body did not arrive within about 20 seconds, or nothing came for 10 seconds |
 | 413 | `REQUEST_TOO_LARGE` | More than 64 KB, 256 KB below `/admin/`, or 512 KB for a webhook |
 | 422 | `IDEMPOTENCY_CONFLICT` | The key belongs to another request |
 | 429 | `TOO_MANY_ATTEMPTS` | Wait as long as `Retry-After` says |

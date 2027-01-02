@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import com.ticketledger.domain.entity.IdempotencyKey;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.domain.event.ShowtimeCancelledEvent;
 import com.ticketledger.domain.repository.BookingRepository;
@@ -124,9 +126,11 @@ public class ShowtimeService {
             delay = 100,
             jitter = 50,
             multiplier = 2)
-    public CancelledShowtimeResponse cancel(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
-        String requestHash =
-                CryptoUtil.sha256(String.join("|", "cancel", adminId.toString(), showtimeId.toString(), reason));
+    public CancelledShowtimeResponse cancel(
+            UUID showtimeId, ShowCancelReason reason, @Nullable String note, UUID adminId, UUID idempotencyKey) {
+        String reasonForAdmins = note == null ? reason.name() : reason.name() + ": " + note;
+        String requestHash = CryptoUtil.sha256(
+                String.join("|", "cancel", adminId.toString(), showtimeId.toString(), reasonForAdmins));
         if (!idempotencyService.lock(idempotencyKey, adminId, requestHash)) {
             return storedResponse(idempotencyKey, CancelledShowtimeResponse.class);
         }
@@ -140,9 +144,9 @@ public class ShowtimeService {
             throw new ApplicationException(ErrorCode.SHOWTIME_IS_OVER, Map.of("endTime", showtime.getEndTime()));
         }
 
-        showtime.cancel(reason);
+        showtime.cancel(reason, note);
         adminAuditLogService.logShowtimeStopped(
-                AdminLogAction.CANCEL_SHOWTIME, showtime, adminId, reason, idempotencyKey);
+                AdminLogAction.CANCEL_SHOWTIME, showtime, adminId, reasonForAdmins, idempotencyKey);
         eventPublisher.publishEvent(new ShowtimeCancelledEvent(showtimeId));
 
         CancelledShowtimeResponse response = new CancelledShowtimeResponse(

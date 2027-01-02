@@ -30,7 +30,9 @@ public interface InvitationApi {
             summary = "Accept an invitation",
             description = "Makes your account an admin of the theatres in it. A customer is logged out everywhere and "
                     + "has to log in again. Somebody who is an admin already stays logged in.")
-    @ApiError(value = ErrorCode.INVITATION_NOT_FOUND, when = "the code is unknown, expired, used or revoked")
+    @ApiError(
+            value = ErrorCode.INVITATION_NOT_FOUND,
+            when = "the code is unknown, expired, used or revoked, or older than the end of your rights as an admin")
     @ApiError(
             value = ErrorCode.OWNER_CANNOT_ACCEPT_INVITATION,
             when = "you are the owner; give yourself access instead")

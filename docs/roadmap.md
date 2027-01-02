@@ -38,6 +38,8 @@ The API is complete for its first version: from an empty theatre to a customer a
 - Somebody who types Anna's email again and again uses up her codes: she may have to wait an hour for a new one.
 - Somebody who knows a password can make its user wait up to 15 minutes with wrong codes of the app.
 - `SECOND_FACTOR_KEY` cannot be replaced without everybody setting up the app again.
+- Work that waits for a lock does not look at the login again. Somebody who is logged out in these seconds still finishes it.
+- Phone numbers in the names and addresses of theatres, and whole sentences in the titles of movies, still reach our mails. Only links are broken.
 - Nobody is alerted about entries in the security log, and only the owner can read it.
 - An email address that somebody typed at registration stays in `mails` for a day, also if there is no account.
 - People see that a login with Google is connected to their account, and since when, but not which Google account it is.

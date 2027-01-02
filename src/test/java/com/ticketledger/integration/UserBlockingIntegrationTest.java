@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,6 +142,26 @@ class UserBlockingIntegrationTest {
         assertThat(refused.status()).isEqualTo(409);
         assertThat(refused.code()).isEqualTo("USER_IS_NOT_CUSTOMER");
         assertThat(api.get(token, "/api/v1/me").status()).isEqualTo(200);
+    }
+
+    /** The first owner of migration V6 is disabled, and its password is no secret. */
+    @ParameterizedTest
+    @CsvSource({"ADMIN, true", "OWNER, true", "ADMIN, false", "OWNER, false"})
+    void onlyACustomerCanBeEnabled(String role, boolean disabled) {
+        logins.register(anna, PASSWORD, null);
+        jdbc.update(
+                "UPDATE users SET role = ?::user_role, disabled_at = CASE WHEN ? THEN now() END WHERE email = ?",
+                role,
+                disabled,
+                anna);
+
+        Answer refused = api.post(owner, USERS + "/" + idOf(anna) + "/enable", null);
+
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.code()).isEqualTo("USER_IS_NOT_CUSTOMER");
+        assertThat(count("users WHERE email = '" + anna + "' AND disabled_at IS NOT NULL"))
+                .isEqualTo(disabled ? 1 : 0);
+        assertThat(count("security_events WHERE kind = 'ACCOUNT_ENABLED'")).isZero();
     }
 
     @Test

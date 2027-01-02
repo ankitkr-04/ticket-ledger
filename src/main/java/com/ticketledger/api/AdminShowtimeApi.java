@@ -72,10 +72,11 @@ public interface AdminShowtimeApi {
 
     @Operation(
             summary = "Cancel a showtime",
-            description = "For good, on sale or paused, until its end. Customers read the reason in their mail. All of "
-                    + "them get the full amount back: a job ends the bookings one by one, also held ones, and the "
-                    + "answer does not wait for it. The screen is free for another showtime. Needs a code of the "
-                    + "authenticator app from the last minutes. A repeat with the same key returns the first answer.")
+            description = "For good, on sale or paused, until its end. Customers read a sentence of ours about the "
+                    + "reason in their mail, never the note. All of them get the full amount back: a job ends the "
+                    + "bookings one by one, also held ones, and the answer does not wait for it. The screen is free for "
+                    + "another showtime. Needs a code of the authenticator app from the last minutes. A repeat with the "
+                    + "same key returns the first answer.")
     @ApiError(value = ErrorCode.SHOWTIME_NOT_FOUND, when = NO_ACCESS)
     @ApiError(value = ErrorCode.SHOWTIME_ALREADY_CANCELLED, when = "it is cancelled already")
     @ApiError(value = ErrorCode.SHOWTIME_IS_OVER, when = "it has ended; refund single bookings instead")

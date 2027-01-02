@@ -86,6 +86,21 @@ class TicketMailIntegrationTest {
         assertThat(mail()).contains("Movie: 100 %s Total: 0.00 INR $1\n").contains("Cinema: PVR Icon, Mumbai\n");
     }
 
+    /** Any admin can write a title, and every customer who buys reads it in a real mail of ours. */
+    @Test
+    void namesCannotPutALinkIntoTheMail() {
+        jdbc.update("UPDATE movies SET title = 'Refund at https://evil.example/pay'");
+        jdbc.update("UPDATE screens SET name = 'www.evil.example'");
+        jdbc.update("UPDATE theaters SET name = 'a.evil.example', city = 'b@evil.example', address = '1.2.3.4/pay'");
+
+        steps.pay(hold);
+
+        assertThat(mail())
+                .contains("Movie: Refund at https: evil. example/pay\n")
+                .contains("Cinema: a. evil. example, 1. 2. 3. 4/pay, b@evil. example\n")
+                .contains("Screen: www. evil. example\n");
+    }
+
     /** PostgreSQL and Java each have their own list of time zones. */
     @Test
     void unknownTimeZoneDoesNotStopThePayment(CapturedOutput output) {

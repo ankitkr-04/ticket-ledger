@@ -100,6 +100,7 @@ public final class Cinema {
         return api.patch(admin, "/api/v1/admin/showtimes/" + path, body);
     }
 
+    /** @param reason a ShowCancelReason */
     public Answer cancel(String show, String reason) {
         return api.post(admin, "/api/v1/admin/showtimes/" + show + "/cancel", Map.of("reason", reason));
     }

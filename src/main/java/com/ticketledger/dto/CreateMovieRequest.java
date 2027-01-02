@@ -9,12 +9,14 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.annotation.NoControlCharacters;
+import com.ticketledger.annotation.NoPhoneNumber;
 import com.ticketledger.util.Texts;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record CreateMovieRequest(
         @NotBlank(message = "Title is required") @Size(max = 255, message = "Title must have at most 255 characters") @NoControlCharacters
+        @NoPhoneNumber
         String title,
 
         @NotNull(message = "Duration is required") @Min(value = 1, message = "Duration must be 1 to 600 minutes") @Max(value = 600, message = "Duration must be 1 to 600 minutes") Integer durationMinutes,

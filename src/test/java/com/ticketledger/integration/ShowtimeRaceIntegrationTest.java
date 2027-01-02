@@ -128,7 +128,7 @@ class ShowtimeRaceIntegrationTest {
             String show = cinema.onSale(inDays(round));
 
             List<Answer> answers =
-                    AtOnce.run(List.of(() -> cinema.book(show, "A1"), () -> cinema.cancel(show, "Projector")));
+                    AtOnce.run(List.of(() -> cinema.book(show, "A1"), () -> cinema.cancel(show, "TECHNICAL_PROBLEM")));
 
             Answer booked = answers.getFirst();
             assertThat(answers.getLast().status()).isEqualTo(200);

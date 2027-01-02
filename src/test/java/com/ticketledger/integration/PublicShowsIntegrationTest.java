@@ -158,7 +158,7 @@ class PublicShowsIntegrationTest {
         "a hidden room,  UPDATE screens SET deleted_at = now(),   404, 200, 200",
         "a hidden house, UPDATE theaters SET deleted_at = now(),  404, 200, 404",
         "a paused show,  UPDATE showtimes SET status = 'PAUSED',  200, 200, 200",
-        "a cancelled show, 'UPDATE showtimes SET status = ''CANCELLED'', cancelled_at = now(), cancel_reason = ''x''', 200, 200, 200",
+        "a cancelled show, 'UPDATE showtimes SET status = ''CANCELLED'', cancelled_at = now(), cancel_reason = ''OTHER''', 200, 200, 200",
         "a begun show,   UPDATE showtimes SET start_time = now() - interval '1 minute', 200, 200, 200",
     })
     void whatIsNotOnSaleIsInNoList(String name, String change, int showStatus, int movieStatus, int theaterStatus) {

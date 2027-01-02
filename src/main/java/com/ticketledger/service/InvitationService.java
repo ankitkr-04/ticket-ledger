@@ -3,7 +3,6 @@ package com.ticketledger.service;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -72,13 +71,15 @@ public class InvitationService {
         return new CreatedInvitationResponse(invitation.getId(), code, invitation.getExpiresAt());
     }
 
-    /** @param cursor the last ID of the page before, or null */
+    /**
+     * @param open null for all
+     * @param cursor the last ID of the page before, or null
+     */
     @Transactional(readOnly = true)
-    public ListResponse<InvitationResponse> list(@Nullable UUID cursor) {
+    public ListResponse<InvitationResponse> list(@Nullable Boolean open, @Nullable UUID cursor) {
         Instant now = Instant.now();
-        List<AdminInvitation> found = invitationRepository.findPage(Pages.before(cursor), Pages.LIMIT);
-        return Pages.answer(
-                found, AdminInvitation::getId, invitation -> InvitationResponse.fromEntity(invitation, now));
+        return InvitationResponse.page(
+                invitationRepository.findPage(open, now, Pages.before(cursor), Pages.LIMIT), now);
     }
 
     /** Revoking it again changes nothing. */
@@ -109,10 +110,11 @@ public class InvitationService {
         }
 
         Instant now = Instant.now();
-        // One answer for unknown, expired, used and revoked, so that nobody learns whether a code once worked.
+        // One answer for unknown, expired, used, revoked and older than the end of this person's rights, so that nobody
+        // learns whether a code once worked.
         AdminInvitation invitation = invitationRepository
                 .findByCodeHashWithLock(CryptoUtil.sha256(code))
-                .filter(found -> found.isOpen(now))
+                .filter(found -> found.isOpen(now) && user.mayAcceptInvitationOf(found.getCreatedAt()))
                 .orElseThrow(() -> new ApplicationException(ErrorCode.INVITATION_NOT_FOUND));
         invitation.accept(userId, now);
         record(SecurityEventKind.INVITATION_ACCEPTED, userId, userId, invitation);

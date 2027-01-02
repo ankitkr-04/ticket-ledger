@@ -148,7 +148,7 @@ class AdminRightsIntegrationTest {
                 SHOWTIME_B);
 
         assertThat(api.delete(owner, "/api/v1/owner/admins/" + ADMIN_A).status())
-                .isEqualTo(204);
+                .isEqualTo(200);
 
         assertThat(api.get(adminA, "/api/v1/auth/sessions").status()).isEqualTo(401);
         String customer = logins.tokenOf("admina@example.com");

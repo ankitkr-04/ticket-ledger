@@ -58,6 +58,11 @@ spring:
 logging.pattern.correlation: "%correlationId{requestId(40)}" # Of a request or of the run of a job, see LogId.
 
 server:
+  tomcat:
+    # So long Tomcat waits for each next part of a request, and for a client that does not take the next part of our
+    # answer. A whole body has ticketledger.request.max-body-time.
+    connection-timeout: 10s
+    keep-alive-timeout: 60s # Between two requests. Without it, the time above would count here too.
   compression: # A seat plan gets about seven times smaller. Tomcat leaves out answers with a strong ETag.
     enabled: true
     mime-types: application/json, application/problem+json
@@ -210,6 +215,10 @@ ticketledger:
     max-size: 64KB
     max-admin-size: 256KB # Below /admin/: a whole seat plan or price list in one request.
     max-webhook-size: 512KB
+    # From the head of a request to the end of its body, which we read before we look at the login. Otherwise somebody
+    # who is logged out meanwhile could still finish what they began. One wait of server.tomcat.connection-timeout more
+    # is possible, and up to 14 if a body in chunks sends the signs between its parts one by one.
+    max-body-time: 20s
     retry-after-busy: 5s # What we tell a client if all connections to the database are in use.
 
   cors:

@@ -86,6 +86,20 @@ class ScreenIntegrationTest {
                 .containsExactly("CREATE_SCREEN", "CHANGE_SCREEN", "DELETE_SCREEN", "CREATE_SCREEN");
     }
 
+    /** The name of a screen stands in the mail of every ticket. */
+    @Test
+    void screenIsNotNamedLikeAPhoneNumber() {
+        for (Answer answer : List.of(
+                api.post(admin, THEATER_A + "/screens", Map.of("name", "+91 98765 43210")),
+                api.patch(admin, SCREEN_A, Map.of("version", 0, "name", "98765-43210")))) {
+            assertThat(answer.status()).isEqualTo(400);
+            assertThat(answer.body().at("/errors/0/field").asString()).isEqualTo("name");
+        }
+        assertThat(api.patch(admin, SCREEN_A, Map.of("version", 0, "name", "Audi 12, 4K 2160p"))
+                        .status())
+                .isEqualTo(200);
+    }
+
     @Test
     void screenWithAComingShowStaysAndDraftsCount() {
         jdbc.update("UPDATE showtimes SET status = 'DRAFT'");

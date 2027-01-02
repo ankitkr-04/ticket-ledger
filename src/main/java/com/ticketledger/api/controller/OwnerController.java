@@ -39,8 +39,9 @@ public class OwnerController implements OwnerApi {
     }
 
     @Override
-    public ResponseEntity<ListResponse<InvitationResponse>> listInvitations(@Nullable UUID cursor) {
-        return ResponseEntity.ok(invitationService.list(cursor));
+    public ResponseEntity<ListResponse<InvitationResponse>> listInvitations(
+            @Nullable Boolean open, @Nullable UUID cursor) {
+        return ResponseEntity.ok(invitationService.list(open, cursor));
     }
 
     @Override
@@ -56,9 +57,9 @@ public class OwnerController implements OwnerApi {
     }
 
     @Override
-    public ResponseEntity<Void> removeAdmin(UUID userId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        adminRightsService.removeAdmin(userId, currentUser.getId());
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<ListResponse<InvitationResponse>> removeAdmin(
+            UUID userId, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(adminRightsService.removeAdmin(userId, currentUser.getId()));
     }
 
     @Override

@@ -57,7 +57,8 @@ public class AdminShowtimeController implements AdminShowtimeApi {
     public ResponseEntity<CancelledShowtimeResponse> cancelShowtime(
             UUID showtimeId, CancelShowtimeRequest request, UUID idempotencyKey) {
         UUID adminId = authorization.requireForShowtime(TheaterAction.CANCEL_SHOWTIME, showtimeId);
-        return ResponseEntity.ok(showtimeService.cancel(showtimeId, request.reason(), adminId, idempotencyKey));
+        return ResponseEntity.ok(
+                showtimeService.cancel(showtimeId, request.reason(), request.note(), adminId, idempotencyKey));
     }
 
     @Override

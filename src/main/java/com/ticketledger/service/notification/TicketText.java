@@ -44,18 +44,19 @@ class TicketText {
                 .sorted(PlacedSeat.BY_NAME)
                 .map(Seat::getName)
                 .collect(Collectors.joining(", "));
-        String address = show.address() == null || show.address().isBlank() ? "" : Texts.oneLine(show.address()) + ", ";
+        String address =
+                show.address() == null || show.address().isBlank() ? "" : Texts.withoutLinks(show.address()) + ", ";
         return """
                 Movie: %s
                 Cinema: %s, %s%s
                 Screen: %s
                 Start: %s
                 Seats: %s""".formatted(
-                        Texts.oneLine(show.movie()),
-                        Texts.oneLine(show.theater()),
+                        Texts.withoutLinks(show.movie()),
+                        Texts.withoutLinks(show.theater()),
                         address,
-                        Texts.oneLine(show.city()),
-                        Texts.oneLine(show.screen()),
+                        Texts.withoutLinks(show.city()),
+                        Texts.withoutLinks(show.screen()),
                         localStart(show.startTime(), show.timeZone()),
                         seats);
     }

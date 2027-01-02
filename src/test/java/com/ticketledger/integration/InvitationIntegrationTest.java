@@ -12,20 +12,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -37,6 +42,7 @@ import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.MailCodes;
 import com.ticketledger.support.MailServer.Mailbox;
+import com.ticketledger.support.Unfinished;
 
 import tools.jackson.databind.JsonNode;
 
@@ -74,6 +80,9 @@ class InvitationIntegrationTest {
 
     @Autowired
     private MailScheduler mailScheduler;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     private ApiCalls api;
     private String owner;
@@ -241,6 +250,102 @@ class InvitationIntegrationTest {
                 .containsExactly("REVOKED", "ACCEPTED", "EXPIRED");
     }
 
+    /** The mail was late, so there are two codes, and only one was used. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void oldCodeDoesNotBringTheRightsBack(boolean wholeAdmin) {
+        String old = code(THEATER_A, THEATER_B);
+        assertThat(accept(logins.tokenOf(CUSTOMER_EMAIL), code(THEATER_A)).status())
+                .isEqualTo(204);
+
+        endRights(wholeAdmin);
+
+        Answer again = accept(logins.tokenOf(CUSTOMER_EMAIL), old);
+        assertThat(again.status()).isEqualTo(404);
+        assertThat(again.code()).isEqualTo("INVITATION_NOT_FOUND");
+        assertThat(theatersOf(CUSTOMER)).isEmpty();
+        assertThat(roleOf(CUSTOMER)).isEqualTo(wholeAdmin ? "CUSTOMER" : "ADMIN");
+        assertThat(accept(logins.tokenOf(CUSTOMER_EMAIL), code(THEATER_A)).status())
+                .as("the owner wants it again")
+                .isEqualTo(204);
+        assertThat(theatersOf(CUSTOMER)).containsExactly(THEATER_A);
+    }
+
+    @Test
+    void takingWhatNobodyHasEndsNoInvitation() {
+        String adminA = logins.tokenOf("admina@example.com");
+        String code = code(THEATER_B);
+
+        assertThat(api.delete(owner, access(THEATER_B, ADMIN_A)).status()).isEqualTo(204);
+
+        assertThat(accept(adminA, code).status()).isEqualTo(204);
+        assertThat(theatersOf(ADMIN_A)).containsExactly(THEATER_A, THEATER_B);
+    }
+
+    /** A code can be used by any account, so the owner has to see what is still open. */
+    @Test
+    void removingAnAdminNamesTheOpenInvitations() {
+        Answer first = invite("For Ben", THEATER_A);
+        Answer second = invite("For Meera", THEATER_A, THEATER_B);
+        Answer used = invite("Used", THEATER_A);
+        assertThat(accept(
+                                logins.tokenOf(CUSTOMER_EMAIL),
+                                used.body().path("code").asString())
+                        .status())
+                .isEqualTo(204);
+        Answer revoked = invite("Revoked", THEATER_A);
+        api.delete(owner, INVITATIONS + "/" + revoked.id());
+        jdbc.update(
+                "UPDATE admin_invitations SET expires_at = now() WHERE id = ?::uuid",
+                invite("Old", THEATER_A).id());
+
+        Answer removed = api.delete(owner, "/api/v1/owner/admins/" + CUSTOMER);
+
+        assertThat(removed.status()).isEqualTo(200);
+        assertThat(removed.body().path("items").findValuesAsString("id")).containsExactly(second.id(), first.id());
+        assertThat(removed.body().toString()).doesNotContain("code");
+        assertThat(api.get(owner, INVITATIONS + "?open=true").body()).isEqualTo(removed.body());
+        assertThat(api.get(owner, INVITATIONS + "?open=false")
+                        .body()
+                        .path("items")
+                        .findValuesAsString("status"))
+                .containsExactly("EXPIRED", "REVOKED", "ACCEPTED");
+        assertThat(api.get(owner, INVITATIONS).body().path("items")).hasSize(5);
+        assertThat(accept(
+                                logins.tokenOf("adminb@example.com"),
+                                first.body().path("code").asString())
+                        .status())
+                .as("another account")
+                .isEqualTo(204);
+    }
+
+    /** Whoever asks first gets the lock first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void removedAdminStaysOneAlsoIfTheCodeComesAtTheSameMoment(boolean acceptFirst) throws Exception {
+        String old = code(THEATER_B);
+        String adminA = logins.tokenOf("admina@example.com");
+        Callable<Answer> accept = () -> accept(adminA, old);
+        Callable<Answer> remove = () -> api.delete(owner, "/api/v1/owner/admins/" + ADMIN_A);
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Answer>> answers = transaction.execute(status -> {
+                jdbc.queryForList("SELECT id FROM users WHERE id = ?::uuid FOR UPDATE", ADMIN_A);
+                Future<Answer> first = executor.submit(acceptFirst ? accept : remove);
+                await().until(() -> Unfinished.waitingForALock(jdbc) == 1);
+                Future<Answer> second = executor.submit(acceptFirst ? remove : accept);
+                await().until(() -> Unfinished.waitingForALock(jdbc) == 2);
+                return List.of(first, second);
+            });
+
+            assertThat(answers.get(0).get().status()).isEqualTo(acceptFirst ? 204 : 200);
+            assertThat(answers.get(1).get().status()).isEqualTo(acceptFirst ? 200 : 404);
+        }
+
+        assertThat(roleOf(ADMIN_A)).isEqualTo("CUSTOMER");
+        assertThat(theatersOf(ADMIN_A)).isEmpty();
+    }
+
     @Test
     void acceptedInvitationCannotBeRevoked() {
         Answer invitation = invite(null, THEATER_A);
@@ -310,6 +415,16 @@ class InvitationIntegrationTest {
 
     private Answer inviteByMail(String email) {
         return api.post(owner, INVITATIONS, Map.of("theaterIds", List.of(THEATER_A), "email", email));
+    }
+
+    private void endRights(boolean wholeAdmin) {
+        Answer answer =
+                api.delete(owner, wholeAdmin ? "/api/v1/owner/admins/" + CUSTOMER : access(THEATER_A, CUSTOMER));
+        assertThat(answer.status()).isBetween(200, 204);
+    }
+
+    private static String access(String theater, String user) {
+        return "/api/v1/owner/theaters/" + theater + "/admins/" + user;
     }
 
     private String code(String... theaters) {

@@ -96,7 +96,8 @@ class BookingCompletionIntegrationTest {
     void ticketOfACancelledShowIsNotCompleted() {
         Ticket ticket = bookings.ticket();
         showIsOver();
-        jdbc.update("UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'");
+        jdbc.update(
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'TECHNICAL_PROBLEM'");
 
         scheduler.completeTickets();
 

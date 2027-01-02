@@ -22,6 +22,7 @@ import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
@@ -332,6 +333,25 @@ class ApiShapeIntegrationTest {
         assertThat(dispute.path("bookingId").asString()).isEqualTo(BOOKING_OF_THEATER_B);
         assertThat(dispute.at("/atProvider/disputeId").asString()).isEqualTo("dp_1");
         assertThat(dispute.at("/atProvider").propertyNames()).contains("provider", "disputeId", "status");
+    }
+
+    @Test
+    @Sql("/sql/seed_admin_security.sql")
+    void removedAdminIsAnsweredWithTheOpenInvitations() {
+        jdbcTemplate.update("INSERT INTO users (email, password_hash, role) VALUES ('owner@x.io', 'unused', 'OWNER')");
+        var api = new ApiCalls(client);
+        String owner = logins.tokenOf("owner@x.io");
+        api.post(
+                owner,
+                "/api/v1/owner/invitations",
+                Map.of("theaterIds", List.of("01937b5c-2222-7000-8000-00000000000a"), "note", "For Ben"));
+
+        var answer = api.delete(owner, "/api/v1/owner/admins/01937b5c-3333-7000-8000-00000000000a");
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(answer.body().propertyNames()).containsExactly("items");
+        assertThat(answer.body().at("/items/0").propertyNames())
+                .containsExactlyInAnyOrder("id", "status", "theaterIds", "note", "createdBy", "createdAt", "expiresAt");
     }
 
     private EntityExchangeResult<JsonNode> refund(String token) {

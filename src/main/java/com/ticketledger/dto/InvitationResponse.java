@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketledger.domain.entity.AdminInvitation;
+import com.ticketledger.util.Pages;
 
 /** An invitation without its code. Fields without a value are left out. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -31,7 +32,12 @@ public record InvitationResponse(
         EXPIRED
     }
 
-    public static InvitationResponse fromEntity(AdminInvitation invitation, Instant now) {
+    /** @param found what a query with {@link Pages#LIMIT} has found */
+    public static ListResponse<InvitationResponse> page(List<AdminInvitation> found, Instant now) {
+        return Pages.answer(found, AdminInvitation::getId, invitation -> fromEntity(invitation, now));
+    }
+
+    private static InvitationResponse fromEntity(AdminInvitation invitation, Instant now) {
         return new InvitationResponse(
                 invitation.getId(),
                 status(invitation, now),

@@ -211,7 +211,7 @@ class CheckInIntegrationTest {
 
         Answer answer = Unfinished.change(
                 dataSource,
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'"
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'TECHNICAL_PROBLEM'"
                         + " WHERE id = '" + PaidBookings.SHOWTIME + "'",
                 () -> scan(code));
 
@@ -224,7 +224,7 @@ class CheckInIntegrationTest {
     void ticketOfACancelledShowIsWorthNothing() {
         Ticket ticket = bookings.ticket();
         jdbc.update(
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'"
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'TECHNICAL_PROBLEM'"
                         + " WHERE id = ?",
                 PaidBookings.SHOWTIME);
 

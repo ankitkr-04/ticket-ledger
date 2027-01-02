@@ -37,7 +37,11 @@ class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
             requestContext,
             new RequestProperties(
-                    DataSize.ofKilobytes(1), DataSize.ofKilobytes(1), DataSize.ofKilobytes(1), Duration.ofSeconds(7)));
+                    DataSize.ofKilobytes(1),
+                    DataSize.ofKilobytes(1),
+                    DataSize.ofKilobytes(1),
+                    Duration.ofSeconds(20),
+                    Duration.ofSeconds(7)));
 
     @BeforeEach
     void setUp() {

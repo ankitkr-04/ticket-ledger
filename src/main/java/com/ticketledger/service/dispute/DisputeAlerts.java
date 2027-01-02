@@ -78,7 +78,7 @@ class DisputeAlerts {
     }
 
     private static String inWords(@Nullable String fromProvider) {
-        return fromProvider == null ? "not named" : Texts.oneLine(fromProvider);
+        return fromProvider == null ? "not named" : Texts.withoutLinks(fromProvider);
     }
 
     private static String unknownPayment(@Nullable String providerChargeId) {

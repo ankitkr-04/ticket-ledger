@@ -217,7 +217,7 @@ class ReportIntegrationTest {
         }
         if (showIsCancelled) {
             jdbc.update(
-                    "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id = ?",
+                    "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'OTHER' WHERE id = ?",
                     PaidBookings.SHOWTIME);
         }
 

@@ -68,11 +68,20 @@ public class User extends SoftDeletableEntity {
     @Column(name = "login_mails", nullable = false)
     private boolean loginMails = true;
 
+    /** When the owner last took rights away. An older invitation must not bring them back. */
+    @Column(name = "rights_ended_at")
+    private @Nullable Instant rightsEndedAt;
+
     /** What we know about the old password says nothing about the new one. Null takes the password away. */
     public void replacePassword(@Nullable String newHash) {
         passwordHash = newHash;
         passwordCheckedAt = null;
         passwordLeakedAt = null;
+    }
+
+    /** An invitation made at the same moment counts as older. */
+    public boolean mayAcceptInvitationOf(Instant createdAt) {
+        return rightsEndedAt == null || createdAt.isAfter(rightsEndedAt);
     }
 
     public boolean isDisabled() {

@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -16,6 +17,7 @@ import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.service.mail.MailOutbox;
+import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +27,11 @@ import lombok.RequiredArgsConstructor;
 public class AccountMails {
 
     private static final int LONGEST_DEVICE = 100;
+
+    /** Such as 192.0.2.1/pay. Group 1 is there if it is only a version, such as Chrome/149.0.0.0. */
+    private static final Pattern NUMBER_ADDRESS =
+            Pattern.compile("(\\p{L}/\\d{1,3}+(?:\\.\\d{1,3}+){3,}+(?=[ );,]|$))|\\d{1,3}+(?:\\.\\d{1,3}+){3,}+");
+
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(
                     "d MMMM uuuu, HH:mm 'UTC'", Locale.ENGLISH)
             .withZone(ZoneOffset.UTC);
@@ -268,8 +275,13 @@ public class AccountMails {
 
     /** No mail program may make a link of it, so only version numbers keep their dots. */
     private static String harmless(String device) {
-        String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")
-                .replaceAll("(?<!\\d)\\.|\\.(?!\\d)|//", " ")
+        // Marks and the two joiners belong to the letters of Hindi, Tamil and others.
+        String withoutSigns = device.replaceAll("[^\\p{L}\\p{M}\\p{N}\\u200C\\u200D .,;:()/_+-]", " ")
+                .replaceAll("(?<!\\d)\\.|\\.(?!\\d)|//", " ");
+        String text = NUMBER_ADDRESS
+                .matcher(withoutSigns)
+                .replaceAll(found ->
+                        found.group(1) != null ? found.group() : found.group().replace(".", ". "))
                 .replaceAll(" +", " ")
                 .strip();
         return text.codePointCount(0, text.length()) <= LONGEST_DEVICE
@@ -278,7 +290,10 @@ public class AccountMails {
     }
 
     public void writeRightsGiven(String email, Collection<Theater> theaters) {
-        String names = theaters.stream().map(Theater::getName).sorted().collect(Collectors.joining(", "));
+        String names = theaters.stream()
+                .map(theater -> Texts.withoutLinks(theater.getName()))
+                .sorted()
+                .collect(Collectors.joining(", "));
         outbox.add(
                 MailKind.ADMIN_RIGHTS_GIVEN, email, "You are an admin now", """
                 Your account may now act as an admin in: %s
@@ -292,7 +307,7 @@ public class AccountMails {
                 "Your rights were changed",
                 """
                 Your account may no longer act as an admin in: %s
-                """.formatted(theater.getName()) + ASK_THE_OWNER);
+                """.formatted(Texts.withoutLinks(theater.getName())) + ASK_THE_OWNER);
     }
 
     public void writeNoLongerAdmin(String email) {
