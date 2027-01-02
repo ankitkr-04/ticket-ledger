@@ -28,7 +28,7 @@ Ben logs out everywhere and logs in again on his laptop. Then his old phone wake
 - No request with a token works without the database. For this application that changes nothing, because every answer needs it.
 - If the answer to a refresh gets lost, the client repeats the old token and is logged out. There is no grace time, because a thief would have it too.
 - Everybody had to log in once again when this came, because old tokens belong to no session.
-- One row for each login. Old ones are [not deleted yet](../roadmap.md#known-gaps).
+- One row for each login. Old ones are deleted [30 days after their end](../operations.md#configuration).
 
 ## Considered and not chosen
 

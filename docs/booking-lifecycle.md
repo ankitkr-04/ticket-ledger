@@ -48,7 +48,7 @@ sequenceDiagram
 
 The hold lasts 10 minutes (`ticketledger.booking.hold-duration`), or as long as the show says (`showtimes.hold_minutes`, 5 to 15). A change counts for new holds only.
 
- A crash before the commit leaves nothing behind, and one after it is healed by the idempotency key: the client repeats and gets the stored answer. A lock is waited for at most 3 seconds, and the whole attempt is repeated up to 3 times. Then the client gets 503.
+A crash before the commit leaves nothing behind, and one after it is healed by the idempotency key: the client repeats and gets the stored answer. A lock is waited for at most 3 seconds, and the whole attempt is repeated up to 3 times. Then the client gets 503.
 
 **Opening the payment** (`PaymentOpeningService`) asks Stripe between two transactions, so no lock waits for Stripe. A booking has one payment, and that has one idempotency key for ever: opening again returns the same payment. If the hold ends while Stripe is still answering, we keep the ID and answer 409, and a job closes the payment.
 
@@ -212,7 +212,7 @@ Creating a booking has no row to lock before the first one exists. So it locks i
 
 Bookings begin at the queue, so a change of a seat plan or a price list never makes a customer wait. Two shows that overlap on one screen are refused by PostgreSQL; the lock on the screen only makes them come one after the other.
 
-Cancelling a show locks the theatre (shared) and the showtime (alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
+Cancelling a show locks the theatre (shared), then the queue and the showtime (both alone), and no booking. That is why it cannot collide with payments, however many tickets are sold.
 
 Pausing a showtime starts with its queue and the showtime, both alone, and then takes its held bookings and their seats. New holds wait for it or finish before it. One rare collision is left: a hold runs out and is paid late in the same moment in which an admin pauses the show. PostgreSQL then ends one of the two. The pause tries again by itself, and Stripe sends its message again.
 
