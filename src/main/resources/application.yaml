@@ -59,8 +59,8 @@ logging.pattern.correlation: "%correlationId{requestId(40)}" # Of a request or o
 
 server:
   tomcat:
-    # So long Tomcat waits for each next part of a request. Nobody needs longer, and a whole body has
-    # ticketledger.request.max-body-time.
+    # So long Tomcat waits for each next part of a request, and for a client that does not take the next part of our
+    # answer. A whole body has ticketledger.request.max-body-time.
     connection-timeout: 10s
     keep-alive-timeout: 60s # Between two requests. Without it, the time above would count here too.
   compression: # A seat plan gets about seven times smaller. Tomcat leaves out answers with a strong ETag.

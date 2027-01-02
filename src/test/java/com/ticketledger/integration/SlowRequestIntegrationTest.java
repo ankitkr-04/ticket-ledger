@@ -42,6 +42,8 @@ class SlowRequestIntegrationTest {
     private static final String INVITATIONS = "/api/v1/owner/invitations";
     private static final String INVITATION = "{\"theaterIds\": [\"01937b5c-2222-7000-8000-00000000000a\"]}";
 
+    private static final String CHUNKED = "Transfer-Encoding: chunked\r\n";
+
     @LocalServerPort
     private int port;
 
@@ -92,12 +94,7 @@ class SlowRequestIntegrationTest {
     void bodyThatTakesTooLongIsRefused(String path, CapturedOutput output) throws Exception {
         try (var request = new SlowRequest(path, 1000)) {
             Instant start = Instant.now();
-            while (!request.hasAnswer()
-                    && Duration.between(start, Instant.now())
-                                    .compareTo(properties.maxBodyTime().multipliedBy(3))
-                            < 0) {
-                request.send(" ");
-            }
+            drip(request, " ");
 
             String answer = request.answer();
             assertThat(Duration.between(start, Instant.now()))
@@ -109,6 +106,58 @@ class SlowRequestIntegrationTest {
                             "Content-Type: application/problem+json", "\"code\":\"REQUEST_TOO_SLOW\"", "\"requestId\"");
         }
         assertThat(output).contains("The body of POST " + path + " takes longer than");
+    }
+
+    /**
+     * Tomcat reads sizes, extensions and trailers of chunks by itself, and our limit counts only when it returns.
+     * Nobody needs extensions and trailers, so they are refused before they can take long.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "data, '', '00000001\r\n \r\n', 408, REQUEST_TOO_SLOW",
+        "extension, '', '1;a=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 400, MALFORMED_REQUEST",
+        "trailer, '1\r\n{\r\n0\r\n', 'X: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 400, MALFORMED_REQUEST"
+    })
+    void noPartOfAChunkCanTakeTooLong(String name, String start, String slowly, int status, String code)
+            throws Exception {
+        try (var request = new SlowRequest(INVITATIONS, CHUNKED)) {
+            request.send(start);
+            Instant before = Instant.now();
+            drip(request, slowly);
+
+            assertThat(request.answer())
+                    .as(name)
+                    .startsWith("HTTP/1.1 " + status)
+                    .contains("\"code\":\"" + code + "\"");
+            assertThat(Duration.between(before, Instant.now()))
+                    .isLessThan(properties.maxBodyTime().plusSeconds(4));
+        }
+    }
+
+    /** The data is there in time, but the body is not at its end. */
+    @Test
+    void endOfABodyCountsToo() throws Exception {
+        try (var request = new SlowRequest(INVITATIONS, CHUNKED)) {
+            request.send(Integer.toHexString(INVITATION.length()) + "\r\n" + INVITATION + "\r\n0\r\n");
+            Thread.sleep(properties.maxBodyTime().plusMillis(500));
+            request.send("\r\n");
+
+            assertThat(request.answer()).startsWith("HTTP/1.1 408").contains("\"code\":\"REQUEST_TOO_SLOW\"");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_invitations", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void bodyInChunksIsRead() throws Exception {
+        try (var request = new SlowRequest(INVITATIONS, CHUNKED)) {
+            for (int i = 0; i < INVITATION.length(); i++) {
+                request.send("1\r\n" + INVITATION.charAt(i) + "\r\n");
+            }
+            request.send("0\r\n\r\n");
+
+            assertThat(request.answer()).startsWith("HTTP/1.1 201");
+        }
     }
 
     @Test
@@ -124,7 +173,7 @@ class SlowRequestIntegrationTest {
 
     @Test
     void brokenBodyIsAMistakeOfTheRequest() throws Exception {
-        try (var request = new SlowRequest("/api/v1/auth/login", "Transfer-Encoding: chunked\r\n")) {
+        try (var request = new SlowRequest("/api/v1/auth/login", CHUNKED)) {
             request.send("no length\r\n{}\r\n0\r\n\r\n");
 
             assertThat(request.answer())
@@ -153,6 +202,14 @@ class SlowRequestIntegrationTest {
 
                 assertThat(request.answer()).startsWith("HTTP/1.1 " + (isChanged ? 400 : 200));
             }
+        }
+    }
+
+    /** One byte now and then, again and again, until there is an answer. Gives up long after the limit. */
+    private void drip(SlowRequest request, String text) throws Exception {
+        Instant end = Instant.now().plus(properties.maxBodyTime().multipliedBy(3));
+        for (int i = 0; !request.hasAnswer() && Instant.now().isBefore(end); i++) {
+            request.send(text.substring(i % text.length(), i % text.length() + 1));
         }
     }
 

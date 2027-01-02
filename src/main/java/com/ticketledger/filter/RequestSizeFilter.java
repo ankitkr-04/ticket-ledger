@@ -116,6 +116,7 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         long start = System.nanoTime();
         InputStream arriving = request.getInputStream();
         int first = arriving.read(); // Most requests have no body, and get no buffer.
+        requireInTime(request, start);
         if (first < 0) {
             return NOTHING;
         }
@@ -123,15 +124,20 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         body.write(first);
         byte[] part = new byte[PART];
         for (int count = arriving.read(part); count >= 0; count = arriving.read(part)) {
+            requireInTime(request, start);
             if (body.size() + count > limit) {
                 throw tooLarge(request, limit);
             }
-            if (System.nanoTime() - start > properties.maxBodyTime().toNanos()) {
-                throw tooSlow(request);
-            }
             body.write(part, 0, count);
         }
+        requireInTime(request, start); // The end of a body in chunks can come long after its data.
         return body.toByteArray();
+    }
+
+    private void requireInTime(HttpServletRequest request, long start) {
+        if (System.nanoTime() - start > properties.maxBodyTime().toNanos()) {
+            throw tooSlow(request);
+        }
     }
 
     private DataSize limitFor(String path) {
