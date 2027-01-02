@@ -106,7 +106,7 @@ Unlike the job below, it closes the payment without looking first, also while a 
 | Booking is | What happens |
 |---|---|
 | `HELD` | It expires, and the seats are free. The follow-up job closes the payment, and money that still comes goes back |
-| `CONFIRMED` | `REFUND_REQUIRED`: a refund of the kind `SHOW_CANCELLED`, the seats are free, and a mail tells the customer the reason |
+| `CONFIRMED` | `REFUND_REQUIRED`: a refund of the kind `SHOW_CANCELLED`, the seats are free, and a mail tells the customer, with our sentence for the reason |
 | `REFUND_INITIATED` | Its refund goes on. If Stripe refuses it, a person has to act, because the ticket cannot be valid again |
 
 This starts right after the commit. A job continues every minute with whatever is left, for example after a crash. The refunds are sent by the refund job, 50 in a minute at most.
