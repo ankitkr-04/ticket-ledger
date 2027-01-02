@@ -36,10 +36,6 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     boolean existsByProviderAndProviderTransactionId(PaymentProvider provider, String providerTransactionId);
 
-    /** Never a second charge, of which a booking can have several. */
-    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId AND p.attemptNumber = 1")
-    Optional<Payment> findOpenedByUs(@Param("bookingId") UUID bookingId);
-
     /** With the booking and all that a customer sees of its show, also if any of it is hidden. */
     @Query("""
             SELECT p FROM Payment p JOIN FETCH p.booking b

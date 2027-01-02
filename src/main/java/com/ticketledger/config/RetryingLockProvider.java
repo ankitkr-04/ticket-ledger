@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import com.ticketledger.exception.NoFreeConnection;
+import com.ticketledger.service.context.LogId;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +39,7 @@ class RetryingLockProvider implements LockProvider {
             // A virtual thread does not keep a server from stopping; the lock then ends by itself.
             Thread.ofVirtual()
                     .name("job-lock-" + configuration.getName())
-                    .start(() -> releaseLater(lock, configuration));
+                    .start(LogId.keep(() -> releaseLater(lock, configuration)));
         }
     }
 

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import com.ticketledger.config.UncheckedTriesProperties;
 import com.ticketledger.exception.NoFreeConnection;
+import com.ticketledger.service.context.LogId;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,6 +26,7 @@ public class UncheckedTries {
         executor.setVirtualThreads(true);
         executor.setConcurrencyLimit(properties.parallel());
         executor.setRejectTasksWhenLimitReached(true);
+        executor.setTaskDecorator(LogId::keep);
     }
 
     /** @param takeBack is called again only after it found no connection, so it must not have done anything before */

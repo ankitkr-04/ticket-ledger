@@ -90,7 +90,7 @@ class BookingCleanupIntegrationTest {
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
+                paymentRepository.findWithBooking(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
@@ -112,7 +112,7 @@ class BookingCleanupIntegrationTest {
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.SOLD);
         assertThat(paymentRepository
-                        .findOpenedByUs(booking.getId())
+                        .findWithBooking(booking.getId())
                         .orElseThrow()
                         .getStatus())
                 .isEqualTo(PaymentStatus.SUCCESS);
@@ -130,7 +130,7 @@ class BookingCleanupIntegrationTest {
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
+                paymentRepository.findWithBooking(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
@@ -149,7 +149,7 @@ class BookingCleanupIntegrationTest {
         Booking refreshedBooking = bookingRepository.findById(booking.getId()).orElseThrow();
         Seat refreshedSeat = seatRepository.findById(SEAT_ID).orElseThrow();
         Payment refreshedPayment =
-                paymentRepository.findOpenedByUs(booking.getId()).orElseThrow();
+                paymentRepository.findWithBooking(booking.getId()).orElseThrow();
 
         assertThat(refreshedBooking.getStatus()).isEqualTo(BookingStatus.HELD);
         assertThat(refreshedSeat.getStatus()).isEqualTo(SeatStatus.HELD);

@@ -2,40 +2,38 @@ package com.ticketledger.config;
 
 import java.util.concurrent.Executor;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.boot.task.SimpleAsyncTaskSchedulerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
 
 import com.ticketledger.exception.AsyncExceptionHandler;
 import com.ticketledger.exception.JobFailureHandler;
+import com.ticketledger.service.context.LogId;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @EnableAsync
 @Configuration
-@Slf4j
 @RequiredArgsConstructor
 public class AsyncConfig implements AsyncConfigurer {
-    private static final String THREAD_NAME_PREFIX = "async-vt-";
     private final AsyncExceptionHandler asyncExceptionHandler;
+    private final WorkAfterCommit workAfterCommit;
 
     @Override
-    public @Nullable Executor getAsyncExecutor() {
-        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor(THREAD_NAME_PREFIX);
-        executor.setVirtualThreads(true);
-
-        return executor;
+    public Executor getAsyncExecutor() {
+        return workAfterCommit::runOrDrop;
     }
 
+    /** The ID goes around the whole run, so also around its job lock and the line about its failure. */
     @Bean
-    static SimpleAsyncTaskSchedulerCustomizer jobFailures() {
-        return scheduler -> scheduler.setErrorHandler(new JobFailureHandler());
+    static SimpleAsyncTaskSchedulerCustomizer jobs() {
+        return scheduler -> {
+            scheduler.setErrorHandler(new JobFailureHandler());
+            scheduler.setTaskDecorator(LogId::newForEachRun);
+        };
     }
 
     @Override

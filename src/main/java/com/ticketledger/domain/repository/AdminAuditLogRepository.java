@@ -15,8 +15,6 @@ import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.enums.AdminLogStatus;
 
 public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLog, UUID> {
-    Optional<AdminAuditLog> findByIdempotencyKey(String idempotencyKey);
-
     Optional<AdminAuditLog> findFirstByBookingIdAndActionAndStatusOrderByCreatedAtDesc(
             UUID bookingId, AdminLogAction action, AdminLogStatus status);
 

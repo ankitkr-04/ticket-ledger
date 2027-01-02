@@ -45,6 +45,8 @@ spring:
       "[hibernate.order_inserts]": true
       "[hibernate.order_updates]": true
 
+logging.pattern.correlation: "%correlationId{requestId(40)}" # Of a request or of the run of a job, see LogId.
+
 server:
   compression: # A seat plan gets about seven times smaller. Tomcat leaves out answers with a strong ETag.
     enabled: true
@@ -76,6 +78,10 @@ ticketledger:
   job-lock: # If no connection is free to release it.
     release-again-after: 1s
     last-try-before-end: 10s # Of lock-at-most-for. Longer than connection-timeout and lock_timeout above together.
+
+  work-after-commit: # Mails, refunds and the bookings of a cancelled show, at once and in the background.
+    parallel: 10 # Half of the connections. What gets no place is done by its job, at most a minute later.
+    wait-at-stop: 20s # For what runs then. A server must give the application longer than this; Docker gives only 10 s.
 
   jwt:
     secret: ${JWT_SECRET}
