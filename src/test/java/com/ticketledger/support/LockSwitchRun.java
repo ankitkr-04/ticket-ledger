@@ -16,7 +16,8 @@ import com.ticketledger.support.LockSwitch.Strength;
 /**
  * Run it with {@code ./gradlew lockSwitch} after a change of locks; a word behind {@code --args} chooses the places that
  * contain it. A line without a failed test is a lock that no test needs, and a line with one must be read: it counts
- * only if the message is about wrong data and not about broken SQL or {@code @Version}.
+ * only if the message is about wrong data and not about broken SQL or {@code @Version}. If no statement was changed, the
+ * tests do not reach the place, or the lock has no weaker kind.
  */
 public final class LockSwitchRun {
 
@@ -25,11 +26,11 @@ public final class LockSwitchRun {
     private record Try(Place place, List<String> tests) {}
 
     private static final List<Try> TRIES = List.of(
+            // Both locks together. Without one of them the other still keeps two servers apart, and all tests stay
+            // green.
             new Try(new Place("CancelledShowService.endIfWaiting", ""), List.of("ShowCancellation")),
-            new Try(new Place("CancelledShowService.endIfWaiting", "from payments"), List.of("ShowCancellation")),
-            new Try(new Place("CancelledShowService.endIfWaiting", "from bookings"), List.of("ShowCancellation")),
             new Try(new Place("BookingCreationService.createBooking", "lock_shared"), List.of("Pressure")),
-            new Try(new Place("BookingPaymentService.isDeleted", "from users"), List.of("AccountDeletion")),
+            new Try(new Place("BookingPaymentService.isDeleted", "users"), List.of("AccountDeletion")),
             new Try(
                     new Place("BookingPaymentService.handleLatePayment", "from showtimes"),
                     List.of(LAST_MOMENT, "PaymentFollowUp", "Webhook", "ShowCancellation")),

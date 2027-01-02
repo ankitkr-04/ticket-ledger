@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import javax.sql.DataSource;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,8 +91,10 @@ class ShowChangeInTheLastMomentIntegrationTest {
             return true;
         });
 
+        // The refund runs after the answer. It must be over before the tables are emptied.
+        Awaitility.await()
+                .untilAsserted(() -> assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED"));
         assertThat(steps.column(late, "kind")).isEqualTo("LATE_PAYMENT");
-        assertThat(bookings.bookingStatus(late)).startsWith("REFUND");
         assertThat(bookings.ownerOfSeat(late)).isNull();
     }
 

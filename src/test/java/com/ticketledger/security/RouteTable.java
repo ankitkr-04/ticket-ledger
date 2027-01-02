@@ -1,6 +1,17 @@
 package com.ticketledger.security;
 
-import static com.ticketledger.domain.enums.TheaterAction.*;
+import static com.ticketledger.domain.enums.TheaterAction.CANCEL_SHOWTIME;
+import static com.ticketledger.domain.enums.TheaterAction.CHECK_IN;
+import static com.ticketledger.domain.enums.TheaterAction.EDIT_PRICES;
+import static com.ticketledger.domain.enums.TheaterAction.EDIT_SCREENS;
+import static com.ticketledger.domain.enums.TheaterAction.EDIT_SHOWS;
+import static com.ticketledger.domain.enums.TheaterAction.EDIT_THEATER;
+import static com.ticketledger.domain.enums.TheaterAction.PAUSE_SHOWTIME;
+import static com.ticketledger.domain.enums.TheaterAction.READ_BOOKINGS;
+import static com.ticketledger.domain.enums.TheaterAction.READ_LOG;
+import static com.ticketledger.domain.enums.TheaterAction.READ_REFUNDS;
+import static com.ticketledger.domain.enums.TheaterAction.READ_THEATER;
+import static com.ticketledger.domain.enums.TheaterAction.REFUND_BOOKING;
 import static com.ticketledger.security.Route.AppCode.FRESH;
 import static com.ticketledger.security.Route.AppCode.FRESH_AS_PROOF;
 import static com.ticketledger.security.Route.AppCode.FRESH_WITH_AN_APP;
