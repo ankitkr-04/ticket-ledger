@@ -30,6 +30,7 @@ import com.ticketledger.service.report.DisputeReports;
 import com.ticketledger.service.report.RefundReports;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
@@ -65,6 +66,9 @@ class ReportIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DatabaseOwner databaseOwner;
 
     @Autowired
     private BookingReports bookingReports;
@@ -407,7 +411,7 @@ class ReportIntegrationTest {
                 FROM charges
                 """, ticket.bookingId(), THEATER, OTHER_THEATER);
         // PostgreSQL may have counted the rows by itself during the insert, and then it believes that there are none.
-        jdbc.execute("ANALYZE bookings, payments, refunds");
+        databaseOwner.execute("ANALYZE bookings, payments, refunds");
     }
 
     @Test

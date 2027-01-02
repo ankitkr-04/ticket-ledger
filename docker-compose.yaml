@@ -7,11 +7,16 @@ services:
       POSTGRES_DB: ${DB_NAME:-ticketledger}
       POSTGRES_USER: ${DB_USER:?Set DB_USER in .env}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      # Read by application-user.sh below.
+      DB_APP_USER: ${DB_APP_USER:-ticketledger_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       # Since version 18 the image keeps its data in a folder per major version below this path.
       - postgres_data:/var/lib/postgresql
+      # Runs by itself only for an empty database.
+      - ./docker/application-user.sh:/docker-entrypoint-initdb.d/application-user.sh:ro
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s

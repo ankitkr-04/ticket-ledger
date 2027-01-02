@@ -18,8 +18,8 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ticketledger}}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    username: ${ticketledger.database.application-user}
+    password: ${ticketledger.database.application-password}
     hikari:
       pool-name: ticketledger
       # Hikari counts in milliseconds and does not understand 5s. All connections stay open, because opening one while
@@ -31,9 +31,18 @@ spring:
         # timeout behind a second error when it resets the hint in a failed transaction. The second one frees the locks
         # of a transaction that nobody goes on with. "options" inside DB_URL would replace both.
         options: -c lock_timeout=3s -c idle_in_transaction_session_timeout=30s
+        # In seconds, for the answer to one statement. Ends the waiting if the network or the server is gone. PostgreSQL
+        # itself ends whoever waits for a lock long before.
+        socketTimeout: 60
 
-  # Otherwise Flyway keeps an idle transaction open for its lock, and PostgreSQL would end it in a migration of 30 s.
-  flyway.postgresql.transactional-lock: false
+  flyway: # Connects by itself, so nothing of the pool above counts here, also not its time limits.
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    # As above: a migration that waits for a table would stop all requests that come after it. No socketTimeout, because
+    # a migration may take long. One entry, because Spring Boot puts no semicolon between several.
+    init-sqls: SET lock_timeout = '3s'; SET idle_in_transaction_session_timeout = '30s'
+    # Otherwise Flyway keeps an idle transaction open for its lock, and PostgreSQL would end it in a migration of 30 s.
+    postgresql.transactional-lock: false
 
   jpa:
     open-in-view: false
@@ -75,6 +84,10 @@ management:
         add-additional-paths: true # /livez and /readyz on the port of the API.
 
 ticketledger:
+  database: # The user that the application logs in with. See ApplicationRights. Only migrations use DB_USER.
+    application-user: ${DB_APP_USER:ticketledger_app}
+    application-password: ${DB_APP_PASSWORD:} # Empty is refused at the start, with a text that says what to do.
+
   job-lock: # If no connection is free to release it.
     release-again-after: 1s
     last-try-before-end: 10s # Of lock-at-most-for. Longer than connection-timeout and lock_timeout above together.

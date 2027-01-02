@@ -42,6 +42,7 @@ import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.AuthCalls;
 import com.ticketledger.support.BookingRequests;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.GoogleStandIn.Google;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
@@ -67,6 +68,9 @@ class AccountDeletionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DatabaseOwner owner;
 
     @Autowired
     private AccountDeletion deletion;
@@ -298,7 +302,7 @@ class AccountDeletionIntegrationTest {
             boolean isDeleted = answers.getFirst().status() == 204;
             assertThat(answers.getLast().status() == 201).as("%s", answers).isNotEqualTo(isDeleted);
             assertThat(count("bookings WHERE user_id = '" + user + "'")).isEqualTo(isDeleted ? 0 : 1);
-            jdbc.update("TRUNCATE payments, booking_seats, bookings CASCADE");
+            owner.execute("TRUNCATE payments, booking_seats, bookings CASCADE");
             jdbc.update("UPDATE seats SET status = 'AVAILABLE'");
         }
     }
