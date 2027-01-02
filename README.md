@@ -41,6 +41,8 @@ TicketLedger is the backend of a cinema booking platform. Selling a ticket looks
 | A bug tries to give a seat to a second booking | A unique index in PostgreSQL refuses it |
 | Stripe does not answer a refund | It stays open. A job looks it up at Stripe and repeats it only if it is not there. |
 | Stripe refuses a refund | The ticket is valid again, and a customer who had cancelled gets a mail. For a late payment or a cancelled show there is no ticket, so a person is told. |
+| A customer asks the bank for the money back | The owner is told in time to answer. What the bank has paid is counted, so nobody pays it twice. |
+| All connections to the database are in use | 503 with `Retry-After` after 5 seconds. Jobs stop and go on at their next run. |
 | The application stops between a payment and its mail | The mail is a row in the database, and a job sends it |
 | Somebody registers with a foreign email | Nothing happens without the code from that mailbox, and the answer does not tell whether the email has an account |
 | A refresh token comes twice | Somebody may have a copy, so the session ends |
@@ -149,7 +151,7 @@ Base path `/api/v1`.
 | POST | `/admin/theaters/{id}/check-ins` | Admin |
 | POST | `/owner/refunds/{id}/settle` | Owner |
 | POST | `/owner/users/{id}/disable` | Owner |
-| | `/owner/...`: theatres, invitations, admins and their access, refunds, logs | Owner |
+| | `/owner/...`: theatres, invitations, admins and their access, refunds, disputes, logs | Owner |
 
 These are the most important ones; the [API guide](docs/api.md#endpoints) has all.
 
@@ -164,7 +166,7 @@ curl -X POST localhost:8080/api/v1/bookings \
 
 Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
-**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. An account works only after its email is confirmed. New passwords are checked against a public list of leaked ones, and too many wrong passwords lead to a pause. Admins are limited to the theatres they were given and need an authenticator app. Metrics are on a port of their own that only the same computer reaches. The application logs in to PostgreSQL with a user that may change rows, but no tables.
+**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. An account works only after its email is confirmed. New passwords are checked against a public list of leaked ones, and too many wrong passwords lead to a pause. Admins are limited to the theatres they were given and need an authenticator app. Metrics are on a port of their own that only the same computer reaches. The application logs in to PostgreSQL with [a user that may change rows, but no tables](docs/decisions/021_the_application_has_few_rights_in_the_database.md).
 
 ## Run it
 
@@ -202,6 +204,8 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 | `CheckInIntegrationTest`, `BookingCompletionIntegrationTest` | One ticket at several doors, an entry against a refund, bookings after the show |
 | `AccountDeletionIntegrationTest`, `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest`, `UserBlockingIntegrationTest` | Deleting against booking and paying, another email, the last way to log in, blocked customers |
 | `RefundSettlementIntegrationTest`, `ReportIntegrationTest` | Refunds settled by hand, and who may read what |
+| `DisputeIntegrationTest` | Customers who ask their bank for the money, and who has it in the end |
+| `PressureIntegrationTest`, `DatabaseUsersIntegrationTest` | No free connection, admins at a busy show, what the application may do in the database |
 | `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits for one customer |
 | `FromNothingToAHoldIntegrationTest` | From no theatre to a held seat, through the API |
 | `ShowtimePlanningIntegrationTest`, `ShowtimeRaceIntegrationTest` | Drafts, copies, overlaps, admins against bookings |

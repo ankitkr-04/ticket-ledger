@@ -258,7 +258,9 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest` | Another email, the proof, the last way to log in, at once |
 | `ShowCancellationIntegrationTest`, `CancelledShowIntegrationTest` | A cancelled show with bookings in every state, a job that fails or runs twice, late money, and that it is final |
 | `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
-| `PressureIntegrationTest` | No free connection, and admins who wait for a busy show |
+| `PressureIntegrationTest`, `RetryingLockProviderTest` | No free connection, also when a job ends, and admins who wait for a busy show |
+| `WorkAfterCommitTest`, `LogIdIntegrationTest` | A server that stops during work after a commit, more work than places, the ID on each log line |
+| `DatabaseUsersIntegrationTest` | What the application may do in the database, and a database that does not answer |
 | `OldDataIntegrationTest` | What is deleted and what stays, one table that fails |
 | `HiddenRowsIntegrationTest` | Refunds and late payments after theatre, screen, movie and show were deleted |
 | `PaymentOpeningIntegrationTest` | Opening twice, at once, by somebody else, too late, with a silent Stripe |
