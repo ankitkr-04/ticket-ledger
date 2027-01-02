@@ -15,7 +15,7 @@ public final class Texts {
     private static final Pattern SLASHES = Pattern.compile("[/\\\\\\uFF0F\\uFF3C]{2,}");
 
     /** All signs that Unicode (NFKC) turns into a dot, or into a number with a dot. Browsers read them as one. */
-    private static final String DOTS = ".\\u2024\\u2488-\\u249B\\u3002\\uFE12\\uFE52\\uFF0E\\uFF61\\x{1F100}";
+    private static final String DOTS = ".\\u2024\\u2488-\\u249B\\u3002\\uFE12\\uFE52\\uFF0E\\uFF61\\u33C7\\x{1F100}";
 
     private static final Pattern DOT = Pattern.compile("[" + DOTS + "]");
 
