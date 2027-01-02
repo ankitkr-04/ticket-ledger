@@ -39,7 +39,8 @@ spring:
     user: ${DB_USER}
     password: ${DB_PASSWORD}
     # As above: a migration that waits for a table would stop all requests that come after it. No socketTimeout, because
-    # a migration may take long. One entry, because Spring Boot puts no semicolon between several.
+    # a migration may take long. One entry, because Spring Boot puts no semicolon between several. Flyway warns that
+    # this is deprecated, but its replacement "afterConnect" misses the connection on which ApplicationRights works.
     init-sqls: SET lock_timeout = '3s'; SET idle_in_transaction_session_timeout = '30s'
     # Otherwise Flyway keeps an idle transaction open for its lock, and PostgreSQL would end it in a migration of 30 s.
     postgresql.transactional-lock: false

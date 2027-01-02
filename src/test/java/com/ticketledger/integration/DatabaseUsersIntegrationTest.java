@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -317,10 +318,12 @@ class DatabaseUsersIntegrationTest {
                 .configuration(flyway.getConfiguration())
                 .callbacks(new LimitsOfFlyway(limits))
                 .load()
-                .validate();
+                .migrate();
         assertThat(limits)
-                .containsEntry("lock_timeout", "3s")
-                .containsEntry("idle_in_transaction_session_timeout", "30s");
+                .containsOnly(
+                        Map.entry("AFTER_VALIDATE", "3s 30s"),
+                        Map.entry("AFTER_MIGRATE", "3s 30s"),
+                        Map.entry("AFTER_MIGRATE_OPERATION_FINISH", "3s 30s"));
     }
 
     @Test
@@ -382,12 +385,15 @@ class DatabaseUsersIntegrationTest {
     @Import({ApplicationRights.class, ApplicationLogin.class})
     static class DatabaseSettings {}
 
-    /** Asks on a connection that Flyway has opened itself. */
+    /** Asks on each connection that Flyway opens: its main one, the one for callbacks, the one for migrations. */
     private record LimitsOfFlyway(Map<String, String> limits) implements Callback {
+
+        private static final Set<Event> EVENTS =
+                Set.of(Event.AFTER_VALIDATE, Event.AFTER_MIGRATE, Event.AFTER_MIGRATE_OPERATION_FINISH);
 
         @Override
         public boolean supports(Event event, Context context) {
-            return event == Event.AFTER_VALIDATE;
+            return EVENTS.contains(event);
         }
 
         @Override
@@ -398,9 +404,12 @@ class DatabaseUsersIntegrationTest {
         @Override
         public void handle(Event event, Context context) {
             var db = new JdbcTemplate(new SingleConnectionDataSource(context.getConnection(), true));
-            for (String name : List.of("lock_timeout", "idle_in_transaction_session_timeout")) {
-                limits.put(name, db.queryForObject("SHOW " + name, String.class));
-            }
+            limits.put(
+                    event.name(),
+                    db.queryForObject(
+                            "SELECT concat_ws(' ', current_setting('lock_timeout'),"
+                                    + " current_setting('idle_in_transaction_session_timeout'))",
+                            String.class));
         }
 
         @Override
