@@ -223,7 +223,9 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 | `SessionIntegrationTest`, `SessionMigrationIntegrationTest` | Logout, stolen tokens, the end of a session, disabled and deleted users, old accounts |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
-| `AdminSecurityIntegrationTest`, `AdminRightsIntegrationTest`, `InvitationIntegrationTest` | Access to theatres, invitations, giving and taking rights |
+| `AdminSecurityIntegrationTest`, `AdminRightsIntegrationTest`, `InvitationIntegrationTest` | Access to theatres, invitations, giving and taking rights, old codes of removed admins |
+| `SlowRequestIntegrationTest` | Requests that are still arriving when the login ends, or that never end |
+| `ForeignTextInMailsTest` | No link that somebody else typed gets into a mail of ours |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
 | `WebhookIntegrationTest` | Repeated and unreadable messages, wrong amounts, deleted customers |
 
