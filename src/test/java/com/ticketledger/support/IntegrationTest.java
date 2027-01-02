@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.jdbc.SqlConfig;
 import org.springframework.test.context.jdbc.SqlMergeMode;
 
 import com.ticketledger.service.gateway.PaymentGateway;
@@ -40,6 +41,9 @@ import com.ticketledger.service.gateway.PaymentGateway;
 })
 @ActiveProfiles("test")
 @MockitoBean(types = PaymentGateway.class)
-@Sql(scripts = "/sql/clean_test_data.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+@Sql(
+        scripts = "/sql/clean_test_data.sql",
+        config = @SqlConfig(dataSource = DatabaseOwner.DATA_SOURCE, transactionManager = DatabaseOwner.TRANSACTIONS),
+        executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
 public @interface IntegrationTest {}

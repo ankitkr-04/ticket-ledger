@@ -11,8 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
-import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
@@ -29,7 +29,7 @@ class RefundMigrationIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private TransactionTemplate transaction;
+    private DatabaseOwner owner;
 
     @Test
     void refundsOnTheirWayAreTakenOver() throws IOException {
@@ -47,18 +47,19 @@ class RefundMigrationIntegrationTest {
         String migration =
                 new ClassPathResource("db/migration/V11__refunds.sql").getContentAsString(StandardCharsets.UTF_8);
 
-        transaction.executeWithoutResult(status -> {
-            jdbc.execute("DROP TABLE refunds");
-            jdbc.execute(migration);
+        owner.tryOut(db -> {
+            db.execute("DROP TABLE refunds");
+            db.execute(migration);
 
-            assertThat(row(byAdmin)).isEqualTo("ADMIN OPEN CONFIRMED old-key 3h 3h");
-            assertThat(row(late)).isEqualTo("LATE_PAYMENT OPEN EXPIRED late-payment-" + late.bookingId() + " 2h 2h");
-            assertThat(row(failed)).isEqualTo("ADMIN NEEDS_PERSON CONFIRMED refund-" + failed.bookingId() + " 2h 2h");
-            assertThat(row(manual))
+            assertThat(row(db, byAdmin)).isEqualTo("ADMIN OPEN CONFIRMED old-key 3h 3h");
+            assertThat(row(db, late))
+                    .isEqualTo("LATE_PAYMENT OPEN EXPIRED late-payment-" + late.bookingId() + " 2h 2h");
+            assertThat(row(db, failed))
+                    .isEqualTo("ADMIN NEEDS_PERSON CONFIRMED refund-" + failed.bookingId() + " 2h 2h");
+            assertThat(row(db, manual))
                     .isEqualTo("LATE_PAYMENT NEEDS_PERSON EXPIRED late-payment-" + manual.bookingId() + " 2h 2h");
-            assertThat(jdbc.queryForList("SELECT 1 FROM refunds WHERE booking_id = ?", valid.bookingId()))
+            assertThat(db.queryForList("SELECT 1 FROM refunds WHERE booking_id = ?", valid.bookingId()))
                     .isEmpty();
-            status.setRollbackOnly();
         });
     }
 
@@ -75,25 +76,24 @@ class RefundMigrationIntegrationTest {
         String migration = new ClassPathResource("db/migration/V29__money_and_alerts.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
 
-        transaction.executeWithoutResult(status -> {
-            jdbc.execute(
+        owner.tryOut(db -> {
+            db.execute(
                     "DROP TABLE disputes; ALTER TABLE payments DROP COLUMN known_refunds;"
                             + " ALTER TABLE refunds DROP COLUMN left_to_pay, DROP COLUMN paid_by_hand, DROP COLUMN through_bank, DROP COLUMN look_again_at");
-            jdbc.execute(migration);
+            db.execute(migration);
 
-            assertThat(jdbc.queryForObject("""
+            assertThat(db.queryForObject("""
                             SELECT count(DISTINCT date_trunc('hour', look_again_at)) FROM refunds
                             WHERE provider_refund_id = 're_old'
                               AND look_again_at BETWEEN now() AND now() + interval '7 days'
                             """, Integer.class))
                     .as("spread over the hours of a week")
                     .isGreaterThan(20);
-            assertThat(lookOf(fresh)).isEqualTo("167");
-            assertThat(lookOf(byHand)).isNull();
-            assertThat(lookOf(owed)).isNull();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE known_refunds = '{}'", Integer.class))
+            assertThat(lookOf(db, fresh)).isEqualTo("167");
+            assertThat(lookOf(db, byHand)).isNull();
+            assertThat(lookOf(db, owed)).isNull();
+            assertThat(db.queryForObject("SELECT count(*) FROM payments WHERE known_refunds = '{}'", Integer.class))
                     .isEqualTo(43);
-            status.setRollbackOnly();
         });
     }
 
@@ -122,9 +122,10 @@ class RefundMigrationIntegrationTest {
     }
 
     /** In hours from now. */
-    private String lookOf(Ticket ticket) {
-        return bookings.text(
+    private static String lookOf(JdbcTemplate db, Ticket ticket) {
+        return db.queryForObject(
                 "SELECT round(extract(epoch FROM look_again_at - now()) / 3600)::text FROM refunds WHERE booking_id = ?",
+                String.class,
                 ticket.bookingId());
     }
 
@@ -138,12 +139,13 @@ class RefundMigrationIntegrationTest {
     }
 
     /** The last two say how long ago it was sent and created. */
-    private String row(Ticket ticket) {
+    private static String row(JdbcTemplate db, Ticket ticket) {
         UUID booking = ticket.bookingId();
-        return bookings.text(
+        return db.queryForObject(
                 "SELECT concat_ws(' ', kind, status, booking_status_before, provider_idempotency_key,"
                         + " extract(hour FROM now() - first_sent_at) || 'h', extract(hour FROM now() - created_at) || 'h')"
                         + " FROM refunds WHERE booking_id = ?",
+                String.class,
                 booking);
     }
 }

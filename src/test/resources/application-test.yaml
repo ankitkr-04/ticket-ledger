@@ -1,4 +1,4 @@
-# Used only by @IntegrationTest. The database connection comes from PostgresTestConfiguration.
+# Used only by @IntegrationTest. The address of the database comes from PostgresTestConfiguration.
 # Nothing here reads the environment, so tests behave the same on every machine.
 spring:
   datasource.hikari.leak-detection-threshold: 30000 # Warns about a connection that does not come back after 30 s.
@@ -11,6 +11,9 @@ management:
   prometheus.metrics.export.enabled: true # Spring Boot switches it off in tests.
 
 ticketledger:
+  database:
+    application-user: ticketledger_app
+    application-password: test-only-password
   jwt:
     secret: test-only-secret-that-is-longer-than-32-characters
   second-factor:

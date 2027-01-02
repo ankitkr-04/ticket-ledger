@@ -6,15 +6,18 @@ import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import com.ticketledger.config.UncheckedTriesProperties;
+import com.ticketledger.service.context.LogId;
 
 @ExtendWith(OutputCaptureExtension.class)
 class UncheckedTriesTest {
@@ -51,6 +54,21 @@ class UncheckedTriesTest {
 
         Awaitility.await().untilAsserted(() -> assertThat(output).contains("The table is gone"));
         assertThat(calls).hasValue(3);
+    }
+
+    @Test
+    void linesKeepTheIdOfTheRequest() {
+        var tries = new UncheckedTries(new UncheckedTriesProperties(1, Duration.ofMillis(1), 10));
+        var id = new AtomicReference<String>();
+
+        MDC.put(LogId.KEY, "the request");
+        try {
+            tries.takeBackLater(() -> id.set(MDC.get(LogId.KEY)));
+        } finally {
+            MDC.remove(LogId.KEY);
+        }
+
+        Awaitility.await().untilAsserted(() -> assertThat(id).hasValue("the request"));
     }
 
     private static void waitFor(CountDownLatch end) {

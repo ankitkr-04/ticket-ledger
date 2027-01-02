@@ -21,6 +21,7 @@ import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.booking.BookingCompletionService;
 import com.ticketledger.service.scheduler.BookingCompletionScheduler;
 import com.ticketledger.support.AtOnce;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
@@ -40,6 +41,9 @@ class BookingCompletionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DatabaseOwner owner;
 
     @Autowired
     private BookingCompletionScheduler scheduler;
@@ -136,12 +140,12 @@ class BookingCompletionIntegrationTest {
         List<Ticket> tickets = List.of(bookings.ticket(), bookings.ticket(), bookings.ticket());
         Ticket broken = tickets.get(1);
         showIsOver();
-        jdbc.execute("ALTER TABLE bookings ADD CONSTRAINT saving_fails CHECK (status <> 'COMPLETED' OR id <> '"
+        owner.execute("ALTER TABLE bookings ADD CONSTRAINT saving_fails CHECK (status <> 'COMPLETED' OR id <> '"
                 + broken.bookingId() + "') NOT VALID");
         try {
             scheduler.completeTickets();
         } finally {
-            jdbc.execute("ALTER TABLE bookings DROP CONSTRAINT saving_fails");
+            owner.execute("ALTER TABLE bookings DROP CONSTRAINT saving_fails");
         }
         assertThat(tickets).extracting(bookings::bookingStatus).containsExactly("COMPLETED", "CONFIRMED", "COMPLETED");
 

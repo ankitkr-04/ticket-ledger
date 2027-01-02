@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V23 on a filled database of its own: shows and bookings go, people, rights and cinemas stay. */
@@ -48,14 +49,14 @@ class CinemaMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate db;
 
     @BeforeEach
     void createDatabaseAsOfV22() {
-        application.execute("CREATE DATABASE before_cinema");
+        owner.execute("CREATE DATABASE before_cinema");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_cinema"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -106,7 +107,7 @@ class CinemaMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_cinema WITH (FORCE)");
+        owner.execute("DROP DATABASE before_cinema WITH (FORCE)");
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -108,8 +109,7 @@ class AdminShowtimeIntegrationTest {
         Seat seat2 = seatRepository.findById(HELD_SEAT_2_ID).orElseThrow();
         assertThat(seat1.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
         assertThat(seat2.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
-        AdminAuditLog auditLog =
-                adminAuditLogRepository.findByIdempotencyKey(idempotencyKey).orElseThrow();
+        AdminAuditLog auditLog = findAuditLog(idempotencyKey).orElseThrow();
         assertThat(auditLog.getAdminUser().getId()).isEqualTo(ADMIN_ID);
         assertThat(auditLog.getAction()).isEqualTo(AdminLogAction.PAUSE_SHOWTIME);
         assertThat(auditLog.getReason()).contains("Test pause with HELD bookings");
@@ -147,7 +147,13 @@ class AdminShowtimeIntegrationTest {
         Seat seat2 = seatRepository.findById(SOLD_SEAT_2_ID).orElseThrow();
         assertThat(seat1.getStatus()).isEqualTo(SeatStatus.SOLD);
         assertThat(seat2.getStatus()).isEqualTo(SeatStatus.SOLD);
-        var auditLog = adminAuditLogRepository.findByIdempotencyKey(idempotencyKey);
+        var auditLog = findAuditLog(idempotencyKey);
         assertThat(auditLog).isEmpty();
+    }
+
+    private Optional<AdminAuditLog> findAuditLog(String idempotencyKey) {
+        return adminAuditLogRepository.findAll().stream()
+                .filter(log -> idempotencyKey.equals(log.getIdempotencyKey()))
+                .findFirst();
     }
 }

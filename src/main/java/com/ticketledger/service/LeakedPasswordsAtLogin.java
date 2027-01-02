@@ -13,6 +13,7 @@ import com.ticketledger.config.LeakedPasswordsAtLoginProperties;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.service.LeakedPasswords.Finding;
+import com.ticketledger.service.context.LogId;
 import com.ticketledger.service.notification.AccountMails;
 
 import lombok.extern.slf4j.Slf4j;
@@ -52,6 +53,7 @@ public class LeakedPasswordsAtLogin {
         executor.setVirtualThreads(true);
         executor.setConcurrencyLimit(properties.parallel());
         executor.setRejectTasksWhenLimitReached(true);
+        executor.setTaskDecorator(LogId::keep);
     }
 
     /** @param hash the one that the password was right for */

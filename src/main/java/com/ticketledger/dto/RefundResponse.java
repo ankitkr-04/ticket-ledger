@@ -11,7 +11,7 @@ public record RefundResponse(
 
         @Schema(
                 description = "SUCCEEDED: Stripe has paid it back. IN_PROGRESS: we go on without a new request. "
-                        + "NEEDS_PERSON: it did not work, and we have told an admin.")
+                        + "NEEDS_PERSON: it did not work, and a person of the platform has been told.")
         Status status,
 
         Money amount) {

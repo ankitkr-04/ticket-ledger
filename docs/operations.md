@@ -12,6 +12,7 @@ This has not run in production yet. Settle these points first:
 - [ ] **Behind a proxy:** set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, and let only the proxy, at a private address, reach the application. Without the setting, all users share the address of the proxy, and [one of them can pause the logins of all](api.md#too-many-attempts). If others can reach the application, they can invent an address for each try.
 - [ ] **Close the port of the metrics** to everybody but your monitoring. It asks for no login.
 - [ ] **Terminate TLS** in front of the application.
+- [ ] **Make the [user of the application](#the-two-users-of-the-database)** in the database, and give a stop [a minute](#configuration).
 - [ ] **Go through the [known gaps](roadmap.md#known-gaps).**
 
 ## Configuration
@@ -21,9 +22,10 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | Variable | Required | Meaning |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | yes | `prod` |
-| `DB_URL` | or the three below | Full JDBC URL |
+| `DB_URL` | or the three below | Full JDBC URL, without `options` in it. With a user in it, the application does not start. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | | Default `localhost`, `5432`, `ticketledger` |
-| `DB_USER`, `DB_PASSWORD` | yes | |
+| `DB_USER`, `DB_PASSWORD` | yes | Owner of the database and its tables. Only Flyway uses it, at the start. It does not have to be a superuser. |
+| `DB_APP_USER`, `DB_APP_PASSWORD` | the password | The [user of the application](#the-two-users-of-the-database). Default of the name: `ticketledger_app` |
 | `JWT_SECRET` | yes | At least 32 characters. Changing it ends all access tokens; sessions stay open, and clients get a new token with the next refresh. Codes that were sent by mail stop working. |
 | `SECOND_FACTOR_KEY` | yes | 64 hexadecimal characters, from `openssl rand -hex 32`. Encrypts the secrets of the authenticator apps, so it can never change without everybody setting up the app again. |
 | `STRIPE_SECRET_KEY` | yes | Starts with `sk_` or `rk_` |
@@ -43,13 +45,13 @@ Run with `SPRING_PROFILES_ACTIVE=prod`. Without it the `dev` profile is active, 
 | `MANAGEMENT_PORT` | no | Default `8081`. Port of the metrics. Must differ from the port of the API. |
 | `MANAGEMENT_ADDRESS` | no | Default `127.0.0.1`, so only the same computer reaches the metrics. In a container, set the address that the monitoring uses. |
 
-Settings of refunds are under `ticketledger.refund`: the pauses, after how long a person is told, and when we ask once more about a refund that worked (`look-again-after`, 7 and 30 days). `ticketledger.dispute.remind-before` (3 days) is how long before the deadline of a dispute the owner is reminded. Leave `send-for` below 24 hours, because Stripe then forgets the key that protects against paying twice. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds) and `read-timeout` (20 seconds).
+Settings of refunds are under `ticketledger.refund`: the pauses, after how long a person is told, and when we ask once more about a refund that worked (`look-again-after`, 7 and 30 days). `ticketledger.dispute.remind-before` (3 days) is how long before the deadline of a dispute the owner is reminded. `send-for` (23 hours) cannot be longer, because Stripe forgets the key that protects against paying twice after 24 hours. The time limits for Stripe are `ticketledger.stripe.connect-timeout` (5 seconds, 10 at most) and `read-timeout` (20 seconds, 25 at most).
 
 Settings of payments are under `ticketledger.payment`. `provider` is who gets each new payment; payments from before stay with theirs. The extra time after a hold is `ticketledger.booking.cleanup.extra-time`, 5 minutes at most.
 
 Settings of mails are under `ticketledger.mail`. `daily-limit` (100) has to fit your mail service; codes for new people stop at `daily-limit-for-new-people` (60), and all other codes at `daily-limit-for-codes` (80): for a forgotten password, a new app, a new email, and the proof for an account that only uses Google. So strangers cannot use up the mails for forgotten passwords, and nobody those for bookings and alerts. The other way round, `reserved-for-codes` (20) is kept for codes however many other mails wait, and `reserved-for-new-people` (10) of these for new people. While only that part is left, one address gets 5 codes in 24 hours (`ticketledger.login.code-requests.from-reserve`). A person gets at most 5 mails of one kind in 24 hours about their own account, admins and the owner 20 (`ticketledger.login.account-mails`). Settings of logins and their [limits](api.md#too-many-attempts) are under `ticketledger.login`, of codes by mail under `one-time-code`, of the app under `second-factor`, and the largest request under `request`.
 
-Settings of old data are under `ticketledger.retention`. Each is a time with its unit, such as `90d`, or the word `never`, which deletes nothing. An empty or mistyped value, or more than `36500d`, stops the start.
+Settings of old data are under `ticketledger.retention`. Each is a time with its unit, such as `90d`, or the word `never`, which deletes nothing. The shortest time is `1d`. An empty or mistyped value, or more than `36500d`, stops the start.
 
 | Setting | Default | What is deleted after this time |
 |---|---|---|
@@ -70,13 +72,28 @@ All business settings are in [application.yaml](../src/main/resources/applicatio
 
 `./gradlew bootJar` builds `build/libs/*.jar`. Flyway updates the database at the start. Several servers can run side by side. Each keeps 20 database connections open, so PostgreSQL's `max_connections` must fit.
 
-A request waits 5 seconds at most for a connection, then it gets `503 SERVER_BUSY`. Two limits are set on each connection: nobody waits longer than 3 seconds for a lock, and a transaction that does nothing for 30 seconds is ended. They are sent as `options` of the JDBC driver, so **do not put `options` into `DB_URL`**: it would replace both.
+A request waits 5 seconds at most for a connection, then it gets `503 SERVER_BUSY`. Two limits are set on each connection: nobody waits longer than 3 seconds for a lock, and a transaction that does nothing for 30 seconds is ended. They are sent as `options` of the JDBC driver, so **do not put `options` into `DB_URL`**: it would replace both. If the database gives no answer to a statement for 60 seconds, for example because the network is gone, the application closes the connection (`socketTimeout`). Flyway has a connection of its own with the first two limits but not the third, because a migration may take long.
+
+Mails, refunds and the end of the bookings of a cancelled show start right after the commit, in the background: 10 at the same time, and up to 1000 wait for their turn (`ticketledger.work-after-commit`). What finds no place is not lost, its job does it. When the server stops, it first finishes the requests that run, which can take 30 seconds (`spring.lifecycle.timeout-per-shutdown-phase`), and then waits up to 20 seconds for these tasks. **So give it a minute before you kill it:** Docker, for example, waits only 10 seconds unless you set `stop_grace_period`.
+
+### The two users of the database
+
+Flyway changes the tables as `DB_USER`. The application logs in as `DB_APP_USER`, which may only read and change rows. So a hole in the application cannot drop a table ([why](decisions/021_the_application_has_few_rights_in_the_database.md)). At every start this user gets exactly these rights, and rights that it was given by hand are gone. The start stops if the user has special rights, belongs to another role or owns something, so make one only for the application.
+
+With `docker compose`, the script [application-user.sh](../docker/application-user.sh) makes this user. On a server, make it once, as somebody who may create roles, before the first start with two users. Either run that script: it needs `psql`, and the variables `PGHOST`, `POSTGRES_DB`, `POSTGRES_USER` and `PGPASSWORD` (who makes the user), `DB_APP_USER` and `DB_APP_PASSWORD` (who is made). Or type it in `psql`:
+
+```sql
+CREATE ROLE ticketledger_app LOGIN;
+\password ticketledger_app
+```
+
+To change the password, use the second line again, change `DB_APP_PASSWORD`, and start the application again. In a database from before PostgreSQL 15, everybody may create tables; take that away once with `REVOKE CREATE ON SCHEMA public FROM PUBLIC`.
 
 ### Updating a database
 
 **Migration V23 deletes** all shows, seats, bookings, payments, refunds, stored answers for idempotency keys, and the entries of the admin log about bookings and shows. Accounts, rights, theatres, screens, movies, mails and `webhook_events` stay. It was written while there were only test data. If your database is older than V23 and holds something that you need, save it first. Afterwards each screen needs a seat plan and each theatre a price list. The time zone of theatres from before is set to `Asia/Kolkata`; the owner can change it.
 
-**Migration V30** stops, and changes nothing, if a booking, payment or user has no value where one is needed. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 3 seconds on a laptop.
+**Migration V30** stops, and changes nothing, if a row has no value where one is needed, for example a booking without a status. The message names the rows. It also fills a new column in all refunds and removes indexes, and nobody can use these tables meanwhile. With 408,000 bookings this took about 3 seconds on a laptop.
 
 ### Stripe
 
@@ -124,7 +141,7 @@ Metrics of our own, next to the usual ones of Spring Boot:
 
 Also watch `hikaricp.connections.pending`. If it stays above zero, requests wait for a database connection, and virtual threads do not help against that. In the log, `got no connection to the database` comes with the number of connections in use and of those who wait. It looks the same if the database does not answer at all.
 
-To find a request, search the log for the `X-Request-ID` that the client got. Refused and failed requests are logged with it.
+To find a request, search the log for the `X-Request-ID` that the client got. It stands on each line that belongs to the request, also on those of the mails and refunds that start right after it. Each run of a job has an ID of its own, such as `job-0b9f...`. If a job sends a mail later, the line has the ID of the job and names the mail.
 
 ### Security log
 
@@ -155,7 +172,7 @@ This needs a code of the authenticator app from the last 5 minutes. It ends the 
 - **With `503`, do not pay.** Stripe still works on the refund, or gives no clear answer. Try again later.
 - If you get the alert "A customer may be paid twice", Stripe has paid a refund after you had settled it. Compare both payments.
 
-A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but sends an alert. Ask for a refund here as well; it finds the one at Stripe and does not pay again.
+A refund that is made in the dashboard for a valid ticket, without a refund here, does not change the booking, but [sends an alert](#a-message-about-a-payment-needs-a-person).
 
 Bookings that were already `REFUNDED` before the table `refunds` existed are not checked, because nothing had been released then.
 
@@ -174,7 +191,7 @@ ORDER BY received_at DESC;
 |---|---|
 | `PROCESSED` | Done. How a refund stands is in the table `refunds`. |
 | `IGNORED` | It does not concern us. |
-| `NEEDS_PERSON` | An alert was sent to `ADMIN_ALERT_EMAIL`. The row stays like this after you have solved the case. |
+| `NEEDS_PERSON` | An alert was sent to `ADMIN_ALERT_EMAIL`. The row stays like this after you have solved the case, until it is [deleted](#configuration) after 90 days. |
 
 What to do after each alert:
 
@@ -183,6 +200,8 @@ What to do after each alert:
 | A message from a payment provider cannot be read | Open the event at the provider. **Sending it again does nothing**, because it counts as done. If a payment of ours succeeded, pay it back there or repair the booking by hand. If this happens for every message, set the API version of the endpoint to the one of our library. |
 | Somebody has paid, but we do not know this payment | Look at the payment at the provider. Often it belongs to another environment that uses the same account. If nobody gets a ticket for the money, pay it back there. |
 | A customer has paid a wrong amount and is owed the money | There is no ticket, and the seats are free. Pay the full amount back in Stripe's dashboard; the case then [closes by itself](#who-is-still-owed-money). Find out why the amount was wrong, because we give it to the provider ourselves. |
+| A customer gets money back, but the ticket may still be valid | Somebody has made a refund in the dashboard. If it pays the full amount, ask for the refund here as well: that finds this one, does not pay again, and frees the seats. |
+| A refund from the dashboard failed, a customer may be owed money | Look in the dashboard whether the customer has the money. We do not try again by ourselves. |
 | A customer disputes a payment at the bank, and all others about a dispute | See [below](#a-customer-disputes-a-payment-at-the-bank) |
 | A payment came for a booking that does not wait for one | Compare the booking with the payments of this customer at the provider. If there is no ticket for this money, pay it back there. |
 

@@ -3,6 +3,7 @@ package com.ticketledger.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import com.ticketledger.config.AsyncConfig;
+import com.ticketledger.config.WorkAfterCommit;
+import com.ticketledger.config.WorkAfterCommitProperties;
 import com.ticketledger.exception.AsyncExceptionHandler;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,11 +50,16 @@ class AsyncFailureIntegrationTest {
     }
 
     @Configuration
-    @Import({AsyncConfig.class, AsyncExceptionHandler.class})
+    @Import({AsyncConfig.class, WorkAfterCommit.class, AsyncExceptionHandler.class})
     static class AsyncTestConfig {
         @Bean
         public MeterRegistry meterRegistry() {
             return new SimpleMeterRegistry();
+        }
+
+        @Bean
+        public WorkAfterCommitProperties workAfterCommitProperties() {
+            return new WorkAfterCommitProperties(1, 1, Duration.ofSeconds(1));
         }
 
         @Bean

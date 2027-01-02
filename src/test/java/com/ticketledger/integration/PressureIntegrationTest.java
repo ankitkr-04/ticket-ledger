@@ -32,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.ticketledger.config.StripeProperties;
 import com.ticketledger.domain.enums.ProviderPaymentState;
@@ -42,6 +43,7 @@ import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.Cinema;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
@@ -79,6 +81,12 @@ class PressureIntegrationTest {
 
     @Autowired
     private Flyway flyway;
+
+    @Autowired
+    private PostgreSQLContainer postgres;
+
+    @Autowired
+    private DatabaseOwner owner;
 
     @Autowired
     private PaidBookings bookings;
@@ -270,22 +278,21 @@ class PressureIntegrationTest {
     /** Flyway waits on a second connection while a migration runs. */
     @Test
     void migrationMayTakeLongerThanAnIdleTransaction() {
-        var pool = (HikariDataSource) dataSource;
-        jdbc.execute("CREATE DATABASE slow_migration");
+        owner.execute("CREATE DATABASE slow_migration");
         try {
-            String url = pool.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/slow_migration$1");
-            String options = (url.contains("?") ? "&" : "?") + "options=-c%20idle_in_transaction_session_timeout=500ms";
+            String url = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/slow_migration$1");
 
             var result = Flyway.configure()
                     .configuration(flyway.getConfiguration())
-                    .dataSource(url + options, pool.getUsername(), pool.getPassword())
+                    .dataSource(url, postgres.getUsername(), postgres.getPassword())
+                    .initSql("SET idle_in_transaction_session_timeout = '500ms'") // Instead of our 30 s.
                     .locations("classpath:db/slow-migration")
                     .load()
                     .migrate();
 
             assertThat(result.migrationsExecuted).isEqualTo(1);
         } finally {
-            jdbc.execute("DROP DATABASE slow_migration WITH (FORCE)");
+            owner.execute("DROP DATABASE slow_migration WITH (FORCE)");
         }
     }
 

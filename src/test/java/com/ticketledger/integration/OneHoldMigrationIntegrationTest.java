@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V24 on a filled database of its own, in which Anna has several unpaid bookings for one show. */
@@ -21,14 +22,14 @@ class OneHoldMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate db;
 
     @BeforeEach
     void createDatabaseAsOfV23() {
-        application.execute("CREATE DATABASE before_one_hold");
+        owner.execute("CREATE DATABASE before_one_hold");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_one_hold"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -52,7 +53,7 @@ class OneHoldMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_one_hold WITH (FORCE)");
+        owner.execute("DROP DATABASE before_one_hold WITH (FORCE)");
     }
 
     @Test

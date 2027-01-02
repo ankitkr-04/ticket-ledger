@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V16 on rows from before, in a database of its own next to the one of the application. */
@@ -26,14 +27,14 @@ class RightsMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate old;
 
     @BeforeEach
     void createDatabaseAsOfV15() {
-        application.execute("CREATE DATABASE before_rights");
+        owner.execute("CREATE DATABASE before_rights");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_rights"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -45,7 +46,7 @@ class RightsMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_rights WITH (FORCE)");
+        owner.execute("DROP DATABASE before_rights WITH (FORCE)");
     }
 
     @Test

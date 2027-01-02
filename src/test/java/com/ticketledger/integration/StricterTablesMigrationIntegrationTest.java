@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V30 on a filled database of its own, as it was after V29. */
@@ -28,7 +29,7 @@ class StricterTablesMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate db;
@@ -36,7 +37,7 @@ class StricterTablesMigrationIntegrationTest {
     /** Two cinemas with two refunds each. In the second one everything is hidden. */
     @BeforeEach
     void createDatabaseAsOfV29() {
-        application.execute("CREATE DATABASE before_stricter");
+        owner.execute("CREATE DATABASE before_stricter");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_stricter"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -76,7 +77,7 @@ class StricterTablesMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_stricter WITH (FORCE)");
+        owner.execute("DROP DATABASE before_stricter WITH (FORCE)");
     }
 
     @Test

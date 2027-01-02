@@ -48,6 +48,7 @@ import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.refund.RefundLedger;
 import com.ticketledger.service.refund.RefundProcessor;
 import com.ticketledger.service.scheduler.RefundScheduler;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
@@ -82,6 +83,9 @@ class RefundProcessingIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DatabaseOwner owner;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -460,7 +464,7 @@ class RefundProcessingIntegrationTest {
     void refundOfALatePaymentThatCouldNotBeSavedIsFoundAgain() {
         steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
         Ticket late = bookings.tooLate();
-        jdbc.execute("ALTER TABLE payments ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
+        owner.execute("ALTER TABLE payments ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
         try {
             steps.pay(late);
             Awaitility.await()
@@ -468,7 +472,7 @@ class RefundProcessingIntegrationTest {
                     .untilAsserted(
                             () -> assertThat(steps.column(late, "last_error")).contains("saving_fails"));
         } finally {
-            jdbc.execute("ALTER TABLE payments DROP CONSTRAINT saving_fails");
+            owner.execute("ALTER TABLE payments DROP CONSTRAINT saving_fails");
         }
         assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
 

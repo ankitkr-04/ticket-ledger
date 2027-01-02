@@ -14,7 +14,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.uuid.Generators;
+import com.ticketledger.domain.base.NewId;
 import com.ticketledger.domain.base.NewUntilSaved;
 import com.ticketledger.domain.enums.SecurityEventKind;
 
@@ -32,7 +32,7 @@ import lombok.Setter;
 public class SecurityEvent extends NewUntilSaved<UUID> {
 
     @Id
-    private UUID id = Generators.timeBasedEpochGenerator().generate();
+    private UUID id = NewId.next();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)

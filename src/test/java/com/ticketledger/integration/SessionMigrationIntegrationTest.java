@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V14 and V15 on rows from before, in a database of its own next to the one of the application. */
@@ -27,14 +28,14 @@ class SessionMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate old;
 
     @BeforeEach
     void createDatabaseAsOfV13() {
-        application.execute("CREATE DATABASE before_sessions");
+        owner.execute("CREATE DATABASE before_sessions");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_sessions"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -46,7 +47,7 @@ class SessionMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_sessions WITH (FORCE)");
+        owner.execute("DROP DATABASE before_sessions WITH (FORCE)");
     }
 
     @Test

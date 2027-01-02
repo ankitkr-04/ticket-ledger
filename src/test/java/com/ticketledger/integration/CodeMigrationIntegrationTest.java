@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V18 on rows from before, in a database of its own next to the one of the application. */
@@ -24,14 +25,14 @@ class CodeMigrationIntegrationTest {
     private PostgreSQLContainer postgres;
 
     @Autowired
-    private JdbcTemplate application;
+    private DatabaseOwner owner;
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate old;
 
     @BeforeEach
     void createDatabaseAsOfV17() {
-        application.execute("CREATE DATABASE before_codes");
+        owner.execute("CREATE DATABASE before_codes");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_codes"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -43,7 +44,7 @@ class CodeMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_codes WITH (FORCE)");
+        owner.execute("DROP DATABASE before_codes WITH (FORCE)");
     }
 
     @Test

@@ -2,7 +2,9 @@
 
 For developers who write queries or migrations. The exact columns are in [the migrations](../src/main/resources/db/migration); this page explains what they do not say.
 
-PostgreSQL 19. Flyway owns the schema, Hibernate only checks it (`ddl-auto: validate`). The extension `btree_gist` is needed for one constraint, so the database user must be allowed to create it.
+PostgreSQL 19. Flyway owns the schema, Hibernate only checks it (`ddl-auto: validate`). The extension `btree_gist` is needed for one constraint, so the user of Flyway must be allowed to create it; the owner of the database is.
+
+Two users log in. Flyway uses the owner of the tables (`DB_USER`). The application uses `DB_APP_USER`, which may read, insert, update and delete rows, but not empty, change or create tables, nor read the history of Flyway. `ApplicationRights` gives exactly these rights after each migration, so a new table needs nothing ([why](decisions/021_the_application_has_few_rights_in_the_database.md)).
 
 ## Tables
 
@@ -39,6 +41,7 @@ erDiagram
     bookings ||--o{ payments : "is paid by"
     bookings ||--o{ refunds : "is paid back by"
     payments ||--o{ refunds : "is paid back by"
+    theaters ||--o{ refunds : lists
     payments ||--o{ payment_attempts : "is tried by"
     payments ||--o{ disputes : "is disputed in"
     bookings ||--o{ admin_audit_log : "is named in"

@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
 import com.ticketledger.support.PaidBookings;
@@ -69,6 +70,9 @@ class AdminRefundIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DatabaseOwner owner;
 
     @Autowired
     private DataSource dataSource;
@@ -411,11 +415,11 @@ class AdminRefundIntegrationTest {
     void refundThatCouldNotBeSavedIsFoundAgain() {
         steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
         Ticket ticket = bookings.ticket();
-        jdbc.execute("ALTER TABLE bookings ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
+        owner.execute("ALTER TABLE bookings ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
         try {
             assertInProgress(steps.refund(ticket));
         } finally {
-            jdbc.execute("ALTER TABLE bookings DROP CONSTRAINT saving_fails");
+            owner.execute("ALTER TABLE bookings DROP CONSTRAINT saving_fails");
         }
         assertThat(steps.status(ticket)).isEqualTo("OPEN");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");

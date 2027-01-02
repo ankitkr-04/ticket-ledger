@@ -210,6 +210,8 @@ A code is made in the moment in which its mail goes out, and only a hash of it i
 
 | What happens | What we do |
 |---|---|
+| More work after commits than places for it | The request answers as always. A task that finds no place, and everything that still waits when the server stops, is done by its job in one of the next runs. |
+| The database does not answer any more, or the network to it is gone | The statement ends after 60 seconds, and the connection is closed. What was committed counts, and clients repeat with the same key. |
 | Several servers run the same job | A lock in the table `shedlock` lets one of them work. |
 | A server dies while it runs a job | The lock ends after 10 minutes at most, and another server takes over. |
 | All connections to the database are in use | After 5 seconds the request gets 503 with `Retry-After`. Stripe sends its message again. |
@@ -256,7 +258,9 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest` | Another email, the proof, the last way to log in, at once |
 | `ShowCancellationIntegrationTest`, `CancelledShowIntegrationTest` | A cancelled show with bookings in every state, a job that fails or runs twice, late money, and that it is final |
 | `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
-| `PressureIntegrationTest` | No free connection, and admins who wait for a busy show |
+| `PressureIntegrationTest`, `RetryingLockProviderTest` | No free connection, also when a job ends, and admins who wait for a busy show |
+| `WorkAfterCommitTest`, `LogIdIntegrationTest` | A server that stops during work after a commit, more work than places, the ID on each log line |
+| `DatabaseUsersIntegrationTest` | What the application may do in the database, and a database that does not answer |
 | `OldDataIntegrationTest` | What is deleted and what stays, one table that fails |
 | `HiddenRowsIntegrationTest` | Refunds and late payments after theatre, screen, movie and show were deleted |
 | `PaymentOpeningIntegrationTest` | Opening twice, at once, by somebody else, too late, with a silent Stripe |

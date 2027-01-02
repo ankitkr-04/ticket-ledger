@@ -21,6 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.ticketledger.domain.enums.CodePurpose;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
+import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
 
 /** Runs V27 on a filled database of its own: bookings in every state, and a row for every value of the lists. */
@@ -38,12 +39,15 @@ class PeopleMigrationIntegrationTest {
     @Autowired
     private JdbcTemplate application;
 
+    @Autowired
+    private DatabaseOwner owner;
+
     private DriverManagerDataSource dataSource;
     private JdbcTemplate db;
 
     @BeforeEach
     void createDatabaseAsOfV26() {
-        application.execute("CREATE DATABASE before_people");
+        owner.execute("CREATE DATABASE before_people");
         dataSource = new DriverManagerDataSource(
                 "jdbc:postgresql://%s:%d/before_people"
                         .formatted(postgres.getHost(), postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
@@ -76,7 +80,7 @@ class PeopleMigrationIntegrationTest {
 
     @AfterEach
     void dropDatabase() {
-        application.execute("DROP DATABASE before_people WITH (FORCE)");
+        owner.execute("DROP DATABASE before_people WITH (FORCE)");
     }
 
     @Test
