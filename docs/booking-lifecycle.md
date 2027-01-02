@@ -101,7 +101,7 @@ Unlike the job below, it closes the payment without looking first, also while a 
 
 `locked_until` never changes. During the extra minutes the booking is still `HELD`, with an end in the past.
 
-**Cancelling a show** (`ShowtimeService`) is one short transaction: the show gets the state `CANCELLED`, the time and the reason, and nothing else changes. Then `CancelledShowService` ends the bookings, each in a transaction of its own ([why](decisions/019_cancelling_a_show_is_one_short_step.md)):
+**Cancelling a show** (`ShowtimeStatusService`) is one short transaction: the show gets the state `CANCELLED`, the time and the reason, and nothing else changes. Then `CancelledShowService` ends the bookings, each in a transaction of its own ([why](decisions/019_cancelling_a_show_is_one_short_step.md)):
 
 | Booking is | What happens |
 |---|---|

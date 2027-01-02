@@ -247,7 +247,7 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 
 | Test class | Covers |
 |---|---|
-| `ConcurrencyIntegrationTest` | Simultaneous bookings, repeated requests, lock timeouts |
+| `BookingRaceIntegrationTest` | Simultaneous bookings, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, the lock order, the database guard |
 | `BookingCancellationIntegrationTest` | Cancelling against a webhook, the job and the opening of a payment, a silent Stripe, late money |
 | `BookingRulesIntegrationTest`, `OneHoldPerShowIntegrationTest` | Another price or start than the customer saw, limits, two requests of one customer |
