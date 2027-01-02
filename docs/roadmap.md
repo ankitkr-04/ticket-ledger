@@ -9,7 +9,7 @@ The API is complete for its first version: from an empty theatre to a customer a
 - Mails that look good ([design](decisions/016_the_look_of_mails_is_made_in_java.md))
 - A frontend
 - Roles between customer and admin, and passkeys
-- Tracing, a load test, continuous integration
+- Tracing across servers, a load test
 
 ## Known gaps
 

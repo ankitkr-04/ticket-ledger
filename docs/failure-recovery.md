@@ -210,6 +210,8 @@ A code is made in the moment in which its mail goes out, and only a hash of it i
 
 | What happens | What we do |
 |---|---|
+| More work after commits than places for it | The request answers as always. A task that finds no place, and everything that still waits when the server stops, is done by its job in one of the next runs. |
+| The database does not answer any more, or the network to it is gone | The statement ends after 60 seconds, and the connection is closed. What was committed counts, and clients repeat with the same key. |
 | Several servers run the same job | A lock in the table `shedlock` lets one of them work. |
 | A server dies while it runs a job | The lock ends after 10 minutes at most, and another server takes over. |
 | All connections to the database are in use | After 5 seconds the request gets 503 with `Retry-After`. Stripe sends its message again. |

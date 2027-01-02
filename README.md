@@ -164,7 +164,7 @@ curl -X POST localhost:8080/api/v1/bookings \
 
 Errors follow RFC 9457, with a machine-readable `code` and the request ID. Details: [API guide](docs/api.md).
 
-**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. An account works only after its email is confirmed. New passwords are checked against a public list of leaked ones, and too many wrong passwords lead to a pause. Admins are limited to the theatres they were given and need an authenticator app. Metrics are on a port of their own that only the same computer reaches.
+**Security:** each login is a session that has a fixed end and can be ended at once, on one device or on all. Access tokens last 15 minutes, each refresh token works once and is stored hashed, and passwords use Argon2id. An account works only after its email is confirmed. New passwords are checked against a public list of leaked ones, and too many wrong passwords lead to a pause. Admins are limited to the theatres they were given and need an authenticator app. Metrics are on a port of their own that only the same computer reaches. The application logs in to PostgreSQL with a user that may change rows, but no tables.
 
 ## Run it
 
@@ -176,7 +176,7 @@ cd ticket-ledger
 cp .env.example .env
 ```
 
-In `.env`, set `DB_PASSWORD` to anything, and `JWT_SECRET` and `SECOND_FACTOR_KEY` each to a value from `openssl rand -hex 32`. Then:
+In `.env`, set `DB_PASSWORD` to anything, and `DB_APP_PASSWORD`, `JWT_SECRET` and `SECOND_FACTOR_KEY` each to a value from `openssl rand -hex 32`. Then:
 
 ```sh
 docker compose up -d
@@ -191,7 +191,7 @@ Open <http://localhost:8080/swagger-ui/index.html> to see and try the API. Mails
 ./gradlew test    # needs Docker
 ```
 
-More than 1,000 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way.
+More than 1,000 tests. Integration tests run against real PostgreSQL through Testcontainers, because an in-memory database does not lock rows the same way. GitHub runs all of them after each push that changes more than documents.
 
 | Suite | Checks |
 |---|---|

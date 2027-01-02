@@ -17,11 +17,12 @@ cd ticket-ledger
 cp .env.example .env
 ```
 
-Fill in three values in `.env`:
+Fill in four values in `.env`:
 
 | Variable | Value |
 |---|---|
-| `DB_PASSWORD` | Anything. Docker creates the database with it. |
+| `DB_PASSWORD` | Anything. Docker creates the database with it, and Flyway changes the tables with it. |
+| `DB_APP_PASSWORD` | Another one, for example from `openssl rand -hex 32`. The application logs in to the database with it, as a user that may not change tables. |
 | `JWT_SECRET` | At least 32 characters, for example from `openssl rand -hex 32` |
 | `SECOND_FACTOR_KEY` | 64 characters, from the same command run once more. Keep it: with another key, every authenticator app has to be set up again. |
 
@@ -190,8 +191,9 @@ Stripe refuses very small amounts, about 0.50 USD for an account that is paid ou
 | `must have 64 hexadecimal characters. Set SECOND_FACTOR_KEY` | The key in `.env` is missing or has another form |
 | `OWNER_EMAIL or OWNER_PASSWORD cannot be used` | They have to follow the same rules as every new account |
 | `MAIL_DELIVERY=real needs all of MAIL_HOST` | Only a real mail service needs these values. On your computer, use `local`. |
-| `Set DB_PASSWORD in .env` | `docker compose` found no password |
-| `password authentication failed` | The password changed after the first start. Docker only uses it when it creates the volume. |
+| `Set DB_PASSWORD in .env`, or the same with `DB_APP_PASSWORD` | `docker compose` found no password |
+| `The database has no user ticketledger_app` | The database is older than this user. Run `docker compose up -d --wait`, and then `docker compose exec postgres /docker-entrypoint-initdb.d/application-user.sh`. Your data stay. |
+| `password authentication failed` | A password in `.env` changed after the first start. For `DB_APP_PASSWORD`, run the two commands of the row above. `DB_PASSWORD` only counts when Docker creates the volume. |
 | `Some active accounts have emails that differ only in upper and lower case` | From migration V14, which has changed nothing yet. Keep one account of each group, change the email of the others or delete them, and start again. |
 | `Port 5432 is already allocated` | Another PostgreSQL is running. Set `DB_PORT` in `.env` to a free port. |
 

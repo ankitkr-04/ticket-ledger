@@ -28,7 +28,7 @@ Pick the page that matches what you want to do. These pages describe the code as
 | [001 Authentication](decisions/001_authentication_strategy.md) | Passwords use Argon2id instead of BCrypt. A login is a session in the database, and each request checks it, see [decision 012](decisions/012_sessions_are_checked_in_the_database.md). An account needs a [confirmed email](decisions/014_an_account_needs_a_confirmed_email.md). |
 | [004 Notifications](decisions/004_event_driven_notifications.md) | A mail is saved with the change and is not lost any more, see [decision 013](decisions/013_mails_are_rows_in_the_database.md) |
 | [003 Concurrency](decisions/003_concurrency_model.md) | Since Java 24, `synchronized` no longer pins a virtual thread |
-| [005 Observability](decisions/005_observability_strategy.md) | There is one request ID per request, but no tracing and no JSON logs |
+| [005 Observability](decisions/005_observability_strategy.md) | There is one request ID per request, on each of its log lines, but no tracing and no JSON logs |
 
 ## Keeping this correct
 
