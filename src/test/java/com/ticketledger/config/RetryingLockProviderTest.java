@@ -15,7 +15,10 @@ import java.util.function.IntFunction;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.transaction.CannotCreateTransactionException;
+
+import com.ticketledger.service.context.LogId;
 
 import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor;
 import net.javacrumbs.shedlock.core.LockConfiguration;
@@ -49,6 +52,22 @@ class RetryingLockProviderTest {
         assertThat(tries)
                 .hasSizeGreaterThan(3)
                 .allSatisfy(time -> assertThat(time).isBefore(end.minus(DISTANCE.dividedBy(2))));
+    }
+
+    @Test
+    void lateReleaseKeepsTheIdOfTheJob() {
+        List<String> ids = Collections.synchronizedList(new ArrayList<>());
+
+        LogId.newForEachRun(() -> runJob(
+                        number -> {
+                            ids.add(MDC.get(LogId.KEY));
+                            return number < 2 ? NO_CONNECTION : null;
+                        },
+                        () -> {}))
+                .run();
+
+        Awaitility.await().untilAsserted(() -> assertThat(ids).hasSize(2));
+        assertThat(ids.getFirst()).startsWith("job-").isEqualTo(ids.getLast());
     }
 
     @Test
