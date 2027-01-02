@@ -252,7 +252,7 @@ To follow one request from start to end, read `BookingApi`, `BookingController`,
 
 **Errors.** Throw `ApplicationException` with an `ErrorCode`. The code holds the HTTP status and the text for the client. Details for the log go into the second argument; they never reach the client.
 
-**Settings.** Add them to a record in `config/properties/` with a validation rule. A wrong value then stops the start instead of failing at night. Times are `Duration` values such as `15m`, except Hikari's own settings, which are plain milliseconds.
+**Settings.** Add them to a record in the package `config.properties` with a validation rule. A wrong value then stops the start instead of failing at night. Times are `Duration` values such as `15m`, except Hikari's own settings, which are plain milliseconds.
 
 **Nulls.** Everything is non-null unless it is marked `@Nullable`. NullAway stops the build otherwise.
 
