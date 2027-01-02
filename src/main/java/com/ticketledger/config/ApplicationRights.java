@@ -13,7 +13,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Decides what the application may do in the database: read and change rows, but no tables, and nothing in the history
- * of Flyway. Given again at each start, also if there is nothing to migrate, so that no new table can be forgotten.
+ * of Flyway. Decided again at each start, also if there is nothing to migrate: no new table can be forgotten, and no
+ * right from before stays. All in one transaction, so servers that run meanwhile never miss a right.
  *
  * <p>Needs no superuser, only the owner of the database and its tables.
  */
@@ -28,11 +29,22 @@ public class ApplicationRights implements Callback {
     private static final String RIGHTS = """
             SELECT format(statement, current_schema(), ?::text, ?::text)
             FROM unnest(ARRAY[
+                'REVOKE ALL ON ALL TABLES IN SCHEMA %1$I FROM %2$I',
+                'REVOKE ALL ON SCHEMA %1$I FROM %2$I',
                 'GRANT USAGE ON SCHEMA %1$I TO %2$I',
                 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %1$I TO %2$I',
                 'REVOKE ALL ON %1$I.%3$I FROM %2$I'
             ]) WITH ORDINALITY AS rights (statement, position)
             ORDER BY position
+            """;
+
+    /** Rights that the statements above cannot take away. Whoever owns a table may also drop it. */
+    private static final String HAS_MORE_RIGHTS = """
+            SELECT rolname = current_user OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
+                OR EXISTS (SELECT FROM pg_auth_members WHERE member = r.oid)
+                OR EXISTS (SELECT FROM pg_shdepend
+                           WHERE refclassid = 'pg_authid'::regclass AND refobjid = r.oid AND deptype = 'o')
+            FROM pg_roles r WHERE rolname = ?
             """;
 
     private final DatabaseProperties properties;
@@ -63,17 +75,15 @@ public class ApplicationRights implements Callback {
 
     private void checkUser(JdbcTemplate db) {
         String user = properties.applicationUser();
-        List<Boolean> mayDoAll = db.queryForList(
-                "SELECT pg_has_role(rolname, current_user, 'MEMBER') FROM pg_roles WHERE rolname = ?",
-                Boolean.class,
-                user);
-        if (mayDoAll.isEmpty()) {
+        List<Boolean> hasMoreRights = db.queryForList(HAS_MORE_RIGHTS, Boolean.class, user);
+        if (hasMoreRights.isEmpty()) {
             throw new IllegalStateException("The database has no user " + user + ", which the application logs in with."
                     + " docker/application-user.sh makes it and says how to run it");
         }
-        if (mayDoAll.contains(true)) {
+        if (hasMoreRights.contains(true)) {
             throw new IllegalStateException("The application must not log in to the database as " + user
-                    + ", because this user may change and delete tables. Set DB_APP_USER to one of its own");
+                    + ": this user has special rights, belongs to another role, or owns something."
+                    + " Set DB_APP_USER to a user that is only for the application");
         }
     }
 

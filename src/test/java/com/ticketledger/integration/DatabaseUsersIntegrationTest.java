@@ -9,9 +9,13 @@ import java.net.SocketTimeoutException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.sql.DataSource;
 
@@ -25,12 +29,22 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ticketledger.config.ApplicationLogin;
 import com.ticketledger.config.ApplicationRights;
 import com.ticketledger.config.DatabaseProperties;
 import com.ticketledger.support.DatabaseOwner;
@@ -157,6 +171,139 @@ class DatabaseUsersIntegrationTest {
     }
 
     @Test
+    void rightsFromBeforeAreGoneAfterTheStart() {
+        owner.execute("GRANT ALL ON ALL TABLES IN SCHEMA public TO ticketledger_app");
+        owner.execute("GRANT UPDATE (success) ON flyway_schema_history TO ticketledger_app");
+        owner.execute("GRANT CREATE ON SCHEMA public TO ticketledger_app");
+
+        flyway.migrate();
+
+        assertThat(rightsOn("mails", "ticketledger_app", jdbc)).containsExactly("DELETE", "INSERT", "SELECT", "UPDATE");
+        assertThat(rightsOn("flyway_schema_history", "ticketledger_app", jdbc)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT has_any_column_privilege('flyway_schema_history', 'UPDATE')"
+                                + " OR has_schema_privilege('public', 'CREATE')",
+                        Boolean.class))
+                .isFalse();
+    }
+
+    /** They belong to one transaction, so another server that runs sees either the old rights or the new ones. */
+    @Test
+    void serverThatRunsMeanwhileNeverMissesARight() throws Exception {
+        var done = new AtomicBoolean();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Integer> other = executor.submit(() -> {
+                int statements = 0;
+                while (!done.get()) {
+                    jdbc.queryForObject("SELECT count(*) FROM theaters", Integer.class);
+                    jdbc.update("DELETE FROM theaters WHERE FALSE");
+                    statements += 2;
+                }
+                return statements;
+            });
+            try {
+                for (int i = 0; i < 20; i++) {
+                    flyway.migrate();
+                }
+            } finally {
+                done.set(true);
+            }
+            assertThat(other.get()).isGreaterThan(20);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "GRANT pg_execute_server_program TO special",
+                "ALTER ROLE special CREATEDB",
+                "ALTER ROLE special CREATEROLE",
+                "ALTER ROLE special REPLICATION",
+                "ALTER ROLE special BYPASSRLS",
+                "CREATE SCHEMA more AUTHORIZATION special"
+            })
+    void userWithRightsThatTheStartCannotTakeAwayIsRefused(String more) {
+        owner.execute("CREATE ROLE special");
+        try {
+            var rights = new ApplicationRights(new DatabaseProperties("special", "unused"));
+            owner.execute(more);
+
+            assertThatThrownBy(() -> Flyway.configure()
+                            .configuration(flyway.getConfiguration())
+                            .callbacks(rights)
+                            .load()
+                            .migrate())
+                    .hasStackTraceContaining("must not log in to the database as special");
+        } finally {
+            owner.execute("DROP OWNED BY special");
+            owner.execute("DROP ROLE special");
+        }
+    }
+
+    /** The driver takes a user in the URL and not the one from the settings. */
+    @Test
+    void userInsideTheUrlStopsTheStart() {
+        String url = postgres.getJdbcUrl();
+        String strong = url + (url.contains("?") ? "&" : "?") + "user=" + postgres.getUsername() + "&password="
+                + postgres.getPassword();
+        var start = new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withConfiguration(AutoConfigurations.of(
+                        DataSourceAutoConfiguration.class,
+                        JdbcTemplateAutoConfiguration.class,
+                        FlywayAutoConfiguration.class))
+                .withUserConfiguration(DatabaseSettings.class)
+                .withPropertyValues(
+                        "DB_USER=" + postgres.getUsername(),
+                        "DB_PASSWORD=" + postgres.getPassword(),
+                        "DB_APP_USER=" + application.applicationUser(),
+                        "DB_APP_PASSWORD=" + application.applicationPassword(),
+                        "spring.datasource.hikari.maximum-pool-size=1");
+
+        start.withPropertyValues("DB_URL=" + url)
+                .run(context -> assertThat(context).hasNotFailed());
+        start.withPropertyValues("DB_URL=" + strong)
+                .run(context -> assertThat(context)
+                        .getFailure()
+                        .hasMessageContaining("as " + postgres.getUsername() + " and not as ticketledger_app")
+                        .hasMessageContaining("out of DB_URL")
+                        .hasMessageNotContaining("jdbc:"));
+    }
+
+    @Test
+    void scriptNeedsOnlyTheRightToMakeUsers() throws Exception {
+        owner.execute("CREATE ROLE maker LOGIN CREATEROLE PASSWORD 'maker'");
+        try {
+            for (String run : List.of("first", "again")) {
+                var result = script("POSTGRES_USER=maker", "DB_APP_USER=made", "DB_APP_PASSWORD=" + run);
+
+                assertThat(result.getExitCode()).as(result.toString()).isZero();
+                assertThat(new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), "made", run))
+                                .queryForObject("SELECT current_user", String.class))
+                        .isEqualTo("made");
+            }
+        } finally {
+            owner.execute("DROP ROLE IF EXISTS made");
+            owner.execute("DROP ROLE maker");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DB_APP_USER", "DB_APP_PASSWORD"})
+    void scriptRefusesAnEmptyValueAndLeavesTheOldPassword(String empty) throws Exception {
+        var result = script(empty + "=");
+
+        assertThat(result.getExitCode()).isNotZero();
+        assertThat(result.getStderr()).contains("Set " + empty);
+        assertThat(result.getStdout()).doesNotContain("can log in now");
+        assertThatCode(() -> new DriverManagerDataSource(
+                                postgres.getJdbcUrl(), application.applicationUser(), application.applicationPassword())
+                        .getConnection()
+                        .close())
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void onlyTheApplicationStopsWaitingForAnAnswerAndBothStopWaitingForALock() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.getNetworkTimeout()).isEqualTo(60_000);
@@ -222,6 +369,18 @@ class DatabaseUsersIntegrationTest {
     private String urlOf(String database) {
         return postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
     }
+
+    private ExecResult script(String... environment) throws Exception {
+        List<String> command = new ArrayList<>(List.of("env"));
+        command.addAll(List.of(environment));
+        command.add("/docker-entrypoint-initdb.d/application-user.sh");
+        return postgres.execInContainer(command.toArray(String[]::new));
+    }
+
+    /** Not marked as configuration, or Spring would take it for the one of all tests here. */
+    @EnableConfigurationProperties(DatabaseProperties.class)
+    @Import({ApplicationRights.class, ApplicationLogin.class})
+    static class DatabaseSettings {}
 
     /** Asks on a connection that Flyway has opened itself. */
     private record LimitsOfFlyway(Map<String, String> limits) implements Callback {
