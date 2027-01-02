@@ -205,7 +205,7 @@ Stripe refuses very small amounts, about 0.50 USD for an account that is paid ou
 | `./gradlew compileTestJava spotlessCheck` | Quick check: compiler, Error Prone, NullAway, formatting |
 | `./gradlew test` | All tests. Needs Docker. |
 | `./gradlew check` | Everything above |
-| `./gradlew lockSwitch` | After a change of locks: takes one lock after the other out of the SQL and shows whether a test notices. About 6 minutes, not part of `check`. |
+| `./gradlew lockSwitch` | After a change of locks: takes one lock after the other out of the SQL and shows whether a test notices. About 8 minutes, not part of `check`. |
 | `./gradlew spotlessApply` | Formats Java, SQL, YAML, Gradle and Markdown |
 | `./gradlew dependencyUpdates` | Lists newer library versions |
 
