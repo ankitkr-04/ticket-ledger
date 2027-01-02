@@ -60,6 +60,7 @@ public interface OwnerUserApi {
             summary = "Let a blocked customer in again",
             description = "The person has to log in again. Repeating it does no harm.")
     @ApiError(value = ErrorCode.USER_NOT_FOUND, when = "the user is unknown")
+    @ApiError(value = ErrorCode.USER_IS_NOT_CUSTOMER, when = "the user is an admin or the owner")
     @PostMapping("/{userId}/enable")
     ResponseEntity<UserResponse> enableUser(
             @PathVariable UUID userId, @Parameter(hidden = true) AuthenticatedUser currentUser);

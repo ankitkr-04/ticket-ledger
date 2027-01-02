@@ -51,10 +51,7 @@ public class UserBlocking {
     /** Doing it again changes nothing, also not the reason. */
     @Transactional
     public UserResponse disable(UUID userId, String reason, UUID ownerId) {
-        User user = lock(userId);
-        if (user.getRole() != UserRole.CUSTOMER) {
-            throw new ApplicationException(ErrorCode.USER_IS_NOT_CUSTOMER);
-        }
+        User user = lockCustomer(userId);
         if (!user.isDisabled()) {
             user.setDisabledAt(Instant.now());
             user.setDisabledReason(reason);
@@ -64,10 +61,13 @@ public class UserBlocking {
         return describe(user);
     }
 
-    /** Doing it again changes nothing. The person has to log in again. */
+    /**
+     * Doing it again changes nothing. The person has to log in again. Only for customers, because nobody here disables
+     * anybody else: an owner who is disabled is the first one of migration V6, whose password is public.
+     */
     @Transactional
     public UserResponse enable(UUID userId, UUID ownerId) {
-        User user = lock(userId);
+        User user = lockCustomer(userId);
         if (user.isDisabled()) {
             user.setDisabledAt(null);
             user.setDisabledReason(null);
@@ -87,12 +87,16 @@ public class UserBlocking {
                 bookings.countComingTickets(user.getId()));
     }
 
-    private User lock(UUID userId) {
+    private User lockCustomer(UUID userId) {
         userRepository.lockAlsoIfDeleted(userId);
-        return userRepository
+        User user = userRepository
                 .findById(userId)
                 .filter(this::isPerson)
                 .orElseThrow(() -> new ApplicationException(ErrorCode.USER_NOT_FOUND, Map.of("userId", userId)));
+        if (user.getRole() != UserRole.CUSTOMER) {
+            throw new ApplicationException(ErrorCode.USER_IS_NOT_CUSTOMER);
+        }
+        return user;
     }
 
     /** The system user signs entries of the audit log and must stay disabled. */
