@@ -217,7 +217,7 @@ ticketledger:
     max-webhook-size: 512KB
     # From the head of a request to the end of its body, which we read before we look at the login. Otherwise somebody
     # who is logged out meanwhile could still finish what they began. One wait of server.tomcat.connection-timeout more
-    # is possible.
+    # is possible, and up to 14 if a body in chunks sends the signs between its parts one by one.
     max-body-time: 20s
     retry-after-busy: 5s # What we tell a client if all connections to the database are in use.
 
