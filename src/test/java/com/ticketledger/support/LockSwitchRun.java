@@ -20,14 +20,32 @@ import com.ticketledger.support.LockSwitch.Strength;
  */
 public final class LockSwitchRun {
 
+    private static final String LAST_MOMENT = "ShowChangeInTheLastMoment";
+
     private record Try(Place place, List<String> tests) {}
 
     private static final List<Try> TRIES = List.of(
             new Try(new Place("CancelledShowService.endIfWaiting", ""), List.of("ShowCancellation")),
+            new Try(new Place("CancelledShowService.endIfWaiting", "from payments"), List.of("ShowCancellation")),
+            new Try(new Place("CancelledShowService.endIfWaiting", "from bookings"), List.of("ShowCancellation")),
+            new Try(new Place("BookingCreationService.createBooking", "lock_shared"), List.of("Pressure")),
+            new Try(new Place("BookingPaymentService.isDeleted", "from users"), List.of("AccountDeletion")),
             new Try(
-                    new Place("BookingCreationService.createBooking", "lock_shared"),
-                    List.of("Pressure", "Concurrency")),
-            new Try(new Place("BookingPaymentService.isDeleted", "users"), List.of("AccountDeletion")));
+                    new Place("BookingPaymentService.handleLatePayment", "from showtimes"),
+                    List.of(LAST_MOMENT, "PaymentFollowUp", "Webhook", "ShowCancellation")),
+            new Try(
+                    new Place("BookingCancellationService.giveTicketBack", "from showtimes"),
+                    List.of(LAST_MOMENT, "TicketCancellation")),
+            new Try(
+                    new Place("BookingCreationService.lockBookableShowtime", "from showtimes"),
+                    List.of(LAST_MOMENT, "ShowtimeRace", "Concurrency")),
+            new Try(
+                    new Place("RefundLedger.canTicketComeBack", "from showtimes"),
+                    List.of(LAST_MOMENT, "TicketCancellation", "RefundProcessing", "ShowCancellation")),
+            new Try(
+                    new Place("BookingCompletionService.completeIfOver", "from showtimes"),
+                    List.of(LAST_MOMENT, "BookingCompletion")),
+            new Try(new Place("CheckInService.checkIn", "from showtimes"), List.of("CheckIn")));
 
     private LockSwitchRun() {}
 
@@ -70,9 +88,13 @@ public final class LockSwitchRun {
                 .forEach(failure -> text.append("    %s: %s%n"
                         .formatted(
                                 failure.getTestIdentifier().getDisplayName(),
-                                String.valueOf(failure.getException())
-                                        .replaceAll("\\s+", " ")
-                                        .transform(message -> message.substring(0, Math.min(400, message.length()))))));
+                                shortened(String.valueOf(failure.getException())))));
         return text.toString();
+    }
+
+    /** Start and end, because a captured log stands between them. */
+    private static String shortened(String message) {
+        String line = message.replaceAll("\\s+", " ");
+        return line.length() <= 400 ? line : line.substring(0, 150) + " ... " + line.substring(line.length() - 250);
     }
 }
