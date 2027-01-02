@@ -69,6 +69,24 @@ class EndpointAccessIntegrationTest {
         }
     }
 
+    /** HEAD is GET without the body. Whoever may not read the one may not ask for the other. */
+    @Test
+    void headIsOpenExactlyWhereReadingIs() {
+        assertThat(routes(route -> route.method().equals(HttpMethod.GET)))
+                .hasSizeGreaterThan(20)
+                .allSatisfy(route -> {
+                    boolean isPublic = route.who() == Who.EVERYBODY;
+                    String path = RouteCalls.path(route.path());
+                    assertThat(api.send(HttpMethod.HEAD, null, path, null).status() == 401)
+                            .isNotEqualTo(isPublic);
+                });
+        assertThat(api.send(HttpMethod.HEAD, null, "/api/v1/theaters", null).status())
+                .isEqualTo(200);
+        assertThat(api.send(HttpMethod.HEAD, null, "/api/v1/theaters/" + ID + "/screens", null)
+                        .status())
+                .isEqualTo(401);
+    }
+
     /** What is added there later is closed until somebody opens it. */
     @ParameterizedTest
     @ValueSource(

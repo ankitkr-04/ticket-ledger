@@ -111,11 +111,13 @@ class ForeignCustomerIntegrationTest {
         });
         assertThat(AllRows.of(jdbc, Set.of("login_attempts"))).containsExactlyInAnyOrderEntriesOf(before);
 
-        assertThat(routes)
-                .as("the customer finds all of them")
-                .allSatisfy(route -> assertThat(call(route, customer, ForeignCustomerIntegrationTest::idOfTheCustomer)
-                                .status())
-                        .isNotEqualTo(404));
+        assertThat(routes).as("the customer finds all of them").allSatisfy(route -> {
+            // Some of these routes end sessions, and their order differs each time.
+            jdbc.update("UPDATE sessions SET revoked_at = NULL, end_reason = NULL");
+            assertThat(call(route, customer, ForeignCustomerIntegrationTest::idOfTheCustomer)
+                            .status())
+                    .isNotEqualTo(404);
+        });
     }
 
     /** A wrong code is counted, and a new code can be sent. Both are meant, and neither may change an account. */

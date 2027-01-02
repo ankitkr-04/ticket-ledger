@@ -22,7 +22,7 @@ public class SqlOfThisThread {
             if (statements != null) {
                 statements.add(sql);
             }
-            return sql;
+            return LockSwitch.change(sql);
         };
         return properties -> properties.put(JdbcSettings.STATEMENT_INSPECTOR, inspector);
     }

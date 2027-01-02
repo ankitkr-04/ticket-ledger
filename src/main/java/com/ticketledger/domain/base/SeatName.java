@@ -4,7 +4,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.ticketledger.exception.ApplicationException;
-import com.ticketledger.exception.ErrorCode;
 
 /** How people call a seat, for example F12. A request checks its names with {@link #PATTERN}. */
 public record SeatName(String row, int number) {
@@ -19,7 +18,7 @@ public record SeatName(String row, int number) {
     public static SeatName parse(String name) {
         Matcher parts = COMPILED.matcher(name);
         if (!parts.matches()) {
-            throw new ApplicationException(ErrorCode.INVALID_REQUEST);
+            throw ApplicationException.wrongField("seats", EXPLANATION);
         }
         return new SeatName(parts.group(1), Integer.parseInt(parts.group(2)));
     }
