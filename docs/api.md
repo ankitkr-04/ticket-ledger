@@ -40,8 +40,8 @@ This page explains how to work with the API. For every field, open Swagger on a 
 | `/cities` | Cities where a coming show is on sale, by name |
 | `/theaters?city=`, `/theaters/{id}` | Theatres, also without a coming show |
 | `/movies?city=&title=`, `/movies/{id}` | Movies with a coming show on sale; by ID also others |
-| `/showtimes?movieId=&theaterId=&city=&from=&to=` | Coming shows on sale, by start time, with prices and free seats. Name at least a movie, a theatre or a city. |
-| `/showtimes/{id}` | One show, also if it is paused or has begun |
+| `/showtimes?movieId=&theaterId=&city=&from=&to=` | Coming shows on sale, by start time, with the number of free seats. Name at least a movie, a theatre or a city. |
+| `/showtimes/{id}` | One show with its prices, also if it is paused, cancelled or has begun |
 | `/showtimes/{id}/seats` | The [seat map](#the-seat-map): places and prices |
 | `/showtimes/{id}/seats/taken` | Which seats are held or sold now |
 
@@ -254,6 +254,7 @@ If it is missing or too old, the answer is `403 SECOND_FACTOR_REQUIRED`, except 
 | Wrong passwords, wrong codes from mails and refused tokens of Google, from one address | 100 in 15 minutes, then 15 minutes |
 | Wrong codes of an app, and wrong recovery codes, of one user | 5, then pauses that grow from 1 to 15 minutes |
 | Asking for a code by mail | In an hour 3 for one email from one address, 6 for one email, 20 from one address. In 24 hours 40 from one network (one IPv4 address, or a /48 of IPv6), and 5 while only the mails that are kept for codes are left of the day |
+| Asking for a `nonce` for Google, from one address | 100 in 15 minutes |
 
 `503 NO_MORE_MAILS_TODAY` means that no more codes of this kind go out before 00:00 UTC. New people reach this limit earlier than a forgotten password does. `503 SERVER_BUSY` means that too many passwords are checked at once, or that no connection to our database was free; repeat after a moment. A password or code that we could not check does not count as a try.
 
@@ -307,7 +308,7 @@ Removing one ends all other sessions of the account; the one that asked stays. W
 
 Lists contain only shows that a customer can book. A draft or a deleted show answers 404, like one that does not exist. A show that is paused or cancelled, or has begun, can still be read by its ID, so that old links work; `onSale` is false then, and `cancelled` says whether it was cancelled.
 
-A show also names `maxSeatsPerCustomer`, and `cancelBefore`: until how many seconds before the start its theatre lets customers [cancel a ticket](#cancelling).
+A single show also has its prices, `maxSeatsPerCustomer`, and `cancelBefore`: until how many seconds before the start its theatre lets customers [cancel a ticket](#cancelling).
 
 ### The seat map
 
@@ -603,7 +604,8 @@ For a refund with `SETTLE_BY_HAND`, after the owner has paid the customer in ano
 | 403 | `PROOF_REQUIRED` | Prove first that the account is yours; `context.proof` says [how](#proving-that-it-is-you) |
 | 404 | `BOOKING_NOT_FOUND`, `SHOWTIME_NOT_FOUND` | It does not exist, or the caller may not see it |
 | 404 | `THEATER_NOT_FOUND`, `SCREEN_NOT_FOUND`, `SEAT_TYPE_NOT_FOUND`, `MOVIE_NOT_FOUND` | It does not exist, was deleted, or the caller may not see it |
-| 404 | `PAYMENT_NOT_FOUND`, `REFUND_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
+| 404 | `PAYMENT_NOT_FOUND` | Nothing was paid for this booking, so there is nothing to refund |
+| 404 | `REFUND_NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND` | It does not exist |
 | 404 | `TICKET_NOT_FOUND` | No such ticket, or it is for another theatre |
 | 404 | `EXTERNAL_LOGIN_NOT_FOUND` | Your account has no such login |
 | 404 | `INVITATION_NOT_FOUND` | Unknown, expired, used or revoked |
