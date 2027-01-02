@@ -10,8 +10,6 @@ import jakarta.persistence.MappedSuperclass;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import com.fasterxml.uuid.Generators;
-
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,7 +22,7 @@ import lombok.Setter;
 public abstract class BaseEntity extends NewUntilSaved<UUID> {
 
     @Id
-    private UUID id = Generators.timeBasedEpochGenerator().generate();
+    private UUID id = NewId.next();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
