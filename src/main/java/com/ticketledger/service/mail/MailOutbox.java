@@ -15,7 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.MailDeliveryProperties;
+import com.ticketledger.config.properties.MailDeliveryProperties;
 import com.ticketledger.domain.entity.Mail;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.MailStatus;

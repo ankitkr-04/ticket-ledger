@@ -3,7 +3,7 @@ package com.ticketledger.service.gateway;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.enums.ProviderPaymentState;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 
 /**
  * A payment as the payment provider knows it.

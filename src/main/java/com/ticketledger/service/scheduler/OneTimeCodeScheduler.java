@@ -3,8 +3,8 @@ package com.ticketledger.service.scheduler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.service.OneTimeCodes;
 import com.ticketledger.service.google.GoogleLogins;
+import com.ticketledger.service.login.OneTimeCodes;
 import com.ticketledger.service.secondfactor.SecondFactors;
 
 import lombok.RequiredArgsConstructor;

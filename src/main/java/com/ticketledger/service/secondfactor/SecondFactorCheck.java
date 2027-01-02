@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.SecondFactorProperties;
+import com.ticketledger.config.properties.SecondFactorProperties;
 import com.ticketledger.domain.repository.AuthenticatorRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;

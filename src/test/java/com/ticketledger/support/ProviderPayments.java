@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import com.ticketledger.domain.enums.ProviderPaymentState;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.gateway.ProviderAttempt;
 import com.ticketledger.service.gateway.ProviderPayment;
 

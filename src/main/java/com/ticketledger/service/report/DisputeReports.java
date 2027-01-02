@@ -12,10 +12,10 @@ import com.ticketledger.domain.entity.Dispute;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.repository.DisputeRepository;
-import com.ticketledger.dto.DisputeListItem;
-import com.ticketledger.dto.DisputeListItem.AtProvider;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.ListResponse;
+import com.ticketledger.dto.common.Money;
+import com.ticketledger.dto.payment.DisputeListItem;
+import com.ticketledger.dto.payment.DisputeListItem.AtProvider;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;

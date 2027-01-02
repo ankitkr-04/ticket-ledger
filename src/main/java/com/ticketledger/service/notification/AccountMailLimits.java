@@ -8,8 +8,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.LoginProperties;
-import com.ticketledger.config.LoginProperties.Allowance;
+import com.ticketledger.config.properties.LoginProperties;
+import com.ticketledger.config.properties.LoginProperties.Allowance;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.UserRole;

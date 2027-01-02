@@ -13,9 +13,9 @@ import java.util.stream.Collectors;
 
 import com.stripe.Stripe;
 import com.sun.net.httpserver.HttpServer;
-import com.ticketledger.config.StripeProperties;
+import com.ticketledger.config.properties.StripeProperties;
 import com.ticketledger.service.gateway.PaymentGateway;
-import com.ticketledger.service.gateway.impl.stripe.StripePaymentGateway;
+import com.ticketledger.service.gateway.stripe.StripePaymentGateway;
 
 /** A small server that lists refunds like Stripe, asked by the real adapter and the real library. */
 public class StripeRefundList implements AutoCloseable {

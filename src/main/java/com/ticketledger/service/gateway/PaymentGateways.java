@@ -4,7 +4,7 @@ import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.PaymentProperties;
+import com.ticketledger.config.properties.PaymentProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 
 /** Finds the gateway of a payment. A payment stays with the provider that it was made for. */

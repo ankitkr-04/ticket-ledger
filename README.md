@@ -197,7 +197,7 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 
 | Suite | Checks |
 |---|---|
-| `ConcurrencyIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
+| `BookingRaceIntegrationTest` | Simultaneous requests for one seat, repeated requests, lock timeouts |
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
 | `BookingCancellationIntegrationTest` | Cancelling against a webhook, a job and the opening of the payment, late money |
 | `TicketCancellationIntegrationTest`, `ShowCancellationIntegrationTest` | Customers and theatres cancel: at once, with a refused refund, with a job that stops or runs twice |
@@ -225,7 +225,7 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 | `SessionIntegrationTest`, `SessionMigrationIntegrationTest` | Logout, stolen tokens, the end of a session, disabled and deleted users, old accounts |
 | `BookingFlowIntegrationTest` | Register, log in, book, refresh, and the metrics recorded |
 | `AdminRefundIntegrationTest`, `RefundProcessingIntegrationTest`, `RefundEventIntegrationTest` | Refunds: repeated requests, timeouts, lost servers, late failures |
-| `AdminSecurityIntegrationTest`, `AdminRightsIntegrationTest`, `InvitationIntegrationTest` | Access to theatres, invitations, giving and taking rights, old codes of removed admins |
+| `TheaterIsolationIntegrationTest`, `AdminRightsIntegrationTest`, `InvitationIntegrationTest` | Access to theatres, invitations, giving and taking rights, old codes of removed admins |
 | `SlowRequestIntegrationTest` | Requests that are still arriving when the login ends, or that never end |
 | `ForeignTextInMailsTest` | No link that somebody else typed gets into a mail of ours |
 | `StripeWebhookAdapterTest`, `WebhookControllerTest` | Signatures and event handling |
@@ -235,15 +235,17 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 
 ```
 src/main/java/com/ticketledger
-├── api/          routes and API documentation as interfaces, controllers below
-├── service/      booking, theatres and shows, refunds, accounts, mails, schedulers, payment gateway
-├── payment/      Stripe webhook adapter
+├── api/          routes and API documentation as interfaces, each beside its controller
+├── dto/          requests and responses
+├── service/      login, accounts, rights, theatres and shows, booking, payments, refunds, mails, schedulers, Stripe
 ├── domain/       entities, repositories, events, state rules
 ├── security/     filter chains, tokens, passwords, rules for the second factor
 ├── config/       typed and validated settings
 └── exception/    one exception, one list of error codes
 docs/             guides, design documents, decision records
 ```
+
+`api`, `dto` and the integration tests use the same topics as subfolders: `login`, `account`, `rights`, `cinema`, `show`, `booking`, `payment`, `refund`.
 
 ## Limits
 

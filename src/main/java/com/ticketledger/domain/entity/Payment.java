@@ -25,9 +25,9 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -102,7 +102,7 @@ public class Payment extends BaseEntity {
     private Long version = 0L;
 
     /** @return false if it is known in this state already */
-    public boolean noteRefund(String providerRefundId, GatewayStatus state, BigDecimal amount) {
+    public boolean noteRefund(String providerRefundId, ProviderRefundState state, BigDecimal amount) {
         String entry = providerRefundId + " " + state + " " + amount.toPlainString();
         if (knownRefunds.contains(entry)) {
             return false;
@@ -116,14 +116,14 @@ public class Payment extends BaseEntity {
     /** The provider does not list it any more, so it has failed without our knowledge. */
     public void forgetPaidRefundsExcept(Collection<String> providerRefundIds) {
         knownRefunds = knownRefunds.stream()
-                .filter(entry -> !entry.contains(" " + GatewayStatus.SUCCEEDED + " ")
+                .filter(entry -> !entry.contains(" " + ProviderRefundState.SUCCEEDED + " ")
                         || providerRefundIds.contains(entry.substring(0, entry.indexOf(' '))))
                 .toList();
     }
 
     public boolean isKnownAsPaid(String providerRefundId) {
         return knownRefunds.stream()
-                .anyMatch(entry -> entry.startsWith(providerRefundId + " " + GatewayStatus.SUCCEEDED + " "));
+                .anyMatch(entry -> entry.startsWith(providerRefundId + " " + ProviderRefundState.SUCCEEDED + " "));
     }
 
     /** What the customer has got through the refunds that we know, without those that failed later. */
@@ -132,7 +132,7 @@ public class Payment extends BaseEntity {
         Set<String> failed = new HashSet<>(failedProviderRefundIds);
         for (String entry : knownRefunds) {
             String[] part = entry.split(" ", 3);
-            switch (GatewayStatus.valueOf(part[1])) {
+            switch (ProviderRefundState.valueOf(part[1])) {
                 case SUCCEEDED -> paid.put(part[0], new BigDecimal(part[2]));
                 case FAILED -> failed.add(part[0]);
                 case PENDING -> {}

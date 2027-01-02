@@ -12,14 +12,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.MailDeliveryProperties;
-import com.ticketledger.config.MailDeliveryProperties.Delivery;
+import com.ticketledger.config.properties.MailDeliveryProperties;
+import com.ticketledger.config.properties.MailDeliveryProperties.Delivery;
 import com.ticketledger.domain.enums.CodePurpose;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.LoginLimits;
+import com.ticketledger.service.login.LoginLimits;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

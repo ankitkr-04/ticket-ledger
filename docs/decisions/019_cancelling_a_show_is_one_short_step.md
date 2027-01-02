@@ -38,4 +38,4 @@ A theatre has to cancel a show: the projector is broken. Up to 1000 seats are he
 
 ## How it is kept
 
-`ShowtimeService.cancel` changes the show, and `CancelledShowService` ends the bookings. A unique index allows one refund for each payment, unless Stripe refused it, and check constraints keep state, time and reason together. `ShowCancellationIntegrationTest` cancels a show with bookings in every state, lets one of them fail, and runs the job twice at once. `TicketCancellationIntegrationTest` lets the customer and the theatre cancel at the same moment.
+`ShowtimeStatusService.cancel` changes the show, and `CancelledShowService` ends the bookings. A unique index allows one refund for each payment, unless Stripe refused it, and check constraints keep state, time and reason together. `ShowCancellationIntegrationTest` cancels a show with bookings in every state, lets one of them fail, and runs the job twice at once. `TicketCancellationIntegrationTest` lets the customer and the theatre cancel at the same moment.

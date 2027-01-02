@@ -7,14 +7,14 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.CheckInResponse;
+import com.ticketledger.dto.booking.CheckInResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 

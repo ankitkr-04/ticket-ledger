@@ -13,7 +13,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-import com.ticketledger.config.JwtProperties;
+import com.ticketledger.config.properties.JwtProperties;
 
 /** One shared key signs and checks the tokens, because this application is the only one that reads them. */
 @Configuration

@@ -18,9 +18,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketledger.annotation.BusinessMetric;
-import com.ticketledger.config.BookingProperties;
-import com.ticketledger.config.CinemaProperties;
-import com.ticketledger.config.PaymentProperties;
+import com.ticketledger.config.properties.BookingProperties;
+import com.ticketledger.config.properties.CinemaProperties;
+import com.ticketledger.config.properties.PaymentProperties;
 import com.ticketledger.domain.base.PlacedSeat;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.BookingSeat;
@@ -40,13 +40,13 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimePriceRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.BookingResponse;
-import com.ticketledger.dto.CreateBookingRequest;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.booking.BookingResponse;
+import com.ticketledger.dto.booking.CreateBookingRequest;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.IdempotencyService;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
+import com.ticketledger.service.context.IdempotencyService;
 import com.ticketledger.util.Constraints;
 import com.ticketledger.util.CryptoUtil;
 
@@ -74,7 +74,7 @@ public class BookingCreationService {
 
     private final IdempotencyService idempotencyService;
     private final JsonMapper jsonMapper;
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Retryable(
@@ -119,7 +119,7 @@ public class BookingCreationService {
     }
 
     private void setTheaterContext(UUID showtimeId) {
-        showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(requestContext::setTheaterId);
+        showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(currentRequest::setTheaterId);
     }
 
     /** Locked before the seats, so that the showtime cannot be paused between this check and our commit. */

@@ -10,11 +10,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.OneTimeCodeProperties;
+import com.ticketledger.config.properties.OneTimeCodeProperties;
 import com.ticketledger.domain.entity.AdminInvitation;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.repository.AdminInvitationRepository;
-import com.ticketledger.service.OneTimeCodes;
+import com.ticketledger.service.login.OneTimeCodes;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;

@@ -18,8 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.config.StripeProperties;
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.config.properties.StripeProperties;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
@@ -133,7 +133,7 @@ public class RefundSteps {
                 .value();
     }
 
-    public void stripeAnswersARefundWith(GatewayStatus status) {
+    public void stripeAnswersARefundWith(ProviderRefundState status) {
         doAnswer(call -> accepted(call.getArgument(0), "re_1", status))
                 .when(gateway)
                 .refund(any());
@@ -151,7 +151,7 @@ public class RefundSteps {
         doReturn(Optional.empty()).when(gateway).findRefund(any());
     }
 
-    public void stripeLists(GatewayStatus status) {
+    public void stripeLists(ProviderRefundState status) {
         doAnswer(call -> Optional.of(accepted(call.getArgument(0), "re_1", status)))
                 .when(gateway)
                 .findRefund(any());
@@ -163,11 +163,11 @@ public class RefundSteps {
     }
 
     /** @param refundId null if the refund was made in the dashboard */
-    public static ProviderRefund providerRefund(String id, UUID refundId, GatewayStatus status, String amount) {
+    public static ProviderRefund providerRefund(String id, UUID refundId, ProviderRefundState status, String amount) {
         return new ProviderRefund(id, refundId, null, status, new BigDecimal(amount), null);
     }
 
-    public static RefundAnswer accepted(RefundOrder order, String providerRefundId, GatewayStatus status) {
+    public static RefundAnswer accepted(RefundOrder order, String providerRefundId, ProviderRefundState status) {
         return new Accepted(new ProviderRefund(
                 providerRefundId,
                 order.refundId(),

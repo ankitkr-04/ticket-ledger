@@ -2,7 +2,7 @@ package com.ticketledger.domain.event;
 
 import java.util.UUID;
 
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 
 /**
  * A refund is closed, and the customer has all of it or a part through a dispute.

@@ -24,16 +24,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
-import com.ticketledger.config.AdminProperties;
-import com.ticketledger.config.OneTimeCodeProperties;
-import com.ticketledger.config.OneTimeCodeProperties.Cleanup;
+import com.ticketledger.config.properties.AdminProperties;
+import com.ticketledger.config.properties.OneTimeCodeProperties;
+import com.ticketledger.config.properties.OneTimeCodeProperties.Cleanup;
 import com.ticketledger.domain.entity.AdminInvitation;
 import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
@@ -42,8 +42,8 @@ import com.ticketledger.domain.repository.AdminInvitationRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingRepository.TicketShow;
 import com.ticketledger.domain.repository.BookingSeatRepository;
-import com.ticketledger.dto.Money;
-import com.ticketledger.service.OneTimeCodes;
+import com.ticketledger.dto.common.Money;
+import com.ticketledger.service.login.OneTimeCodes;
 import com.ticketledger.service.mail.MailOutbox;
 import com.ticketledger.service.mail.SecretTexts;
 
@@ -174,8 +174,8 @@ class ForeignTextInMailsTest {
                         new BookingConfirmedEvent(ID, EMAIL, PRICE, Instant.now()))));
         mails.put(
                 MailKind.MONEY_PAID_BACK,
-                List.of(() ->
-                        bookingMails.writeRefundNotice(new BookingRefundEvent(ID, EMAIL, PRICE, EVIL, Instant.now()))));
+                List.of(() -> bookingMails.writeRefundNotice(
+                        new BookingRefundedEvent(ID, EMAIL, PRICE, EVIL, Instant.now()))));
         mails.put(
                 MailKind.SECOND_CHARGE_PAID_BACK,
                 List.of(() -> bookingMails.writeSecondChargeRefunded(new SecondChargeRefundedEvent(ID, EMAIL, PRICE))));

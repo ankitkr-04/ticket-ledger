@@ -15,17 +15,17 @@ import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 import com.ticketledger.service.context.LogId;
 
 class RequestIdFilterTest {
 
-    private final BookingRequestContext requestContext = mock();
-    private final RequestIdFilter filter = new RequestIdFilter(requestContext);
+    private final CurrentRequest currentRequest = mock();
+    private final RequestIdFilter filter = new RequestIdFilter(currentRequest);
 
     @Test
     void nextWorkOfTheSameThreadDoesNotSeeTheIdAlsoAfterAFailure() throws Exception {
-        when(requestContext.getRequestId()).thenReturn("first", "second");
+        when(currentRequest.getRequestId()).thenReturn("first", "second");
         List<String> seen = new ArrayList<>();
 
         assertThatThrownBy(() -> filter.doFilter(

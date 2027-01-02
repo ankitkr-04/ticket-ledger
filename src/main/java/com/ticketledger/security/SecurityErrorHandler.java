@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.exception.Problem;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     private final JsonMapper jsonMapper;
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
 
     // Spring's own handlers set the status and the WWW-Authenticate header that RFC 6750 asks for.
     private final AuthenticationEntryPoint unauthenticated = new BearerTokenAuthenticationEntryPoint();
@@ -69,6 +69,6 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
     private void writeBody(HttpServletResponse response, ErrorCode code) throws IOException {
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
-        jsonMapper.writeValue(response.getWriter(), Problem.of(code, requestContext.getRequestId()));
+        jsonMapper.writeValue(response.getWriter(), Problem.of(code, currentRequest.getRequestId()));
     }
 }

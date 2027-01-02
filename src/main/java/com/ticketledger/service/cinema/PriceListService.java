@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Movie;
 import com.ticketledger.domain.entity.PriceListLine;
 import com.ticketledger.domain.entity.Screen;
@@ -30,12 +30,12 @@ import com.ticketledger.domain.repository.MovieRepository;
 import com.ticketledger.domain.repository.PriceListLineRepository;
 import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.TheaterRepository;
-import com.ticketledger.dto.ChangePriceListRequest;
-import com.ticketledger.dto.ChangePriceListRequest.Line;
-import com.ticketledger.dto.PriceListResponse;
+import com.ticketledger.dto.cinema.ChangePriceListRequest;
+import com.ticketledger.dto.cinema.ChangePriceListRequest.Line;
+import com.ticketledger.dto.cinema.PriceListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 

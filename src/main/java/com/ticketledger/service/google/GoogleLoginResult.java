@@ -2,7 +2,7 @@ package com.ticketledger.service.google;
 
 import java.util.UUID;
 
-import com.ticketledger.dto.AuthResponse;
+import com.ticketledger.dto.login.AuthResponse;
 
 public sealed interface GoogleLoginResult {
 

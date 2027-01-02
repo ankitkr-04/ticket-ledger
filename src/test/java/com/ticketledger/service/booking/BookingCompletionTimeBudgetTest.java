@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.config.BookingProperties;
+import com.ticketledger.config.properties.BookingProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.enums.BookingStatus;
 import com.ticketledger.domain.repository.BookingRepository;

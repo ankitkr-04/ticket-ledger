@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.DisputeProperties;
+import com.ticketledger.config.properties.DisputeProperties;
 import com.ticketledger.domain.entity.Dispute;
 import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.enums.PaymentProvider;

@@ -29,8 +29,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
-import com.ticketledger.config.GoogleProperties;
-import com.ticketledger.config.LoginProperties.Allowance;
+import com.ticketledger.config.properties.GoogleProperties;
+import com.ticketledger.config.properties.LoginProperties.Allowance;
 import com.ticketledger.support.GoogleStandIn;
 import com.ticketledger.support.GoogleStandIn.Google;
 

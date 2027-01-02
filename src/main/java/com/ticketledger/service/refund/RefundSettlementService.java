@@ -7,11 +7,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.enums.SettlementMethod;
-import com.ticketledger.dto.Money;
-import com.ticketledger.dto.SettledRefundResponse;
-import com.ticketledger.dto.SettledRefundResponse.Result;
+import com.ticketledger.dto.common.Money;
+import com.ticketledger.dto.refund.SettledRefundResponse;
+import com.ticketledger.dto.refund.SettledRefundResponse.Result;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.gateway.PaymentGateways;
@@ -50,7 +50,7 @@ public class RefundSettlementService {
         Claim claim = refundLedger.lookAtOpenForSettling(refundId);
         List<ProviderRefund> found = ask(claim);
         List<ProviderRefund> paid = found.stream()
-                .filter(refund -> refund.status() == GatewayStatus.SUCCEEDED)
+                .filter(refund -> refund.status() == ProviderRefundState.SUCCEEDED)
                 .toList();
         BigDecimal alreadyPaid = paid.stream().map(ProviderRefund::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
 

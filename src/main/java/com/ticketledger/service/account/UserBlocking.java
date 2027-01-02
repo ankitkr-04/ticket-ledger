@@ -8,17 +8,17 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.AdminProperties;
+import com.ticketledger.config.properties.AdminProperties;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.UserResponse;
+import com.ticketledger.dto.rights.UserResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.SecurityEvents;
-import com.ticketledger.service.SessionService;
+import com.ticketledger.service.login.SessionService;
+import com.ticketledger.service.rights.SecurityEvents;
 import com.ticketledger.util.EmailUtil;
 
 import lombok.RequiredArgsConstructor;

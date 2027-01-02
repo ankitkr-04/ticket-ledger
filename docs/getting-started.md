@@ -219,13 +219,16 @@ git config core.hooksPath .githooks
 
 ```
 src/main/java/com/ticketledger
-├── api/              one interface per area: routes and API documentation
-│   └── controller/   their implementations, kept thin
+├── api/              one interface per area: routes and API documentation, beside it the thin controller
+├── dto/              requests and responses
 ├── service/          the rules
-│   ├── booking/      create, pay, cancel, expire, tickets and entry, ask for a refund, who owns a seat
-│   ├── account/      change the email, delete the account, the proof for it, block a customer
+│   ├── login/        register, log in, sessions, passwords, codes by mail, limits
+│   ├── rights/       admins, invitations, who may do what, the logs of admins and of security
+│   ├── booking/      create, cancel, expire, tickets and entry, who owns a seat
+│   ├── payment/      open a payment, each try to pay, messages from Stripe, late money
+│   ├── account/      read and change the own account, change the email, delete the account, the proof for it, block a customer
 │   ├── cinema/       theatres, seat plans, prices, movies, shows, and what customers see of them
-│   ├── refund/       pay money back, keep track of it, settle it by hand
+│   ├── refund/       refunds that an admin asks for, pay money back, keep track of it, settle it by hand
 │   ├── dispute/      customers who ask their bank for the money, and who has it now
 │   ├── report/       what admins and the owner read: bookings, refunds, the log
 │   ├── scheduler/    background jobs
@@ -233,15 +236,15 @@ src/main/java/com/ticketledger
 │   ├── notification/ the texts of the mails
 │   ├── secondfactor/ authenticator apps and recovery codes
 │   ├── google/       sign in with Google
-│   └── gateway/      calls to Stripe
-├── payment/          calls from Stripe (webhooks)
+│   └── gateway/      calls to Stripe, and reading its messages (webhooks)
 ├── domain/           entities, repositories, states, events
 ├── security/         filter chains, tokens, passwords
-├── config/           typed settings, one record per topic
+├── config/           typed settings in properties/, one record per topic; also database, jobs and web
 ├── exception/        ErrorCode, ApplicationException and their handler
-├── filter/ aspect/   request ID, size of a request, business metrics
-└── dto/              requests and responses
+└── filter/ aspect/   request ID, size of a request, business metrics
 ```
+
+`api`, `dto` and the tests in `integration` have the same topics as subfolders: `login`, `account`, `rights`, `cinema`, `show`, `booking`, `payment`, `refund`. Entities, repositories and enums stay together in `domain/`, because most of them belong to several topics. The services for shows are in `service/cinema`, because they share the rules for prices.
 
 To follow one request from start to end, read `BookingApi`, `BookingController`, `BookingCreationService` in this order.
 
@@ -249,13 +252,13 @@ To follow one request from start to end, read `BookingApi`, `BookingController`,
 
 **Errors.** Throw `ApplicationException` with an `ErrorCode`. The code holds the HTTP status and the text for the client. Details for the log go into the second argument; they never reach the client.
 
-**Settings.** Add them to a record in `config/` with a validation rule. A wrong value then stops the start instead of failing at night. Times are `Duration` values such as `15m`, except Hikari's own settings, which are plain milliseconds.
+**Settings.** Add them to a record in the package `config.properties` with a validation rule. A wrong value then stops the start instead of failing at night. Times are `Duration` values such as `15m`, except Hikari's own settings, which are plain milliseconds.
 
 **Nulls.** Everything is non-null unless it is marked `@Nullable`. NullAway stops the build otherwise.
 
 **Database changes.** Add a new file in `src/main/resources/db/migration`. Never edit one that was applied, not even a comment: Flyway compares checksums. Hibernate only checks that the entities match the tables; it never changes them.
 
-**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `SecurityConfig`: `PUBLIC_TO_READ` opens a path for GET and HEAD, `PUBLIC_PATHS` for every method. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint. An endpoint about one theatre asks `AdminAuthorizationService` for the right there. Add each new route to `RouteTable`, with who may call it and which right it needs, and an example body to `RouteCalls`; `RouteTableIntegrationTest` fails until then.
+**New endpoint.** Put route and documentation into the interface in the folder of its topic in `api/`, list its errors with `@ApiError`, and implement it in the controller beside it. A new path needs a token unless you add it to `SecurityConfig`: `PUBLIC_TO_READ` opens a path for GET and HEAD, `PUBLIC_PATHS` for every method. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint. An endpoint about one theatre asks `AdminAuthorizationService` for the right there. Add each new route to `RouteTable`, with who may call it and which right it needs, and an example body to `RouteCalls`; `RouteTableIntegrationTest` fails until then.
 
 **Mails.** Write them with `AccountMails` or `NotificationService`, inside the transaction of the change. Never call a mail server there. A text with a code in it goes through `SecretTexts`, so that the code is never stored.
 

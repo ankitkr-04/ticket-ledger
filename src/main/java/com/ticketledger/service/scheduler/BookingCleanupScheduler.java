@@ -11,17 +11,17 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.BookingProperties;
+import com.ticketledger.config.properties.BookingProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingRepository.EndedHold;
 import com.ticketledger.exception.NoFreeConnection;
 import com.ticketledger.service.booking.BookingExpirationService;
-import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.ProviderPayment;
+import com.ticketledger.service.payment.BookingPaymentService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

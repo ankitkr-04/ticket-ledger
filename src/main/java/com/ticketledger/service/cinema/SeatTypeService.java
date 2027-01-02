@@ -9,13 +9,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ticketledger.domain.entity.SeatType;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.repository.SeatTypeRepository;
-import com.ticketledger.dto.ChangeSeatTypeRequest;
-import com.ticketledger.dto.CreateSeatTypeRequest;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.SeatTypeResponse;
+import com.ticketledger.dto.cinema.ChangeSeatTypeRequest;
+import com.ticketledger.dto.cinema.CreateSeatTypeRequest;
+import com.ticketledger.dto.cinema.SeatTypeResponse;
+import com.ticketledger.dto.common.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 import com.ticketledger.util.Constraints;
 import com.ticketledger.util.Pages;
 

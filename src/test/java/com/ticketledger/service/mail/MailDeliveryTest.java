@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.ticketledger.config.MailDeliveryProperties.Delivery;
+import com.ticketledger.config.properties.MailDeliveryProperties.Delivery;
 import com.ticketledger.service.mail.DeliveryResult.AddressRefused;
 import com.ticketledger.service.mail.DeliveryResult.Failed;
 import com.ticketledger.service.mail.DeliveryResult.NoServer;

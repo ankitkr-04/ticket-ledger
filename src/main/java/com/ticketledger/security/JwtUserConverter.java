@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.entity.UserSession;
-import com.ticketledger.service.SessionService;
+import com.ticketledger.service.login.SessionService;
 
 import lombok.RequiredArgsConstructor;
 

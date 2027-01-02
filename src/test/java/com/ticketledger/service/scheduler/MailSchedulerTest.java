@@ -13,7 +13,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.config.MailDeliveryProperties.Delivery;
+import com.ticketledger.config.properties.MailDeliveryProperties.Delivery;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.service.mail.DeliveryResult.Sent;
 import com.ticketledger.service.mail.MailOutbox;

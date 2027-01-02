@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.SecondFactorProperties;
+import com.ticketledger.config.properties.SecondFactorProperties;
 import com.ticketledger.domain.entity.RecoveryCode;
 import com.ticketledger.domain.repository.RecoveryCodeRepository;
 import com.ticketledger.util.Base32;

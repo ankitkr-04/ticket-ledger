@@ -13,7 +13,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 import com.ticketledger.service.context.LogId;
 
 import lombok.RequiredArgsConstructor;
@@ -26,12 +26,12 @@ public class RequestIdFilter extends OncePerRequestFilter {
 
     public static final String REQUEST_ID_HEADER = "X-Request-ID";
 
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String id = requestContext.getRequestId();
+        String id = currentRequest.getRequestId();
         response.setHeader(REQUEST_ID_HEADER, id);
         MDC.put(LogId.KEY, id);
         try {

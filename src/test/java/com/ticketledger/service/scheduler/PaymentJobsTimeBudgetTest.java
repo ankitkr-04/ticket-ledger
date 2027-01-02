@@ -17,8 +17,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.config.BookingProperties;
-import com.ticketledger.config.PaymentProperties;
+import com.ticketledger.config.properties.BookingProperties;
+import com.ticketledger.config.properties.PaymentProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.repository.BookingRepository;
@@ -26,10 +26,10 @@ import com.ticketledger.domain.repository.BookingRepository.EndedHold;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.PaymentRepository.Unsettled;
 import com.ticketledger.service.booking.BookingExpirationService;
-import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.ProviderPayment;
+import com.ticketledger.service.payment.BookingPaymentService;
 
 /** All jobs share one thread, so a slow provider must not keep the others waiting. */
 class PaymentJobsTimeBudgetTest {

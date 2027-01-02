@@ -6,8 +6,8 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.ticketledger.dto.AuthResponse;
-import com.ticketledger.service.SessionService;
+import com.ticketledger.dto.login.AuthResponse;
+import com.ticketledger.service.login.SessionService;
 
 import lombok.RequiredArgsConstructor;
 

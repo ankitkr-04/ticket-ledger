@@ -17,20 +17,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Screen;
 import com.ticketledger.domain.entity.ScreenSeat;
 import com.ticketledger.domain.entity.SeatType;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.ScreenSeatRepository;
-import com.ticketledger.dto.ChangeSeatPlanRequest;
-import com.ticketledger.dto.ChangeSeatPlanRequest.Place;
-import com.ticketledger.dto.ChangeSeatPlanRequest.Row;
-import com.ticketledger.dto.SeatPlanResponse;
+import com.ticketledger.dto.cinema.ChangeSeatPlanRequest;
+import com.ticketledger.dto.cinema.ChangeSeatPlanRequest.Place;
+import com.ticketledger.dto.cinema.ChangeSeatPlanRequest.Row;
+import com.ticketledger.dto.cinema.SeatPlanResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 

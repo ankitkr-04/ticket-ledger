@@ -8,7 +8,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.MailDeliveryProperties;
+import com.ticketledger.config.properties.MailDeliveryProperties;
 import com.ticketledger.domain.repository.MailRepository;
 import com.ticketledger.service.mail.DeliveryResult.NoServer;
 import com.ticketledger.service.mail.MailOutbox;

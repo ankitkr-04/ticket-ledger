@@ -15,7 +15,7 @@ import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.repository.DisputeRepository;
 import com.ticketledger.domain.repository.RefundRepository;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 
 import lombok.RequiredArgsConstructor;
 

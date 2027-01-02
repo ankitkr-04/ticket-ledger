@@ -7,20 +7,20 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.entity.User;
-import com.ticketledger.domain.enums.AccountNeed;
+import com.ticketledger.domain.enums.DeletionObstacle;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.repository.ExternalLoginRepository;
-import com.ticketledger.dto.AccountProof;
+import com.ticketledger.dto.account.AccountProof;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.security.AuthenticatedUser;
-import com.ticketledger.service.OneTimeCodes;
-import com.ticketledger.service.SecurityEvents;
-import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
+import com.ticketledger.service.login.OneTimeCodes;
+import com.ticketledger.service.login.SessionService;
 import com.ticketledger.service.notification.AccountMails;
+import com.ticketledger.service.rights.SecurityEvents;
 import com.ticketledger.service.secondfactor.SecondFactors;
 
 import lombok.RequiredArgsConstructor;
@@ -49,12 +49,12 @@ public class AccountDeletion {
     /** The user is locked so that nobody can add a hold or a ticket any more. */
     private void delete(User user) {
         UUID userId = user.getId();
-        Set<AccountNeed> needs = bookings.stillNeedingTheAccount(userId);
+        Set<DeletionObstacle> obstacles = bookings.obstaclesToDeletion(userId);
         if (user.getRole() != UserRole.CUSTOMER) {
-            needs.add(AccountNeed.ROLE);
+            obstacles.add(DeletionObstacle.ROLE);
         }
-        if (!needs.isEmpty()) {
-            throw new ApplicationException(ErrorCode.ACCOUNT_STILL_NEEDED, Map.of("neededFor", needs));
+        if (!obstacles.isEmpty()) {
+            throw new ApplicationException(ErrorCode.ACCOUNT_STILL_NEEDED, Map.of("neededFor", obstacles));
         }
 
         codes.endAllUnused(userId, user.getEmail());

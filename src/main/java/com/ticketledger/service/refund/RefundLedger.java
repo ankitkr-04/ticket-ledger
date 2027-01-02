@@ -20,16 +20,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.RefundProperties;
+import com.ticketledger.config.properties.RefundProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
 import com.ticketledger.domain.entity.Showtime;
 import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
@@ -37,7 +37,7 @@ import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.AutomaticRefundEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
@@ -48,10 +48,9 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
 import com.ticketledger.service.booking.SeatOwnershipService;
 import com.ticketledger.service.dispute.CustomerMoney;
 import com.ticketledger.service.dispute.CustomerMoney.Balance;
@@ -62,6 +61,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.report.InternalTexts;
+import com.ticketledger.service.rights.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -342,7 +342,7 @@ public class RefundLedger {
                 if (reference != null && payment.isKnownAsPaid(reference)) {
                     left = BigDecimal.ZERO;
                 } else if (reference != null) {
-                    payment.noteRefund(reference, GatewayStatus.SUCCEEDED, left);
+                    payment.noteRefund(reference, ProviderRefundState.SUCCEEDED, left);
                 }
             }
             case BANK_TRANSFER, CASH, OTHER ->
@@ -506,7 +506,7 @@ public class RefundLedger {
     private void recordFound(Refund refund, ProviderRefund found) {
         if (refund.getSettledAt() != null) {
             reportAfterSettling(refund, found);
-        } else if (found.status() == GatewayStatus.FAILED) {
+        } else if (found.status() == ProviderRefundState.FAILED) {
             recordFailed(refund, found);
         } else if (refund.hasFailed(found.providerRefundId())) {
             log.info("Refund {}: ignoring an old message about {}", refund.getId(), found.providerRefundId());
@@ -522,7 +522,7 @@ public class RefundLedger {
                     "Stripe pays a refund that it had refused",
                     "The customer gets the money as " + found.providerRefundId() + ", and the booking has "
                             + (refund.getBooking().hasValidTicket() ? "a valid ticket." : "no valid ticket."));
-        } else if (found.status() == GatewayStatus.SUCCEEDED) {
+        } else if (found.status() == ProviderRefundState.SUCCEEDED) {
             note(refund.getPayment(), found);
             finish(refund, found.providerRefundId());
         } else if (refund.isInProgress()) {
@@ -536,7 +536,7 @@ public class RefundLedger {
     private void recordForPerson(Refund refund, ProviderRefund found) {
         boolean isNews = note(refund.getPayment(), found);
         Balance balance = countWhatIsOwed(refund);
-        boolean isPaid = found.status() == GatewayStatus.SUCCEEDED;
+        boolean isPaid = found.status() == ProviderRefundState.SUCCEEDED;
         if (isPaid && balance.stillOwed().signum() == 0) {
             finish(refund, found.providerRefundId());
         } else if (isNews && found.amount().compareTo(refund.getAmount()) < 0) {
@@ -575,7 +575,7 @@ public class RefundLedger {
     /** A person has paid already, so the books stay as they are, and only a person can find out what is true. */
     private void reportAfterSettling(Refund refund, ProviderRefund found) {
         String providerRefundId = found.providerRefundId();
-        boolean failed = found.status() == GatewayStatus.FAILED;
+        boolean failed = found.status() == ProviderRefundState.FAILED;
         boolean isNamed = !failed && providerRefundId.equals(refund.getSettledReference());
         BigDecimal missing = refund.requireLeftToPay().subtract(found.amount());
         boolean isKnown = refund.hasFailed(providerRefundId) || (isNamed && missing.signum() == 0);
@@ -691,7 +691,7 @@ public class RefundLedger {
             eventPublisher.publishEvent(new SecondChargeRefundedEvent(booking.getId(), email, amount));
         } else {
             eventPublisher.publishEvent(
-                    new BookingRefundEvent(booking.getId(), email, amount, refund.getReason(), Instant.now()));
+                    new BookingRefundedEvent(booking.getId(), email, amount, refund.getReason(), Instant.now()));
         }
     }
 

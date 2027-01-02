@@ -5,7 +5,7 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.enums.AttemptResult;
-import com.ticketledger.domain.enums.Fault;
+import com.ticketledger.domain.enums.PaymentFault;
 
 /**
  * One try of a customer to pay, as the payment provider knows it.
@@ -20,7 +20,7 @@ public record ProviderAttempt(
         @Nullable String method,
         AttemptResult result,
         @Nullable String failureCode,
-        @Nullable Fault fault,
+        @Nullable PaymentFault fault,
         @Nullable Instant occurredAt) {
 
     public static ProviderAttempt succeeded(

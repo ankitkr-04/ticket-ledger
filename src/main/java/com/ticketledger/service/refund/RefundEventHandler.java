@@ -7,8 +7,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.entity.Payment;
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.enums.WebhookResult;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.repository.PaymentRepository;
@@ -73,7 +73,7 @@ public class RefundEventHandler {
     }
 
     private AdminAlertEvent alertAbout(ProviderRefund found, Payment payment) {
-        boolean failed = found.status() == GatewayStatus.FAILED;
+        boolean failed = found.status() == ProviderRefundState.FAILED;
         String subject = failed
                 ? "A refund from the dashboard failed, a customer may be owed money"
                 : "A customer gets money back, but the ticket may still be valid";
