@@ -5,7 +5,7 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.enums.DisputeStatus;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 
 /**
  * A dispute as the payment provider knows it.

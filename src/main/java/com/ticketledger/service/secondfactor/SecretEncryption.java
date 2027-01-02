@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.SecondFactorProperties;
+import com.ticketledger.config.properties.SecondFactorProperties;
 
 /**
  * Encrypts the secrets of the apps with AES-GCM. The ID of the user goes into the check value, so the row of one user

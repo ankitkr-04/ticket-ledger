@@ -23,7 +23,7 @@ import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.PaymentIntentRetrieveParams;
 import com.stripe.param.RefundCreateParams;
 import com.stripe.param.RefundListParams;
-import com.ticketledger.config.StripeProperties;
+import com.ticketledger.config.properties.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.service.gateway.OpeningAnswer;

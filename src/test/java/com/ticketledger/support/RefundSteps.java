@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.config.StripeProperties;
+import com.ticketledger.config.properties.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;

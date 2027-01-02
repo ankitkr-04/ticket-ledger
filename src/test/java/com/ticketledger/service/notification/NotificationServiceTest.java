@@ -15,13 +15,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-import com.ticketledger.config.AdminProperties;
+import com.ticketledger.config.properties.AdminProperties;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
 import com.ticketledger.domain.event.BookingRefundEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.mail.MailOutbox;
 
 @ExtendWith(OutputCaptureExtension.class)

@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
-import com.ticketledger.config.GoogleProperties;
+import com.ticketledger.config.properties.GoogleProperties;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.context.Client;

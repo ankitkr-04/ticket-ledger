@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.stripe.model.Dispute;
 import com.ticketledger.domain.enums.DisputeStatus;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.gateway.ProviderDispute;
 
 /** Reads Stripe's dispute object, which is the same in all messages about it. */

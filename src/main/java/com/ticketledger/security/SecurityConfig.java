@@ -28,7 +28,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import com.ticketledger.config.CorsProperties;
+import com.ticketledger.config.properties.CorsProperties;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.filter.RequestIdFilter;
 import com.ticketledger.service.secondfactor.SecondFactorCheck;

@@ -9,7 +9,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.config.GoogleProperties;
+import com.ticketledger.config.properties.GoogleProperties;
 import com.ticketledger.domain.entity.ExternalLogin;
 import com.ticketledger.domain.entity.ExternalLoginRequest;
 import com.ticketledger.domain.entity.User;
@@ -20,18 +20,18 @@ import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.repository.ExternalLoginRepository;
 import com.ticketledger.domain.repository.ExternalLoginRequestRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.AuthResponse;
+import com.ticketledger.dto.login.AuthResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.LoginLimits;
-import com.ticketledger.service.OneTimeCodes;
-import com.ticketledger.service.SecurityEvents;
-import com.ticketledger.service.SessionService;
 import com.ticketledger.service.context.Client;
 import com.ticketledger.service.google.GoogleLoginResult.CodeSent;
 import com.ticketledger.service.google.GoogleLoginResult.LoggedIn;
+import com.ticketledger.service.login.LoginLimits;
+import com.ticketledger.service.login.OneTimeCodes;
+import com.ticketledger.service.login.SessionService;
 import com.ticketledger.service.mail.MailBudget;
 import com.ticketledger.service.notification.AccountMails;
+import com.ticketledger.service.rights.SecurityEvents;
 
 import lombok.RequiredArgsConstructor;
 

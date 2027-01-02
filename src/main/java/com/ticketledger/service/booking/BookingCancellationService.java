@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
@@ -25,7 +25,7 @@ import com.ticketledger.domain.repository.BookingSeatRepository;
 import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.BookingResponse;
+import com.ticketledger.dto.booking.BookingResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.gateway.PaymentGateways;

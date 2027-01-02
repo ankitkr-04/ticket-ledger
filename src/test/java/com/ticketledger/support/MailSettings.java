@@ -2,11 +2,11 @@ package com.ticketledger.support;
 
 import java.time.Duration;
 
-import com.ticketledger.config.MailDeliveryProperties;
-import com.ticketledger.config.MailDeliveryProperties.Cleanup;
-import com.ticketledger.config.MailDeliveryProperties.Delivery;
-import com.ticketledger.config.MailDeliveryProperties.Local;
-import com.ticketledger.config.MailDeliveryProperties.Real;
+import com.ticketledger.config.properties.MailDeliveryProperties;
+import com.ticketledger.config.properties.MailDeliveryProperties.Cleanup;
+import com.ticketledger.config.properties.MailDeliveryProperties.Delivery;
+import com.ticketledger.config.properties.MailDeliveryProperties.Local;
+import com.ticketledger.config.properties.MailDeliveryProperties.Real;
 
 /** Settings for a test that needs no application. */
 public final class MailSettings {

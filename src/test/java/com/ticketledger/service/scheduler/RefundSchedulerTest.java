@@ -13,7 +13,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.config.RefundProperties;
+import com.ticketledger.config.properties.RefundProperties;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.service.refund.RefundProcessor;
 

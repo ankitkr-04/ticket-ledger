@@ -9,7 +9,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.ticketledger.config.LoginProperties;
+import com.ticketledger.config.properties.LoginProperties;
 
 @Configuration
 public class PasswordConfig {

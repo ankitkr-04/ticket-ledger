@@ -9,9 +9,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.dto.CreateBookingRequest;
-import com.ticketledger.dto.CreateBookingRequest.Expected;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.booking.CreateBookingRequest;
+import com.ticketledger.dto.booking.CreateBookingRequest.Expected;
+import com.ticketledger.dto.common.Money;
 
 class BookingRequestHashTest {
 

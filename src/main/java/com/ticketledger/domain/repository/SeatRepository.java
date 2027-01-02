@@ -16,7 +16,7 @@ import org.springframework.data.repository.query.Param;
 import com.ticketledger.domain.entity.Seat;
 import com.ticketledger.domain.entity.SeatType;
 import com.ticketledger.domain.enums.SeatStatus;
-import com.ticketledger.dto.NamedSeatType;
+import com.ticketledger.dto.cinema.NamedSeatType;
 
 public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
@@ -86,7 +86,7 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
 
     /** Seat types of this show that nobody could pay for, by name. */
     @Query("""
-            SELECT DISTINCT new com.ticketledger.dto.NamedSeatType(t.id, t.name) FROM Seat s JOIN s.seatType t
+            SELECT DISTINCT new com.ticketledger.dto.cinema.NamedSeatType(t.id, t.name) FROM Seat s JOIN s.seatType t
             WHERE s.showtime.id = :showtimeId
               AND NOT EXISTS (SELECT 1 FROM ShowtimePrice p WHERE p.showtime.id = :showtimeId AND p.seatType.id = t.id)
             ORDER BY t.name, t.id

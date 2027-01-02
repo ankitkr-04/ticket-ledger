@@ -8,7 +8,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.enums.BookingStatus;

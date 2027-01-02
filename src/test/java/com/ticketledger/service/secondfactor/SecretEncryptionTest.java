@@ -9,8 +9,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.config.LoginProperties.GrowingPause;
-import com.ticketledger.config.SecondFactorProperties;
+import com.ticketledger.config.properties.LoginProperties.GrowingPause;
+import com.ticketledger.config.properties.SecondFactorProperties;
 
 class SecretEncryptionTest {
 

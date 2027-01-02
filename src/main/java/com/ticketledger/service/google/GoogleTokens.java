@@ -26,7 +26,7 @@ import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
-import com.ticketledger.config.GoogleProperties;
+import com.ticketledger.config.properties.GoogleProperties;
 import com.ticketledger.util.EmailUtil;
 
 import lombok.extern.slf4j.Slf4j;

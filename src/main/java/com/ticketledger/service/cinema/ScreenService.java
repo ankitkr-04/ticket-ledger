@@ -16,13 +16,13 @@ import com.ticketledger.domain.repository.ScreenRepository;
 import com.ticketledger.domain.repository.ScreenSeatRepository;
 import com.ticketledger.domain.repository.ScreenSeatRepository.SeatCount;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.ChangeScreenRequest;
-import com.ticketledger.dto.CreateScreenRequest;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.ScreenResponse;
+import com.ticketledger.dto.cinema.ChangeScreenRequest;
+import com.ticketledger.dto.cinema.CreateScreenRequest;
+import com.ticketledger.dto.cinema.ScreenResponse;
+import com.ticketledger.dto.common.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 import com.ticketledger.util.Constraints;
 import com.ticketledger.util.Pages;
 

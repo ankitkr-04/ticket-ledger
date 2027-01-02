@@ -21,11 +21,11 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimePriceRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository.Summary;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.SeatRow;
-import com.ticketledger.dto.ShowtimeDetailsResponse;
-import com.ticketledger.dto.ShowtimeDetailsResponse.PricedSeatType;
-import com.ticketledger.dto.ShowtimeResponse;
+import com.ticketledger.dto.cinema.SeatRow;
+import com.ticketledger.dto.common.ListResponse;
+import com.ticketledger.dto.show.ShowtimeDetailsResponse;
+import com.ticketledger.dto.show.ShowtimeDetailsResponse.PricedSeatType;
+import com.ticketledger.dto.show.ShowtimeResponse;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;

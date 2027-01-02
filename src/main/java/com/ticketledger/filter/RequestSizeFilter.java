@@ -28,7 +28,7 @@ import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
-import com.ticketledger.config.RequestProperties;
+import com.ticketledger.config.properties.RequestProperties;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;

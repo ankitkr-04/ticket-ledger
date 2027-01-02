@@ -13,7 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
-import com.ticketledger.config.DatabaseProperties;
+import com.ticketledger.config.properties.DatabaseProperties;
 
 /**
  * Starts a throw-away PostgreSQL for the tests, never the development database. Like there, the application logs in as

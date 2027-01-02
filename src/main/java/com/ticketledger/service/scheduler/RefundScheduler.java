@@ -8,7 +8,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.RefundProperties;
+import com.ticketledger.config.properties.RefundProperties;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.service.refund.RefundProcessor;
 

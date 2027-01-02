@@ -11,13 +11,13 @@ import com.ticketledger.domain.entity.Movie;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.repository.MovieRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.ChangeMovieRequest;
-import com.ticketledger.dto.CreateMovieRequest;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.MovieResponse;
+import com.ticketledger.dto.cinema.ChangeMovieRequest;
+import com.ticketledger.dto.cinema.CreateMovieRequest;
+import com.ticketledger.dto.cinema.MovieResponse;
+import com.ticketledger.dto.common.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;

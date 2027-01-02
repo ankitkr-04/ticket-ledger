@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.domain.repository.UserRepository.Person;
-import com.ticketledger.dto.Actor;
-import com.ticketledger.dto.AdminBookingResponse.Customer;
-import com.ticketledger.dto.CustomerName;
+import com.ticketledger.dto.booking.AdminBookingResponse.Customer;
+import com.ticketledger.dto.common.Actor;
+import com.ticketledger.dto.common.CustomerName;
 
 /**
  * The names behind the user IDs of an answer. Hibernate hides deleted users, so a join would lose their rows. Here

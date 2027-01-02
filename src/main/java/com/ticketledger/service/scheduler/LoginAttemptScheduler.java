@@ -3,7 +3,7 @@ package com.ticketledger.service.scheduler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.service.LoginLimits;
+import com.ticketledger.service.login.LoginLimits;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

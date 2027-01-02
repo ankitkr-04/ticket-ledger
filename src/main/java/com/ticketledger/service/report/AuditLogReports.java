@@ -13,9 +13,9 @@ import com.ticketledger.domain.entity.AdminAuditLog;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.AuditLogEntry;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.dto.common.ListResponse;
+import com.ticketledger.dto.rights.AuditLogEntry;
+import com.ticketledger.service.rights.AdminAuditLogService;
 import com.ticketledger.util.Pages;
 
 import lombok.RequiredArgsConstructor;

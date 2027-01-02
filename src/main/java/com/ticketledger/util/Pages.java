@@ -7,7 +7,7 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 
-import com.ticketledger.dto.ListResponse;
+import com.ticketledger.dto.common.ListResponse;
 
 /** Lists with the newest first, in pages. The cursor is the last ID of the page before. */
 public final class Pages {

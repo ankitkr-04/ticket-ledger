@@ -13,13 +13,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
+import com.ticketledger.api.payment.WebhookController;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
-import com.ticketledger.dto.Money;
-import com.ticketledger.dto.PaymentWebhookRequest;
-import com.ticketledger.dto.ProviderEvent;
+import com.ticketledger.dto.common.Money;
+import com.ticketledger.dto.payment.PaymentWebhookRequest;
+import com.ticketledger.dto.payment.ProviderEvent;
 import com.ticketledger.payment.adapter.StripeWebhookAdapter;
-import com.ticketledger.service.WebhookService;
+import com.ticketledger.service.payment.WebhookService;
 
 class WebhookControllerTest {
 

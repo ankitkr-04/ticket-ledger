@@ -6,9 +6,9 @@ import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.BookingProperties;
-import com.ticketledger.config.PaymentProperties;
-import com.ticketledger.dto.Money;
+import com.ticketledger.config.properties.BookingProperties;
+import com.ticketledger.config.properties.PaymentProperties;
+import com.ticketledger.dto.common.Money;
 
 import lombok.RequiredArgsConstructor;
 

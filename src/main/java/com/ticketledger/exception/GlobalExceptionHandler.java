@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.ticketledger.config.RequestProperties;
+import com.ticketledger.config.properties.RequestProperties;
 import com.ticketledger.service.context.BookingRequestContext;
 
 import lombok.RequiredArgsConstructor;

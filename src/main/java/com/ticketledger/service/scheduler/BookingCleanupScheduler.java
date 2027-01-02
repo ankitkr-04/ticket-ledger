@@ -11,7 +11,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.BookingProperties;
+import com.ticketledger.config.properties.BookingProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.domain.repository.BookingRepository;

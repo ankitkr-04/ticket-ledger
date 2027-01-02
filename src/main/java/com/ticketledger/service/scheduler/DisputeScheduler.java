@@ -9,7 +9,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.DisputeProperties;
+import com.ticketledger.config.properties.DisputeProperties;
 import com.ticketledger.domain.enums.DisputeStatus;
 import com.ticketledger.domain.repository.DisputeRepository;
 import com.ticketledger.exception.NoFreeConnection;

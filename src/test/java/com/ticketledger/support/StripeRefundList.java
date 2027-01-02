@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 import com.stripe.Stripe;
 import com.sun.net.httpserver.HttpServer;
-import com.ticketledger.config.StripeProperties;
+import com.ticketledger.config.properties.StripeProperties;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.impl.stripe.StripePaymentGateway;
 

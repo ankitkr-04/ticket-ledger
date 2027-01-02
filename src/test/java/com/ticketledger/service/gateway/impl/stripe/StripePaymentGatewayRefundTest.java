@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.stripe.Stripe;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.ticketledger.config.StripeProperties;
+import com.ticketledger.config.properties.StripeProperties;
 import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;

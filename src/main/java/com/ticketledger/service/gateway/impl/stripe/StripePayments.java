@@ -11,7 +11,7 @@ import com.stripe.model.PaymentIntent;
 import com.stripe.model.StripeError;
 import com.ticketledger.domain.enums.AttemptResult;
 import com.ticketledger.domain.enums.ProviderPaymentState;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.gateway.ProviderAttempt;
 import com.ticketledger.service.gateway.ProviderPayment;
 

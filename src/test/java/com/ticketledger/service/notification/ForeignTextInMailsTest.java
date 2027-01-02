@@ -24,9 +24,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
-import com.ticketledger.config.AdminProperties;
-import com.ticketledger.config.OneTimeCodeProperties;
-import com.ticketledger.config.OneTimeCodeProperties.Cleanup;
+import com.ticketledger.config.properties.AdminProperties;
+import com.ticketledger.config.properties.OneTimeCodeProperties;
+import com.ticketledger.config.properties.OneTimeCodeProperties.Cleanup;
 import com.ticketledger.domain.entity.AdminInvitation;
 import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.entity.User;
@@ -42,8 +42,8 @@ import com.ticketledger.domain.repository.AdminInvitationRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.BookingRepository.TicketShow;
 import com.ticketledger.domain.repository.BookingSeatRepository;
-import com.ticketledger.dto.Money;
-import com.ticketledger.service.OneTimeCodes;
+import com.ticketledger.dto.common.Money;
+import com.ticketledger.service.login.OneTimeCodes;
 import com.ticketledger.service.mail.MailOutbox;
 import com.ticketledger.service.mail.SecretTexts;
 

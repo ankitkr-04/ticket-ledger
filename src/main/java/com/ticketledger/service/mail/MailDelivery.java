@@ -21,9 +21,9 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.MailDeliveryProperties;
-import com.ticketledger.config.MailDeliveryProperties.Delivery;
-import com.ticketledger.config.MailDeliveryProperties.Real;
+import com.ticketledger.config.properties.MailDeliveryProperties;
+import com.ticketledger.config.properties.MailDeliveryProperties.Delivery;
+import com.ticketledger.config.properties.MailDeliveryProperties.Real;
 import com.ticketledger.service.mail.DeliveryResult.AddressRefused;
 import com.ticketledger.service.mail.DeliveryResult.Failed;
 import com.ticketledger.service.mail.DeliveryResult.NoServer;

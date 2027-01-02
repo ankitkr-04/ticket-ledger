@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.config.GoogleProperties;
+import com.ticketledger.config.properties.GoogleProperties;
 import com.ticketledger.util.CryptoUtil;
 
 import lombok.RequiredArgsConstructor;

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.RefundProperties;
+import com.ticketledger.config.properties.RefundProperties;
 import com.ticketledger.domain.entity.Booking;
 import com.ticketledger.domain.entity.Payment;
 import com.ticketledger.domain.entity.Refund;
@@ -48,10 +48,9 @@ import com.ticketledger.domain.repository.PaymentRepository;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.UserRepository;
-import com.ticketledger.dto.Money;
+import com.ticketledger.dto.common.Money;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
 import com.ticketledger.service.booking.SeatOwnershipService;
 import com.ticketledger.service.dispute.CustomerMoney;
 import com.ticketledger.service.dispute.CustomerMoney.Balance;
@@ -62,6 +61,7 @@ import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.service.report.InternalTexts;
+import com.ticketledger.service.rights.AdminAuditLogService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

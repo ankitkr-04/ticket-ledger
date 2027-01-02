@@ -26,7 +26,7 @@ import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ticketledger.config.RequestProperties;
+import com.ticketledger.config.properties.RequestProperties;
 import com.ticketledger.service.context.BookingRequestContext;
 
 class GlobalExceptionHandlerTest {

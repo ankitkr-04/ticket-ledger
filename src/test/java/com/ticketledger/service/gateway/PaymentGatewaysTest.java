@@ -10,7 +10,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.ticketledger.config.PaymentProperties;
+import com.ticketledger.config.properties.PaymentProperties;
 import com.ticketledger.domain.enums.PaymentProvider;
 
 class PaymentGatewaysTest {

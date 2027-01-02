@@ -10,20 +10,20 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ticketledger.config.CinemaProperties;
+import com.ticketledger.config.properties.CinemaProperties;
 import com.ticketledger.domain.entity.Theater;
 import com.ticketledger.domain.enums.AdminLogAction;
 import com.ticketledger.domain.repository.RefundRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.TheaterRepository;
-import com.ticketledger.dto.ChangeTheaterRequest;
-import com.ticketledger.dto.ChangeTheaterRulesRequest;
-import com.ticketledger.dto.CreateTheaterRequest;
-import com.ticketledger.dto.ListResponse;
-import com.ticketledger.dto.TheaterResponse;
+import com.ticketledger.dto.cinema.ChangeTheaterRequest;
+import com.ticketledger.dto.cinema.ChangeTheaterRulesRequest;
+import com.ticketledger.dto.cinema.CreateTheaterRequest;
+import com.ticketledger.dto.cinema.TheaterResponse;
+import com.ticketledger.dto.common.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.AdminAuditLogService;
+import com.ticketledger.service.rights.AdminAuditLogService;
 import com.ticketledger.util.Constraints;
 import com.ticketledger.util.Pages;
 
