@@ -64,7 +64,7 @@ public class SecurityConfig {
         "/v3/api-docs/**",
     };
 
-    /** Only GET and HEAD, its form without a body. Each path is written out, so that a new one below them is not open by accident. */
+    /** Only GET and HEAD. Each path is written out, so that a new one below them is not open by accident. */
     static final String[] PUBLIC_TO_READ = {
         RouteConstant.CITY_PATH,
         RouteConstant.THEATER_PATH,
