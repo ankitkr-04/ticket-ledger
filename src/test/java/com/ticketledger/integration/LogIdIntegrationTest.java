@@ -152,9 +152,29 @@ class LogIdIntegrationTest {
     }
 
     @Test
-    void withAllPlacesTakenTheRequestAnswersAndTheJobSendsTheMail(CapturedOutput output) {
+    void withAllPlacesTakenTheMailWaitsForOneAndNeedsNoJob() {
         var end = new CountDownLatch(1);
         IntStream.range(0, limit.parallel()).forEach(i -> workAfterCommit.runOrDrop(() -> waitFor(end)));
+        String id;
+        try {
+            var answer = register(anna);
+            id = idOf(answer);
+
+            assertThat(answer.getStatus().is2xxSuccessful()).isTrue();
+            await().during(Duration.ofMillis(300)).untilAsserted(() -> awaitMails("WAITING", 1));
+        } finally {
+            end.countDown();
+        }
+
+        awaitMails("SENT", 1);
+        assertThat(log.ofThreads("async-vt-")).isNotEmpty().extracting(Line::id).containsOnly(id);
+    }
+
+    @Test
+    void withTheLineFullTooTheRequestAnswersAndTheJobSendsTheMail(CapturedOutput output) {
+        var end = new CountDownLatch(1);
+        IntStream.range(0, limit.parallel() + limit.waiting())
+                .forEach(i -> workAfterCommit.runOrDrop(() -> waitFor(end)));
         try {
             var answer = register(anna);
 
