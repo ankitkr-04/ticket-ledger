@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.SoftDeletableEntity;
 import com.ticketledger.domain.enums.MovieFormat;
+import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.enums.ShowtimeStatus;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -64,14 +65,20 @@ public class Showtime extends SoftDeletableEntity {
     @Column(name = "cancelled_at")
     private @Nullable Instant cancelledAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "cancel_reason", length = 500)
-    private @Nullable String cancelReason;
+    private @Nullable ShowCancelReason cancelReason;
 
-    /** The three fields belong together, and the database checks it. */
-    public void cancel(String reason) {
+    /** In the words of an admin, so it must never reach a customer. */
+    @Column(name = "cancel_note", length = 500)
+    private @Nullable String cancelNote;
+
+    /** Status, time and reason belong together, and the database checks it. */
+    public void cancel(ShowCancelReason reason, @Nullable String note) {
         status = ShowtimeStatus.CANCELLED;
         cancelledAt = Instant.now();
         cancelReason = reason;
+        cancelNote = note;
     }
 
     public boolean isCancelled() {

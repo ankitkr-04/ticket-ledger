@@ -314,7 +314,7 @@ class RefundSettlementIntegrationTest {
         Ticket ticket = bookings.ticket();
         steps.stripeIsUnclear();
         steps.refund(ticket, UUID.randomUUID().toString(), RefundSteps.REASON, "asked@x.io");
-        jdbc.update("UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x'");
+        jdbc.update("UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'OTHER'");
         if (adminIsDeleted) {
             jdbc.update("UPDATE users SET deleted_at = now() WHERE id = ?", ASKED);
         }

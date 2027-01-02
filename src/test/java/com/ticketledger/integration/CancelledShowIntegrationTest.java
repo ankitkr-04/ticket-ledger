@@ -96,7 +96,8 @@ class CancelledShowIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE, now(), 'x'", "CANCELLED, NULL, NULL", "CANCELLED, now(), NULL", "CANCELLED, NULL, 'x'"})
+    @CsvSource({"ACTIVE, now(), 'OTHER'", "CANCELLED, NULL, NULL", "CANCELLED, now(), NULL", "CANCELLED, NULL, 'OTHER'"
+    })
     void timeAndReasonBelongToACancelledShow(String status, String at, String reason) {
         String text = reason.equals("NULL") ? reason : "'" + reason + "'";
         assertThatThrownBy(() -> jdbc.update(
@@ -112,7 +113,7 @@ class CancelledShowIntegrationTest {
 
     private void cancel(String showtime) {
         jdbc.update(
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Projector'"
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'TECHNICAL_PROBLEM'"
                         + " WHERE id = ?::uuid",
                 showtime);
     }

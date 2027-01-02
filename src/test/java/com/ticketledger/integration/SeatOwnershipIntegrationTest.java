@@ -161,7 +161,7 @@ class SeatOwnershipIntegrationTest {
     @ValueSource(
             strings = {
                 "UPDATE showtimes SET status = 'PAUSED' WHERE id = ?",
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id = ?",
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'OTHER' WHERE id = ?",
                 SHOW_HAS_BEGUN
             })
     void latePayerIsRefundedWhenTheShowIsNotOnSale(String change) {

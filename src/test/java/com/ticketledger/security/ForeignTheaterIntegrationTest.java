@@ -53,7 +53,7 @@ class ForeignTheaterIntegrationTest {
     /** Each would work for an admin of cinema B. A wrong one gets 400, and the test fails. */
     private static final Map<String, Map<String, ?>> BODIES = Map.ofEntries(
             entry("POST /bookings/{bookingId}/refund", Map.of("reason", "The projector is broken")),
-            entry("POST /showtimes/{showtimeId}/cancel", Map.of("reason", "Mine")),
+            entry("POST /showtimes/{showtimeId}/cancel", Map.of("reason", "TECHNICAL_PROBLEM")),
             entry("PATCH /showtimes/{showtimeId}/status", Map.of("status", "PAUSED", "reason", "Mine")),
             entry("PATCH /theaters/{theaterId}", Map.of("version", 0, "breakMinutes", 5)),
             entry("PUT /theaters/{theaterId}/prices", Map.of("version", 0, "lines", List.of())),

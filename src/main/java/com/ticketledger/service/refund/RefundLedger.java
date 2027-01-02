@@ -33,6 +33,7 @@ import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.domain.enums.RefundKind;
 import com.ticketledger.domain.enums.RefundStatus;
 import com.ticketledger.domain.enums.SettlementMethod;
+import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.enums.UserRole;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.AutomaticRefundEvent;
@@ -132,8 +133,8 @@ public class RefundLedger {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestForCancelledShow(Booking booking, Payment payment) {
         requirePaid(payment);
-        String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
-        refundRepository.save(newRefund(RefundKind.SHOW_CANCELLED, booking, payment, reason));
+        ShowCancelReason reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
+        refundRepository.save(newRefund(RefundKind.SHOW_CANCELLED, booking, payment, reason.getTextForCustomers()));
         booking.transitionTo(BookingStatus.REFUND_REQUIRED);
         seatOwnershipService.release(booking.getId());
         tellOfCancelledShow(booking, payment);
@@ -145,8 +146,8 @@ public class RefundLedger {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void tellOfCancelledShow(Booking booking, Payment payment) {
-        String reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
-        booking.setSystemCancellationReason(reason);
+        ShowCancelReason reason = Objects.requireNonNull(booking.getShowtime().getCancelReason());
+        booking.setSystemCancellationReason(reason.getTextForCustomers());
         eventPublisher.publishEvent(new TicketOfCancelledShowEvent(
                 booking.getId(),
                 emailOfCustomer(booking),

@@ -200,7 +200,7 @@ class PressureIntegrationTest {
                 "SELECT id FROM showtimes FOR SHARE",
                 () -> AtOnce.run(List.of(
                         () -> pause(cinema, paused),
-                        () -> cinema.cancel(cancelled, "Projector"),
+                        () -> cinema.cancel(cancelled, "TECHNICAL_PROBLEM"),
                         () -> cinema.reprice(repriced, version, "300.00"))));
 
         assertThat(answers).extracting(Answer::status).containsOnly(200);
@@ -248,7 +248,7 @@ class PressureIntegrationTest {
 
         assertThat(bookedWhileAnAdminWaits(cinema, paused, () -> pause(cinema, paused)))
                 .isEqualTo("SHOWTIME_CLOSED");
-        assertThat(bookedWhileAnAdminWaits(cinema, cancelled, () -> cinema.cancel(cancelled, "Projector")))
+        assertThat(bookedWhileAnAdminWaits(cinema, cancelled, () -> cinema.cancel(cancelled, "TECHNICAL_PROBLEM")))
                 .isEqualTo("SHOWTIME_CLOSED");
         assertThat(cinema.seatsThatAreNotFree(paused)).isEmpty();
         assertThat(cinema.seatsThatAreNotFree(cancelled)).isEmpty();

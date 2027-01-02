@@ -17,7 +17,6 @@ import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.domain.event.TicketOfCancelledShowEvent;
 import com.ticketledger.service.mail.MailOutbox;
-import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,7 +72,7 @@ public class NotificationService {
 
                 Booking: %s
                 """.formatted(
-                        Texts.oneLine(event.reason()),
+                        event.reason().getTextForCustomers(),
                         ticketText.of(event.bookingId()),
                         event.amount().amount(),
                         event.amount().currency(),

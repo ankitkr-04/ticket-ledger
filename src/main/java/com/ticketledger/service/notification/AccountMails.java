@@ -16,6 +16,7 @@ import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.service.mail.MailOutbox;
+import com.ticketledger.util.Texts;
 
 import lombok.RequiredArgsConstructor;
 
@@ -268,7 +269,8 @@ public class AccountMails {
 
     /** No mail program may make a link of it, so only version numbers keep their dots. */
     private static String harmless(String device) {
-        String text = device.replaceAll("[^\\p{L}\\p{N} .,;:()/_+-]", " ")
+        // Marks and the two joiners belong to the letters of Hindi, Tamil and others.
+        String text = device.replaceAll("[^\\p{L}\\p{M}\\p{N}\\u200C\\u200D .,;:()/_+-]", " ")
                 .replaceAll("(?<!\\d)\\.|\\.(?!\\d)|//", " ")
                 .replaceAll(" +", " ")
                 .strip();
@@ -278,7 +280,10 @@ public class AccountMails {
     }
 
     public void writeRightsGiven(String email, Collection<Theater> theaters) {
-        String names = theaters.stream().map(Theater::getName).sorted().collect(Collectors.joining(", "));
+        String names = theaters.stream()
+                .map(theater -> Texts.withoutLinks(theater.getName()))
+                .sorted()
+                .collect(Collectors.joining(", "));
         outbox.add(
                 MailKind.ADMIN_RIGHTS_GIVEN, email, "You are an admin now", """
                 Your account may now act as an admin in: %s
@@ -292,7 +297,7 @@ public class AccountMails {
                 "Your rights were changed",
                 """
                 Your account may no longer act as an admin in: %s
-                """.formatted(theater.getName()) + ASK_THE_OWNER);
+                """.formatted(Texts.withoutLinks(theater.getName())) + ASK_THE_OWNER);
     }
 
     public void writeNoLongerAdmin(String email) {

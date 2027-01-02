@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.annotation.NoControlCharacters;
+import com.ticketledger.annotation.NoPhoneNumber;
 import com.ticketledger.util.Texts;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,7 +20,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ChangeMovieRequest(
         @Schema(description = "The version that you have read") @NotNull(message = "Version is required") Long version,
 
-        @Size(min = 1, max = 255, message = "Title must have 1 to 255 characters") @NoControlCharacters @Nullable String title,
+        @Size(min = 1, max = 255, message = "Title must have 1 to 255 characters") @NoControlCharacters
+        @NoPhoneNumber
+        @Nullable String title,
 
         @Schema(description = "Shows that exist keep their end")
         @Min(value = 1, message = "Duration must be 1 to 600 minutes") @Max(value = 600, message = "Duration must be 1 to 600 minutes") @Nullable Integer durationMinutes,

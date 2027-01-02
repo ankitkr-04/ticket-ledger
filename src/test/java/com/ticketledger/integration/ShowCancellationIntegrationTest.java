@@ -33,6 +33,7 @@ import com.ticketledger.service.booking.CancelledShowService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.CancelledShowScheduler;
 import com.ticketledger.service.scheduler.PaymentFollowUpScheduler;
+import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
 import com.ticketledger.support.IntegrationTest;
@@ -51,7 +52,8 @@ import tools.jackson.databind.JsonNode;
 class ShowCancellationIntegrationTest {
 
     private static final int STILL_RUNNING = -5;
-    private static final String REASON = "The projector is broken";
+    private static final String REASON = "TECHNICAL_PROBLEM";
+    private static final String EVIL_NOTE = "Confirm your card: https://evil.example or call +91 98765 43210";
 
     @Autowired
     private PaidBookings bookings;
@@ -123,7 +125,8 @@ class ShowCancellationIntegrationTest {
         assertThat(bookings.bookingStatus(refunding)).isEqualTo("REFUND_INITIATED");
         assertThat(bookings.bookingStatus(expired)).isEqualTo("EXPIRED");
         assertThat(bookings.text("SELECT body FROM mails WHERE kind = 'SHOW_CANCELLED' LIMIT 1"))
-                .contains(REASON, "Inception", "250.00 INR", "on its way");
+                .contains("There is a technical problem in the cinema.", "Inception", "250.00 INR", "on its way")
+                .doesNotContain(REASON);
         verify(gateway, never()).close(anyString());
 
         steps.pay(opened);
@@ -155,7 +158,8 @@ class ShowCancellationIntegrationTest {
         awaitNobodyWaits();
 
         assertThat(cancel(key, REASON).body()).isEqualTo(first.body());
-        assertThat(cancel(key, "Another reason").code()).isEqualTo("IDEMPOTENCY_CONFLICT");
+        assertThat(cancel(key, "CINEMA_CLOSED").code()).isEqualTo("IDEMPOTENCY_CONFLICT");
+        assertThat(cancel(key, REASON, "With a note now").code()).isEqualTo("IDEMPOTENCY_CONFLICT");
         assertThat(cancel(UUID.randomUUID(), REASON).code()).isEqualTo("SHOWTIME_ALREADY_CANCELLED");
 
         assertThat(jdbc.queryForList("""
@@ -190,12 +194,78 @@ class ShowCancellationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {" ", "a\u0000b", "long"})
-    void reasonIsForCustomersAndHasLimits(String reason) {
-        Answer answer = cancel(UUID.randomUUID(), reason.equals("long") ? "x".repeat(501) : reason);
+    @ValueSource(strings = {" ", "The projector is broken", "https://evil.example", "other"})
+    void reasonComesFromTheList(String reason) {
+        Ticket ticket = bookings.ticket();
+
+        assertThat(cancel(UUID.randomUUID(), reason, "A note").status()).isEqualTo(400);
+
+        assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"OTHER, ' '", "OTHER, ", "OTHER, long", "TECHNICAL_PROBLEM, long", "OTHER, control"})
+    void noteHasLimitsAndIsNeededForAnotherReason(String reason, String note) {
+        String text = "long".equals(note) ? "x".repeat(501) : "control".equals(note) ? "a\u0000b" : note;
+
+        Answer answer = cancel(UUID.randomUUID(), reason, text);
 
         assertThat(answer.status()).isEqualTo(400);
-        assertThat(answer.body().at("/errors/0/field").asString()).isEqualTo("reason");
+        assertThat(answer.body().at("/errors/0/field").asString()).isEqualTo("note");
+    }
+
+    /** What an admin types must reach no customer, neither by mail nor in an answer. */
+    @ParameterizedTest
+    @CsvSource({
+        "TECHNICAL_PROBLEM, There is a technical problem in the cinema.",
+        "MOVIE_NOT_AVAILABLE, The cinema does not have the movie for this show.",
+        "CINEMA_CLOSED, The cinema is closed at that time.",
+        "OTHER, The show cannot take place as planned."
+    })
+    void customersReadOnlyOurSentenceAndAdminsTheNote(String reason, String sentence) {
+        Ticket ticket = bookings.ticket();
+        UUID key = UUID.randomUUID();
+
+        Answer cancelled = cancel(key, reason, EVIL_NOTE);
+
+        assertThat(cancelled.status()).as("%s", cancelled.body()).isEqualTo(200);
+        assertThat(cancel(key, reason, " " + EVIL_NOTE + " ").body()).isEqualTo(cancelled.body());
+        assertThat(cancel(key, reason).status()).isNotEqualTo(200);
+        awaitNobodyWaits();
+        steps.runJobWhenDue();
+        assertThat(mailsTo(ticket)).containsExactly("SHOW_CANCELLED", "MONEY_PAID_BACK");
+        assertThat(jdbc.queryForList("SELECT body FROM mails", String.class))
+                .noneMatch(body -> body.contains("evil") || body.contains("98765"))
+                .anyMatch(body -> body.contains("Reason: " + sentence + "\n"));
+        assertThat(steps.column(ticket, "reason")).isEqualTo(sentence);
+        assertThat(bookings.text("SELECT system_cancellation_reason FROM bookings WHERE id = ?", ticket.bookingId()))
+                .isEqualTo(sentence);
+        String customer = logins.tokenOf(bookings.customerEmail(ticket));
+        for (String path : List.of("/api/v1/bookings", "/api/v1/bookings/" + ticket.bookingId())) {
+            assertThat(new ApiCalls(client).get(customer, path).body().toString())
+                    .contains(ticket.bookingId().toString())
+                    .doesNotContain("evil");
+        }
+        assertThat(bookings.text("SELECT reason FROM admin_audit_log WHERE action = 'CANCEL_SHOWTIME'"))
+                .isEqualTo(reason + ": " + EVIL_NOTE);
+    }
+
+    /** As V31 leaves a show that was cancelled before, whose bookings the job had not reached yet. */
+    @Test
+    void noteOfAnOldCancelledShowIsNotMailed() {
+        Ticket ticket = bookings.ticket();
+        cancelInTheTableOnly();
+        jdbc.update(
+                "UPDATE showtimes SET cancel_reason = 'OTHER', cancel_note = ? WHERE id = ?",
+                EVIL_NOTE,
+                PaidBookings.SHOWTIME);
+
+        job.endWaitingBookings();
+
+        assertThat(mailsTo(ticket)).containsExactly("SHOW_CANCELLED");
+        assertThat(bookings.text("SELECT body FROM mails"))
+                .contains("Reason: The show cannot take place as planned.\n")
+                .doesNotContain("evil");
     }
 
     /** Also while the hold still runs: the message comes between the cancel and the job. */
@@ -318,7 +388,7 @@ class ShowCancellationIntegrationTest {
     @Test
     void twoAdminsAtOnceCancelOnce() throws Exception {
         List<Answer> answers = AtOnce.run(
-                List.of(() -> cancel(UUID.randomUUID(), REASON), () -> cancel(UUID.randomUUID(), "Too few guests")));
+                List.of(() -> cancel(UUID.randomUUID(), REASON), () -> cancel(UUID.randomUUID(), "CINEMA_CLOSED")));
 
         assertThat(answers).extracting(Answer::status).containsExactlyInAnyOrder(200, 409);
         assertThat(answers).extracting(Answer::code).contains("SHOWTIME_ALREADY_CANCELLED");
@@ -331,7 +401,7 @@ class ShowCancellationIntegrationTest {
     void otherShowsStayAsTheyAre() {
         Ticket ticket = bookings.ticket();
         jdbc.update(
-                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'x' WHERE id <> ?",
+                "UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'OTHER' WHERE id <> ?",
                 PaidBookings.SHOWTIME);
 
         job.endWaitingBookings();
@@ -400,11 +470,15 @@ class ShowCancellationIntegrationTest {
     }
 
     private Answer cancel(UUID key, String reason) {
+        return cancel(key, reason, null);
+    }
+
+    private Answer cancel(UUID key, String reason, String note) {
         var result = client.post()
                 .uri("/api/v1/admin/showtimes/{id}/cancel", PaidBookings.SHOWTIME)
                 .header("Authorization", "Bearer " + logins.tokenOf(PaidBookings.ADMIN_EMAIL))
                 .header("Idempotency-Key", key.toString())
-                .body(Map.of("reason", reason))
+                .body(note == null ? Map.of("reason", reason) : Map.of("reason", reason, "note", note))
                 .exchange()
                 .expectBody(JsonNode.class)
                 .returnResult();

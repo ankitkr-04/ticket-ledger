@@ -192,7 +192,7 @@ class AccountDeletionIntegrationTest {
                     REFUND        | UPDATE bookings SET status = 'REFUND_REQUIRED'
                     REFUND        | UPDATE bookings SET status = 'REFUND_REQUIRED_MANUAL'
                     REFUND        | UPDATE bookings SET status = 'REFUND_FAILED'
-                    REFUND        | UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Fire'
+                    REFUND        | UPDATE showtimes SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'CINEMA_CLOSED'
                     ROLE          | UPDATE users SET role = 'ADMIN'
                     ROLE          | UPDATE users SET role = 'OWNER'
                     """)

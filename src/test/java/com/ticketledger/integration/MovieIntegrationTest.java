@@ -94,6 +94,8 @@ class MovieIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "title, '  '",
+        "title, 'Refund? Call +91 98765 43210'",
+        "title, 'Call ९८७६५४३२१०'",
         "durationMinutes, 0",
         "durationMinutes, 601",
         "thumbnailUrl, http://x.io/a.jpg",
@@ -136,6 +138,21 @@ class MovieIntegrationTest {
         assertThat(api.patch(owner, OWNER_PATH + TEST_MOVIE, Map.of("version", 0, "title", "Old"))
                         .code())
                 .isEqualTo("VERSION_OUTDATED");
+    }
+
+    @Test
+    void oldTitleWithAPhoneNumberStaysButNoNewOneIsAccepted() {
+        String old = "Refund? Call +91 98765 43210";
+        jdbc.update("UPDATE movies SET title = ?", old);
+
+        Answer changed = api.patch(owner, OWNER_PATH + TEST_MOVIE, Map.of("version", 0, "genre", "Drama"));
+        assertThat(changed.status()).isEqualTo(200);
+        assertThat(changed.body().path("title").asString()).isEqualTo(old);
+
+        Answer refused = api.patch(
+                owner, OWNER_PATH + TEST_MOVIE, Map.of("version", changed.version(), "title", "Call 0987654321"));
+        assertThat(refused.status()).isEqualTo(400);
+        assertThat(refused.body().at("/errors/0/field").asString()).isEqualTo("title");
     }
 
     @Test
