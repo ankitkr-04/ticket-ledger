@@ -21,6 +21,8 @@ ticketledger:
   google:
     client-id: test-client.apps.googleusercontent.com
     keys-url: http://localhost:1/ # Nobody answers there. GoogleStandIn sets a better one.
+  request:
+    max-body-time: 3s # Some tests wait for its end.
   owner:
     email: ""
     password: ""

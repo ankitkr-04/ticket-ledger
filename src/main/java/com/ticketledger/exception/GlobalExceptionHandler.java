@@ -134,10 +134,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        // Jackson wraps our own refusal of a body that is too large.
-        if (ex.getMostSpecificCause() instanceof ApplicationException refusal) {
-            return handleApplicationException(refusal);
-        }
         return answer(ErrorCode.MALFORMED_REQUEST);
     }
 

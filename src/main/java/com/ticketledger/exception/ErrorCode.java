@@ -82,6 +82,7 @@ public enum ErrorCode {
     REFUND_NOT_OPEN_FOR_SETTLING(
             HttpStatus.CONFLICT, "This refund does not wait for a person, so nobody can settle it by hand"),
     REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The request is too large"),
+    REQUEST_TOO_SLOW(HttpStatus.REQUEST_TIMEOUT, "The request took too long to arrive. Please try again."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is nothing at this address"),
     SCREEN_NOT_FOUND(HttpStatus.NOT_FOUND, "Screen not found"),
     SCREEN_WITHOUT_SEATS(HttpStatus.CONFLICT, "This screen has no seat plan yet"),
