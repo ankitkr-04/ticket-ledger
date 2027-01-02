@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.jdbc.Sql;
@@ -31,7 +32,10 @@ import com.ticketledger.support.Logins;
 @Sql("/sql/seed_admin_security.sql")
 class RouteTableIntegrationTest {
 
-    /** Answers that come from the login, the role or the app, or from an address without a route. */
+    /**
+     * Answers that come from the login, the role or the app, or from an address without a route. Not INTERNAL_ERROR: the
+     * apps of {@link Logins} have no secret, so looking at a code of theirs fails, and that is behind the door.
+     */
     private static final List<String> REFUSALS = List.of(
             "UNAUTHORIZED",
             "ACCESS_DENIED",
@@ -98,6 +102,15 @@ class RouteTableIntegrationTest {
         expected.add("ANY /error"); // Of Spring Boot, for errors outside of our own code
 
         assertThat(Route.namesIn(mapping)).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /** About the table itself: a new line must not forget it, because the program asks for it everywhere there. */
+    @Test
+    void everyChangeByTheOwnerNeedsAFreshCode() {
+        assertThat(RouteTable.ROUTES)
+                .filteredOn(route -> route.who() == Who.OWNER && !route.method().equals(HttpMethod.GET))
+                .hasSizeGreaterThan(6)
+                .allSatisfy(route -> assertThat(route.code()).isEqualTo(AppCode.FRESH));
     }
 
     static Stream<Route> routes() {

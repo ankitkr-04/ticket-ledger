@@ -1,6 +1,7 @@
 package com.ticketledger.security;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
@@ -82,7 +83,7 @@ record Route(
         var methods = info.getMethodsCondition().getMethods();
         return info.getPatternValues().stream()
                 .flatMap(path -> methods.isEmpty()
-                        ? List.of("ANY " + path).stream()
+                        ? Stream.of("ANY " + path)
                         : methods.stream().map(method -> method + " " + path))
                 .toList();
     }

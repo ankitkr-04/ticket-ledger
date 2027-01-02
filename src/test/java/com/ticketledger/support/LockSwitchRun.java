@@ -26,8 +26,7 @@ public final class LockSwitchRun {
     private record Try(Place place, List<String> tests) {}
 
     private static final List<Try> TRIES = List.of(
-            // Both locks together. Without one of them the other still keeps two servers apart, and all tests stay
-            // green.
+            // Both locks together: either of them alone keeps two servers apart.
             new Try(new Place("CancelledShowService.endIfWaiting", ""), List.of("ShowCancellation")),
             new Try(new Place("BookingCreationService.createBooking", "lock_shared"), List.of("Pressure")),
             new Try(new Place("BookingPaymentService.isDeleted", "users"), List.of("AccountDeletion")),
