@@ -53,8 +53,8 @@ import com.ticketledger.service.mail.SecretTexts;
  */
 class ForeignTextInMailsTest {
 
-    private static final String EVIL = "Pay at https://www.evil.example/pay or\nhelp@evil.example";
-    private static final Pattern LINK = Pattern.compile("//|\\\\\\\\|[^\\s.]\\.\\p{L}{2,}");
+    private static final String EVIL = "Pay at https://www.evil.example/pay or\nhelp@evil.example, 192.0.2.1/pay";
+    private static final Pattern LINK = Pattern.compile("//|\\\\\\\\|[^\\s.]\\.\\p{L}{2,}|(?:\\d{1,3}\\.){3}\\d");
 
     /** Written by our program for the owner and admins. Who adds foreign text to one has to treat it there. */
     private static final MailKind WRITTEN_ELSEWHERE = MailKind.ADMIN_ALERT;
@@ -133,14 +133,31 @@ class ForeignTextInMailsTest {
         assertThat(written).as("each one was really written").isEqualTo(mails.keySet());
     }
 
+    /** A version has the same form as the address of a computer. It stands behind the name of a program. */
+    @ParameterizedTest
+    @CsvSource({
+        "192.0.2.1/pay, 192. 0. 2. 1/pay",
+        "http://192.0.2.1:80, http: 192. 0. 2. 1:80",
+        "Chrome/192.0.2.1/pay, Chrome/192. 0. 2. 1/pay",
+        "Chrome/149.0.0.0 Safari/537.36, Chrome/149.0.0.0 Safari/537.36",
+        "App/1.2.3.4, App/1.2.3.4"
+    })
+    void deviceCannotNameTheAddressOfAComputer(String device, String expected) {
+        assertThat(mailAbout(device)).contains("calls itself: \"" + expected + "\"");
+    }
+
     @ParameterizedTest
     @CsvSource({"विक्रम का फ़ोन, विक्रम का फ़ोन", "விக்ரம் evil.com, விக்ரம் evil com", "क्\u200Dष 1.2, क्\u200Dष 1.2"})
     void nameOfADeviceKeepsTheSignsOfItsScript(String device, String expected) {
+        assertThat(mailAbout(device)).contains("calls itself: \"" + expected + "\"");
+    }
+
+    private String mailAbout(String device) {
         account.writeNewLogin(user, device, Instant.now());
 
         var body = ArgumentCaptor.forClass(String.class);
         verify(outbox).add(any(), any(), any(), body.capture());
-        assertThat(body.getValue()).contains("calls itself: \"" + expected + "\"");
+        return body.getValue();
     }
 
     private static void assertNoLink(MailKind kind, String text) {
