@@ -205,6 +205,7 @@ Stripe refuses very small amounts, about 0.50 USD for an account that is paid ou
 | `./gradlew compileTestJava spotlessCheck` | Quick check: compiler, Error Prone, NullAway, formatting |
 | `./gradlew test` | All tests. Needs Docker. |
 | `./gradlew check` | Everything above |
+| `./gradlew lockSwitch` | After a change of locks: takes one lock after the other out of the SQL and shows whether a test notices. About 6 minutes, not part of `check`. |
 | `./gradlew spotlessApply` | Formats Java, SQL, YAML, Gradle and Markdown |
 | `./gradlew dependencyUpdates` | Lists newer library versions |
 
@@ -254,7 +255,7 @@ To follow one request from start to end, read `BookingApi`, `BookingController`,
 
 **Database changes.** Add a new file in `src/main/resources/db/migration`. Never edit one that was applied, not even a comment: Flyway compares checksums. Hibernate only checks that the entities match the tables; it never changes them.
 
-**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `SecurityConfig`: `PUBLIC_TO_READ` opens a path for GET only, `PUBLIC_PATHS` for every method. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint. An endpoint about one theatre asks `AdminAuthorizationService` for the right there, and `ForeignTheaterIntegrationTest` fails until the new route is filled in.
+**New endpoint.** Put route and documentation into the interface in `api/`, list its errors with `@ApiError`, and implement it in the `controller` package below. A new path needs a token unless you add it to `SecurityConfig`: `PUBLIC_TO_READ` opens a path for GET and HEAD, `PUBLIC_PATHS` for every method. Below `/admin/` and `/owner/` it also needs the role and an authenticator app. Below `/owner/` each change needs a code of the last 5 minutes; below `/admin/` you have to add that rule for a dangerous endpoint. An endpoint about one theatre asks `AdminAuthorizationService` for the right there. Add each new route to `RouteTable`, with who may call it and which right it needs, and an example body to `RouteCalls`; `RouteTableIntegrationTest` fails until then.
 
 **Mails.** Write them with `AccountMails` or `NotificationService`, inside the transaction of the change. Never call a mail server there. A text with a code in it goes through `SecretTexts`, so that the code is never stored.
 

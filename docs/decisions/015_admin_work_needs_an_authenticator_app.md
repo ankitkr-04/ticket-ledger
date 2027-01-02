@@ -42,4 +42,4 @@ An admin can pay money back, and the owner can make admins. A stolen password mu
 
 ## How it is kept
 
-All rules stand in `SecurityConfig` and `SecondFactorRules`, the check itself in `SecondFactorCheck`. `EndpointAccessIntegrationTest` goes through every endpoint by itself, with a waiting login, without an app and with an old code, so a new endpoint is tested on the day it is added.
+All rules stand in `SecurityConfig` and `SecondFactorRules`, the check itself in `SecondFactorCheck`. `EndpointAccessIntegrationTest` goes through every endpoint with a waiting login and without an app, and `RouteTableIntegrationTest` with an old and a fresh code. A new endpoint fails the tests until it stands in their table.
