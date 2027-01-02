@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.config.web.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.domain.enums.AdminLogAction;
@@ -42,7 +42,7 @@ public interface OwnerReportApi {
                                     + "others. Missing: all.")
                     @RequestParam(required = false)
                     @Nullable Boolean needsPerson,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
             summary = "List the disputes of all theatres",
@@ -56,7 +56,7 @@ public interface OwnerReportApi {
             @Parameter(description = "true: only those that have not ended. false: only the others. Missing: all.")
                     @RequestParam(required = false)
                     @Nullable Boolean open,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
             summary = "Read the log of the platform",
@@ -66,5 +66,5 @@ public interface OwnerReportApi {
     @GetMapping("/audit-log")
     ResponseEntity<ListResponse<AuditLogEntry>> readLog(
             @Parameter(description = "Only this action. Missing: all.") @RequestParam(required = false) @Nullable AdminLogAction action,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 }

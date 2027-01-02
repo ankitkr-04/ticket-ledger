@@ -30,10 +30,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.dto.payment.PaymentWebhookRequest;
@@ -151,7 +151,7 @@ class MailIntegrationTest {
         Ticket ticket = bookings.opened(-5);
         String customer = bookings.customerEmail(ticket);
         steps.stripeListsNothing();
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
 
         steps.pay(ticket);
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");

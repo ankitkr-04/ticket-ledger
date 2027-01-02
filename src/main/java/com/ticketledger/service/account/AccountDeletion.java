@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.ticketledger.domain.entity.User;
-import com.ticketledger.domain.enums.AccountNeed;
+import com.ticketledger.domain.enums.DeletionObstacle;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
@@ -49,12 +49,12 @@ public class AccountDeletion {
     /** The user is locked so that nobody can add a hold or a ticket any more. */
     private void delete(User user) {
         UUID userId = user.getId();
-        Set<AccountNeed> needs = bookings.stillNeedingTheAccount(userId);
+        Set<DeletionObstacle> obstacles = bookings.obstaclesToDeletion(userId);
         if (user.getRole() != UserRole.CUSTOMER) {
-            needs.add(AccountNeed.ROLE);
+            obstacles.add(DeletionObstacle.ROLE);
         }
-        if (!needs.isEmpty()) {
-            throw new ApplicationException(ErrorCode.ACCOUNT_STILL_NEEDED, Map.of("neededFor", needs));
+        if (!obstacles.isEmpty()) {
+            throw new ApplicationException(ErrorCode.ACCOUNT_STILL_NEEDED, Map.of("neededFor", obstacles));
         }
 
         codes.endAllUnused(userId, user.getEmail());

@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.config.web.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.booking.CheckInRequest;
@@ -55,7 +55,7 @@ public interface AdminTheaterApi {
     @Operation(summary = "List your theatres", description = "Newest first, at most 100 at a time.")
     @GetMapping
     ResponseEntity<ListResponse<TheaterResponse>> listTheaters(
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor,
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor,
             @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(summary = "Read a theatre")
@@ -99,7 +99,7 @@ public interface AdminTheaterApi {
     @GetMapping("/{theaterId}/screens")
     ResponseEntity<ListResponse<ScreenResponse>> listScreens(
             @PathVariable UUID theaterId,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Create a screen", description = "Without seats. Save its seat plan next.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
@@ -116,7 +116,7 @@ public interface AdminTheaterApi {
     @GetMapping("/{theaterId}/seat-types")
     ResponseEntity<ListResponse<SeatTypeResponse>> listSeatTypes(
             @PathVariable UUID theaterId,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Create a seat type")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = NO_ACCESS)
@@ -194,5 +194,5 @@ public interface AdminTheaterApi {
             @Parameter(description = "Shows that begin before this. Missing: no end.")
                     @RequestParam(required = false)
                     @Nullable Instant to,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
 }

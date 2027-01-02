@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.ticketledger.payment.adapter.StripeWebhookAdapter;
+import com.ticketledger.service.gateway.stripe.StripeWebhookAdapter;
 import com.ticketledger.service.payment.WebhookService;
 
 import lombok.RequiredArgsConstructor;

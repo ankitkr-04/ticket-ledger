@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.config.web.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.cinema.ChangeTheaterRequest;
@@ -51,7 +51,7 @@ public interface OwnerTheaterApi {
     @Operation(summary = "List all theatres", description = "Newest first, at most 100 at a time.")
     @GetMapping
     ResponseEntity<ListResponse<TheaterResponse>> listTheaters(
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
             summary = "Change a theatre",

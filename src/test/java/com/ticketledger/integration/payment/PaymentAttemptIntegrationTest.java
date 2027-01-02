@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.ticketledger.domain.enums.AttemptResult;
-import com.ticketledger.domain.enums.Fault;
+import com.ticketledger.domain.enums.PaymentFault;
 import com.ticketledger.domain.enums.ProviderPaymentState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderAttempt;
@@ -116,7 +116,7 @@ class PaymentAttemptIntegrationTest {
     void failureThatOnlyAnAnswerTellsIsStoredOnce() {
         Ticket hold = bookings.opened(1);
         var decline = new ProviderAttempt(
-                "ch_1", "card", AttemptResult.FAILED, "expired_card", Fault.CUSTOMER, ProviderPayments.PAID_AT);
+                "ch_1", "card", AttemptResult.FAILED, "expired_card", PaymentFault.CUSTOMER, ProviderPayments.PAID_AT);
         when(gateway.lookUp(hold.transactionId()))
                 .thenReturn(new ProviderPayment(ProviderPaymentState.CLOSED, null, decline, null));
 

@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.ticketledger.domain.base.BaseEntity;
 import com.ticketledger.domain.enums.AttemptResult;
-import com.ticketledger.domain.enums.Fault;
+import com.ticketledger.domain.enums.PaymentFault;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.service.gateway.ProviderAttempt;
 
@@ -52,7 +52,7 @@ public class PaymentAttempt extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
-    private @Nullable Fault fault;
+    private @Nullable PaymentFault fault;
 
     @Column(name = "occurred_at")
     private @Nullable Instant occurredAt;

@@ -21,7 +21,7 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.cinema.ShowtimePlanningService;
 import com.ticketledger.service.cinema.ShowtimeQueryService;
-import com.ticketledger.service.cinema.ShowtimeService;
+import com.ticketledger.service.cinema.ShowtimeStatusService;
 import com.ticketledger.service.rights.AdminAuthorizationService;
 
 import lombok.RequiredArgsConstructor;
@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AdminShowtimeController implements AdminShowtimeApi {
 
-    private final ShowtimeService showtimeService;
+    private final ShowtimeStatusService showtimeStatusService;
     private final ShowtimePlanningService planningService;
     private final ShowtimeQueryService queryService;
     private final AdminAuthorizationService authorization;
@@ -44,9 +44,9 @@ public class AdminShowtimeController implements AdminShowtimeApi {
 
         return ResponseEntity.ok(
                 switch (request.status()) {
-                    case ACTIVE -> showtimeService.startSale(showtimeId, adminId, idempotencyKey);
+                    case ACTIVE -> showtimeStatusService.startSale(showtimeId, adminId, idempotencyKey);
                     case PAUSED ->
-                        showtimeService.pauseShowtime(
+                        showtimeStatusService.pauseShowtime(
                                 showtimeId, Objects.requireNonNull(request.reason()), adminId, idempotencyKey);
                     case DRAFT, CANCELLED -> throw new ApplicationException(ErrorCode.INVALID_STATUS_TRANSITION);
                 });
@@ -57,7 +57,7 @@ public class AdminShowtimeController implements AdminShowtimeApi {
             UUID showtimeId, CancelShowtimeRequest request, UUID idempotencyKey) {
         UUID adminId = authorization.requireForShowtime(TheaterAction.CANCEL_SHOWTIME, showtimeId);
         return ResponseEntity.ok(
-                showtimeService.cancel(showtimeId, request.reason(), request.note(), adminId, idempotencyKey));
+                showtimeStatusService.cancel(showtimeId, request.reason(), request.note(), adminId, idempotencyKey));
     }
 
     @Override

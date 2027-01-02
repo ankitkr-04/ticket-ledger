@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.ticketledger.api.cinema.AdminTheaterApi;
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.api.show.AdminShowtimeApi;
 import com.ticketledger.config.web.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
@@ -46,7 +46,7 @@ public interface AdminReportApi {
             @Parameter(description = "Only bookings in this state. Missing: all.")
                     @RequestParam(required = false)
                     @Nullable BookingStatus status,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
             summary = "List the refunds of a theatre",
@@ -63,7 +63,7 @@ public interface AdminReportApi {
                                             + "only finished ones. Missing: all.")
                     @RequestParam(required = false)
                     @Nullable Boolean open,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
 
     @Operation(
             summary = "Read the log of a theatre",
@@ -74,5 +74,5 @@ public interface AdminReportApi {
     ResponseEntity<ListResponse<AuditLogEntry>> readLog(
             @PathVariable UUID theaterId,
             @Parameter(description = "Only this action. Missing: all.") @RequestParam(required = false) @Nullable AdminLogAction action,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 }

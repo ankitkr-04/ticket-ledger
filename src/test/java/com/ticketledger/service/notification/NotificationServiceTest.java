@@ -19,7 +19,7 @@ import com.ticketledger.config.properties.AdminProperties;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.mail.MailOutbox;
@@ -40,7 +40,7 @@ class NotificationServiceTest {
         notifications.writeBookingConfirmation(
                 new BookingConfirmedEvent(BOOKING, "anna@example.com", PRICE, Instant.now()));
         notifications.writeRefundNotice(
-                new BookingRefundEvent(BOOKING, "ben@example.com", PRICE, "Internal reason", Instant.now()));
+                new BookingRefundedEvent(BOOKING, "ben@example.com", PRICE, "Internal reason", Instant.now()));
 
         assertThat(textOf(MailKind.BOOKING_CONFIRMED, "anna@example.com"))
                 .contains("250.00 INR")

@@ -11,8 +11,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-import com.ticketledger.domain.enums.AccountNeed;
 import com.ticketledger.domain.enums.BookingStatus;
+import com.ticketledger.domain.enums.DeletionObstacle;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,7 +32,7 @@ class CustomerBookings {
      * Call it with the user locked for deleting: then no hold and no ticket can be added until the transaction ends. A ticket of a
      * cancelled show counts as a refund, which a job will begin.
      */
-    Set<AccountNeed> stillNeedingTheAccount(UUID userId) {
+    Set<DeletionObstacle> obstaclesToDeletion(UUID userId) {
         return jdbc.sql("""
                         SELECT
                             coalesce(bool_or(b.status = 'HELD'), FALSE) AS hold,
@@ -51,17 +51,17 @@ class CustomerBookings {
                 .param("ticket", TICKET)
                 .param("now", Timestamp.from(Instant.now()))
                 .query((row, number) -> {
-                    Set<AccountNeed> needs = EnumSet.noneOf(AccountNeed.class);
+                    Set<DeletionObstacle> obstacles = EnumSet.noneOf(DeletionObstacle.class);
                     if (row.getBoolean("hold")) {
-                        needs.add(AccountNeed.HOLD);
+                        obstacles.add(DeletionObstacle.HOLD);
                     }
                     if (row.getBoolean("ticket")) {
-                        needs.add(AccountNeed.COMING_TICKET);
+                        obstacles.add(DeletionObstacle.COMING_TICKET);
                     }
                     if (row.getBoolean("refund")) {
-                        needs.add(AccountNeed.REFUND);
+                        obstacles.add(DeletionObstacle.REFUND);
                     }
-                    return needs;
+                    return obstacles;
                 })
                 .single();
     }

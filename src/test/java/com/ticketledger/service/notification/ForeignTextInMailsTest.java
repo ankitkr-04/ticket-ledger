@@ -33,7 +33,7 @@ import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.enums.ShowCancelReason;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
@@ -174,8 +174,8 @@ class ForeignTextInMailsTest {
                         new BookingConfirmedEvent(ID, EMAIL, PRICE, Instant.now()))));
         mails.put(
                 MailKind.MONEY_PAID_BACK,
-                List.of(() ->
-                        bookingMails.writeRefundNotice(new BookingRefundEvent(ID, EMAIL, PRICE, EVIL, Instant.now()))));
+                List.of(() -> bookingMails.writeRefundNotice(
+                        new BookingRefundedEvent(ID, EMAIL, PRICE, EVIL, Instant.now()))));
         mails.put(
                 MailKind.SECOND_CHARGE_PAID_BACK,
                 List.of(() -> bookingMails.writeSecondChargeRefunded(new SecondChargeRefundedEvent(ID, EMAIL, PRICE))));

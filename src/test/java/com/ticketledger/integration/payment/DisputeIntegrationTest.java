@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.dispute.DisputeEventHandler;
 import com.ticketledger.service.scheduler.DisputeScheduler;
 import com.ticketledger.support.AtOnce;
@@ -237,7 +237,7 @@ class DisputeIntegrationTest {
 
     @Test
     void ownerIsWarnedIfTheMoneyIsBackAlready() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         steps.refund(ticket);
         jdbc.update("DELETE FROM mails");
         jdbc.update(
@@ -257,7 +257,7 @@ class DisputeIntegrationTest {
 
     @Test
     void ownerIsWarnedIfARefundIsRunning() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         steps.refund(ticket);
 
         steps.send(message(CREATED, "needs_response", opened));

@@ -27,8 +27,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.booking.CancelledShowService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.CancelledShowScheduler;
@@ -85,7 +85,7 @@ class ShowCancellationIntegrationTest {
     @BeforeEach
     void createAdmin() {
         bookings.createAdmin();
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
     }
 
     @Test
@@ -98,7 +98,7 @@ class ShowCancellationIntegrationTest {
         Ticket refunding = bookings.ticket();
         steps.stripeIsUnclear();
         steps.refund(refunding);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket expired = bookings.expired();
         Ticket paidLate = bookings.expired();
 

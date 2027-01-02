@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.ticketledger.annotation.NoControlCharacters;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.config.web.OpenApiConfig;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.cinema.CreateMovieRequest;
@@ -42,7 +42,7 @@ public interface AdminMovieApi {
                     @RequestParam(required = false)
                     @NoControlCharacters
                     @Nullable String title,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(
             summary = "Add a movie",

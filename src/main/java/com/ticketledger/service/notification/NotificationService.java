@@ -11,7 +11,7 @@ import com.ticketledger.config.properties.AdminProperties;
 import com.ticketledger.domain.enums.MailKind;
 import com.ticketledger.domain.event.AdminAlertEvent;
 import com.ticketledger.domain.event.BookingConfirmedEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.domain.event.CustomerRefundRefusedEvent;
 import com.ticketledger.domain.event.MoneyBackThroughBankEvent;
 import com.ticketledger.domain.event.SecondChargeRefundedEvent;
@@ -49,7 +49,7 @@ public class NotificationService {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void writeRefundNotice(BookingRefundEvent event) {
+    public void writeRefundNotice(BookingRefundedEvent event) {
         outbox.add(MailKind.MONEY_PAID_BACK, event.userEmail(), "Your money was paid back", """
                 We have paid %s %s back to you. You have no valid ticket for this booking.
 

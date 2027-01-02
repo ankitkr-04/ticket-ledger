@@ -27,8 +27,8 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stripe.Stripe;
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderPayment;
@@ -202,7 +202,7 @@ class WebhookIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void deletedCustomerGetsTheMoneyBackAndNoTicket(boolean isHeld) {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = isHeld ? bookings.held() : bookings.expired();
         bookings.deleteCustomer(ticket);
 
@@ -218,7 +218,7 @@ class WebhookIntegrationTest {
     @CsvSource({"succeeded, SUCCEEDED", "failed, REFUSED"})
     void refundEndsAlsoIfCustomerAndAdminAreDeleted(String atStripe, String expected) {
         bookings.createAdmin();
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         bookings.deleteCustomer(ticket);

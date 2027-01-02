@@ -29,7 +29,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.ticketledger.config.properties.RequestProperties;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,12 +46,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** What PostgreSQL answers after lock_timeout. */
     private static final String LOCK_NOT_AVAILABLE = "55P03";
 
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
     private final RequestProperties properties;
 
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<Object> handleApplicationException(ApplicationException ex) {
-        log.warn("Request {} refused with {}: {}", requestContext.getRequestId(), ex.getErrorCode(), ex.getMessage());
+        log.warn("Request {} refused with {}: {}", currentRequest.getRequestId(), ex.getErrorCode(), ex.getMessage());
         FieldProblem fieldProblem = ex.getFieldProblem();
         if (fieldProblem != null) {
             return answer(List.of(fieldProblem));
@@ -79,7 +79,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** A lock that took too long, or a row that somebody else changed first. A repeat can work. */
     @ExceptionHandler(ConcurrencyFailureException.class)
     public ResponseEntity<Object> handleConcurrencyFailure(ConcurrencyFailureException ex) {
-        log.warn("Request {} lost against another one: {}", requestContext.getRequestId(), ex.getMessage());
+        log.warn("Request {} lost against another one: {}", currentRequest.getRequestId(), ex.getMessage());
         return answer(ErrorCode.CONCURRENCY_FAILURE);
     }
 
@@ -95,7 +95,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        log.warn("Request {} violates a constraint", requestContext.getRequestId(), ex);
+        log.warn("Request {} violates a constraint", currentRequest.getRequestId(), ex);
         return answer(ErrorCode.DATA_INTEGRITY_VIOLATION);
     }
 
@@ -106,7 +106,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         log.error(
                 "Request {} {} {} failed",
-                requestContext.getRequestId(),
+                currentRequest.getRequestId(),
                 request.getMethod(),
                 request.getRequestURI(),
                 ex);
@@ -116,7 +116,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private ResponseEntity<Object> handleNoFreeConnection(Exception ex) {
         log.warn(
                 "Request {} got no connection to the database: {}",
-                requestContext.getRequestId(),
+                currentRequest.getRequestId(),
                 NoFreeConnection.stateOfPool(ex));
         return withRetryAfter(answer(ErrorCode.SERVER_BUSY), properties.retryAfterBusy());
     }
@@ -159,7 +159,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         };
         return ResponseEntity.status(status)
                 .headers(headers)
-                .body(Problem.of(code, status, requestContext.getRequestId()));
+                .body(Problem.of(code, status, currentRequest.getRequestId()));
     }
 
     private static ResponseEntity<Object> withRetryAfter(ResponseEntity<Object> answer, Duration retryAfter) {
@@ -175,11 +175,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ResponseEntity<Object> answer(ErrorCode code, Map<String, Object> context) {
-        return ResponseEntity.status(code.getStatus()).body(Problem.of(code, requestContext.getRequestId(), context));
+        return ResponseEntity.status(code.getStatus()).body(Problem.of(code, currentRequest.getRequestId(), context));
     }
 
     private ResponseEntity<Object> answer(List<FieldProblem> errors) {
-        ProblemDetail problem = Problem.of(ErrorCode.INVALID_REQUEST, requestContext.getRequestId());
+        ProblemDetail problem = Problem.of(ErrorCode.INVALID_REQUEST, currentRequest.getRequestId());
         problem.setProperty("errors", errors);
         return ResponseEntity.of(problem).build();
     }

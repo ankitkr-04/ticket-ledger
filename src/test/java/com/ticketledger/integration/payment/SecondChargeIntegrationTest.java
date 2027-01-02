@@ -32,7 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.RefundOrder;
 import com.ticketledger.support.IntegrationTest;
@@ -70,7 +70,7 @@ class SecondChargeIntegrationTest {
 
     @Test
     void secondChargeGoesBackAndTheTicketStays() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         String before = everythingElse(ticket);
 
@@ -92,7 +92,7 @@ class SecondChargeIntegrationTest {
             names = {"CANCELLED", "SYSTEM_CANCELLED"},
             mode = EnumSource.Mode.EXCLUDE)
     void secondChargeGoesBackWhateverHappenedToTheBooking(BookingStatus status) {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = status == BookingStatus.HELD ? bookings.opened(-5) : bookings.ticket();
         jdbc.update("UPDATE bookings SET status = ?::booking_status WHERE id = ?", status.name(), ticket.bookingId());
         String before = everythingElse(ticket);
@@ -105,7 +105,7 @@ class SecondChargeIntegrationTest {
 
     @Test
     void repeatedAndSimultaneousMessagesPayBackOnce() throws Exception {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
 
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -129,7 +129,7 @@ class SecondChargeIntegrationTest {
 
     @Test
     void thirdChargeGoesBackToo() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
 
         steps.send(secondCharge(ticket));
@@ -178,7 +178,7 @@ class SecondChargeIntegrationTest {
 
     @Test
     void moneyThatCameBackNeedsAPersonAndARefundByHandSolvesIt(CapturedOutput output) {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         String before = everythingElse(ticket);
         steps.send(secondCharge(ticket));
@@ -199,7 +199,7 @@ class SecondChargeIntegrationTest {
     /** The second charge gets an ID that sorts first, because that is the order in which the rows are read. */
     @Test
     void adminRefundAfterwardsTakesThePaymentThatWeOpened() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         insertPayment(new UUID(0, 1), ticket, 2, SECOND);
 
@@ -226,10 +226,10 @@ class SecondChargeIntegrationTest {
     /** The audit entry of the admin must not be closed by the refund of the second charge. */
     @Test
     void secondChargeDuringAnAdminRefundLeavesItAlone() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
 
         steps.send(secondCharge(ticket));
 

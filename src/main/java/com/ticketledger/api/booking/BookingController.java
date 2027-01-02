@@ -18,7 +18,7 @@ import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.booking.BookingCancellationService;
 import com.ticketledger.service.booking.BookingCreationService;
 import com.ticketledger.service.booking.BookingQueryService;
-import com.ticketledger.service.booking.PaymentOpeningService;
+import com.ticketledger.service.payment.PaymentOpeningService;
 
 import lombok.RequiredArgsConstructor;
 

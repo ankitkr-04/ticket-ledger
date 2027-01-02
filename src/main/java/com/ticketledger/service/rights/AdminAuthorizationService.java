@@ -16,7 +16,7 @@ import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.domain.repository.TheaterRepository;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 import com.ticketledger.util.SecurityUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -37,7 +37,7 @@ public class AdminAuthorizationService {
     private final ScreenRepository screenRepository;
     private final ShowtimeRepository showtimeRepository;
     private final BookingRepository bookingRepository;
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
     private final SecurityEvents securityEvents;
 
     /** @return the ID of the caller */
@@ -88,7 +88,7 @@ public class AdminAuthorizationService {
             securityEvents.record(SecurityEventKind.ACCESS_REFUSED, userId, null, theaterId, action.name());
             throw notFound.get();
         }
-        requestContext.setTheaterId(theaterId);
+        currentRequest.setTheaterId(theaterId);
         return userId;
     }
 }

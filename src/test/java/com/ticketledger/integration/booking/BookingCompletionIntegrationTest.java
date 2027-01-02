@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.booking.BookingCompletionService;
 import com.ticketledger.service.scheduler.BookingCompletionScheduler;
 import com.ticketledger.support.AtOnce;
@@ -106,7 +106,7 @@ class BookingCompletionIntegrationTest {
 
     @Test
     void refundThatIsRefusedAfterTheEndGivesACompletedBooking() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         bookings.showBeganMinutesAgo(30);
         steps.refundAllTheSame(ticket, UUID.randomUUID().toString());
@@ -157,7 +157,7 @@ class BookingCompletionIntegrationTest {
     /** Without the lock of the job, which only one server at a time gets. */
     @Test
     void jobTwiceAndARefundAtOnceLoseNothing(CapturedOutput output) throws Exception {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         showIsOver();
         for (int round = 0; round < 8; round++) {
             Ticket refunded = bookings.ticket();

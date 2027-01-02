@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.cinema.CityResponse;
 import com.ticketledger.dto.common.ListResponse;
@@ -35,7 +35,10 @@ public interface TheaterApi {
     @ApiError(value = ErrorCode.API_ERROR, when = UNREADABLE)
     @GetMapping(RouteConstant.CITY_PATH)
     ResponseEntity<ListResponse<CityResponse>> listCities(
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @NoControlCharacters @Nullable String cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR)
+                    @RequestParam(required = false)
+                    @NoControlCharacters
+                    @Nullable String cursor);
 
     @Operation(
             summary = "List the theatres",
@@ -44,7 +47,7 @@ public interface TheaterApi {
     @GetMapping(RouteConstant.THEATER_PATH)
     ResponseEntity<ListResponse<TheaterSummary>> listPublicTheaters(
             @Parameter(description = CITY) @RequestParam(required = false) @NoControlCharacters @Nullable String city,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Read a theatre as a customer")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = "the theatre is unknown or closed for good")

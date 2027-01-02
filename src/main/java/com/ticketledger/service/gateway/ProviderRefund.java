@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 
 /**
  * A refund as the payment provider knows it.
@@ -17,6 +17,6 @@ public record ProviderRefund(
         String providerRefundId,
         @Nullable UUID refundId,
         @Nullable String providerTransactionId,
-        GatewayStatus status,
+        ProviderRefundState status,
         BigDecimal amount,
         @Nullable String failureReason) {}

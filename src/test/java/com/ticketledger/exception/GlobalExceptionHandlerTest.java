@@ -27,15 +27,15 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketledger.config.properties.RequestProperties;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 
 class GlobalExceptionHandlerTest {
 
     private static final String INTERNAL = "duplicate key value violates unique constraint idx_users_email_active";
 
-    private final BookingRequestContext requestContext = mock();
+    private final CurrentRequest currentRequest = mock();
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
-            requestContext,
+            currentRequest,
             new RequestProperties(
                     DataSize.ofKilobytes(1),
                     DataSize.ofKilobytes(1),
@@ -45,7 +45,7 @@ class GlobalExceptionHandlerTest {
 
     @BeforeEach
     void setUp() {
-        when(requestContext.getRequestId()).thenReturn("request-1");
+        when(currentRequest.getRequestId()).thenReturn("request-1");
     }
 
     @Test

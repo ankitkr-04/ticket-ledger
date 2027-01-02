@@ -12,8 +12,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
@@ -62,7 +62,7 @@ class HiddenRowsIntegrationTest {
     void ticketCanBeReadAndPaidBackAfterEverythingAroundItIsHidden() {
         Ticket ticket = bookings.ticket();
         bookings.createAdmin();
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         hideEverything();
 
         Answer read = new ApiCalls(client)
@@ -85,7 +85,7 @@ class HiddenRowsIntegrationTest {
     @Test
     void moneyThatComesForAHiddenShowGoesBack() {
         Ticket hold = bookings.opened(AFTER_THE_EXTRA_TIME);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         hideEverything();
         when(gateway.lookUp(hold.transactionId())).thenReturn(ProviderPayments.that(ProviderPaymentState.PAID));
 
@@ -98,7 +98,7 @@ class HiddenRowsIntegrationTest {
     @Test
     void latePaymentBuysNoSeatInAHiddenShow() {
         Ticket late = bookings.expired();
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         hideEverything();
 
         steps.pay(late);

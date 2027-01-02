@@ -11,8 +11,8 @@ import com.ticketledger.domain.enums.TheaterAction;
 import com.ticketledger.dto.booking.AdminBookingResponse;
 import com.ticketledger.dto.refund.AdminRefundRequest;
 import com.ticketledger.dto.refund.RefundResponse;
-import com.ticketledger.service.booking.BookingRefundService;
-import com.ticketledger.service.booking.BookingRefundService.Understood;
+import com.ticketledger.service.refund.AdminRefundService;
+import com.ticketledger.service.refund.AdminRefundService.Understood;
 import com.ticketledger.service.report.BookingReports;
 import com.ticketledger.service.rights.AdminAuthorizationService;
 
@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AdminBookingController implements AdminBookingApi {
 
-    private final BookingRefundService bookingRefundService;
+    private final AdminRefundService adminRefundService;
     private final AdminAuthorizationService adminAuthorizationService;
     private final BookingReports bookingReports;
 
@@ -42,7 +42,7 @@ public class AdminBookingController implements AdminBookingApi {
 
         UUID adminId = adminAuthorizationService.requireForBooking(TheaterAction.REFUND_BOOKING, bookingId);
 
-        RefundResponse response = bookingRefundService.refund(
+        RefundResponse response = adminRefundService.refund(
                 bookingId,
                 request.reason(),
                 new Understood(

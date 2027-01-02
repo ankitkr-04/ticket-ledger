@@ -26,17 +26,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.dto.account.AccountProof;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.dto.login.AuthResponse;
 import com.ticketledger.dto.payment.PaymentWebhookRequest;
 import com.ticketledger.security.AuthenticatedUser;
 import com.ticketledger.service.account.AccountDeletion;
-import com.ticketledger.service.booking.BookingPaymentService;
 import com.ticketledger.service.context.Client;
+import com.ticketledger.service.payment.BookingPaymentService;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
@@ -106,7 +106,7 @@ class AccountDeletionIntegrationTest {
     void setUp() {
         api = new ApiCalls(client);
         auth = new AuthCalls(client);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
     }
 
     @Test

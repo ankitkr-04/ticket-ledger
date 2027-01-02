@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.Cinema;
@@ -129,7 +129,7 @@ class BlockedSeatsIntegrationTest {
         jdbc.update("UPDATE booking_seats SET released_at = now()");
         // The webhooks of the tests tell of 250.00.
         jdbc.update("UPDATE payments SET provider_transaction_id = 'pi_late', amount = 250 WHERE id = ?", paymentId);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         assertThat(cinema.block(show, "A1").status()).isEqualTo(200);
 
         steps.pay(new Ticket(bookingId, paymentId, null, "pi_late"));

@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketledger.domain.enums.AttemptResult;
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.Fault;
+import com.ticketledger.domain.enums.PaymentFault;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
 import com.ticketledger.dto.common.Money;
@@ -63,7 +63,7 @@ public record AdminBookingResponse(
 
             @Schema(description = "Of the payment provider", example = "insufficient_funds") @Nullable String failureCode,
 
-            @Schema(description = "Who caused the failure") @Nullable Fault fault,
+            @Schema(description = "Who caused the failure") @Nullable PaymentFault fault,
 
             @Nullable Instant occurredAt) {}
 }

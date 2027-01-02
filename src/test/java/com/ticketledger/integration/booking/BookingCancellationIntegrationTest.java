@@ -24,8 +24,8 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.OpeningAnswer.Opened;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderPayment;
@@ -76,7 +76,7 @@ class BookingCancellationIntegrationTest {
 
     @BeforeEach
     void refundsWork() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
     }
 
     @Test

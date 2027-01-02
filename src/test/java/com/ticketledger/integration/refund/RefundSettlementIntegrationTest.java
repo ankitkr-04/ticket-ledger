@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ticketledger.config.properties.AdminProperties;
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
@@ -169,7 +169,7 @@ class RefundSettlementIntegrationTest {
     @Test
     void whatTheProviderHasPaidAfterAllIsNotSettled() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
-        steps.stripeHas(providerRefund("re_1", steps.refundId(ticket), GatewayStatus.SUCCEEDED, "250.00"));
+        steps.stripeHas(providerRefund("re_1", steps.refundId(ticket), ProviderRefundState.SUCCEEDED, "250.00"));
 
         Answer answer = settle(ticket, BY_BANK);
 
@@ -190,11 +190,11 @@ class RefundSettlementIntegrationTest {
     void withoutAClearAnswerNothingChanges(String provider) {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         switch (provider) {
-            case "running" -> steps.stripeHas(providerRefund("re_1", null, GatewayStatus.PENDING, "250.00"));
+            case "running" -> steps.stripeHas(providerRefund("re_1", null, ProviderRefundState.PENDING, "250.00"));
             case "a part is running" ->
                 steps.stripeHas(
-                        providerRefund("re_1", null, GatewayStatus.SUCCEEDED, "100.00"),
-                        providerRefund("re_2", null, GatewayStatus.PENDING, "50.00"));
+                        providerRefund("re_1", null, ProviderRefundState.SUCCEEDED, "100.00"),
+                        providerRefund("re_2", null, ProviderRefundState.PENDING, "50.00"));
             case "unclear" -> doReturn(Optional.empty()).when(gateway).findAllRefunds(any());
             default -> when(gateway.findAllRefunds(any())).thenThrow(new IllegalStateException("no answer"));
         }
@@ -271,7 +271,7 @@ class RefundSettlementIntegrationTest {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         doAnswer(call -> {
                     steps.report(ticket, "re_1", null, "failed");
-                    return Optional.of(List.of(providerRefund("re_1", null, GatewayStatus.SUCCEEDED, "250.00")));
+                    return Optional.of(List.of(providerRefund("re_1", null, ProviderRefundState.SUCCEEDED, "250.00")));
                 })
                 .when(gateway)
                 .findAllRefunds(any());
@@ -494,7 +494,7 @@ class RefundSettlementIntegrationTest {
         assertThat(refused.body().at("/context/stillOwed/amount").asString()).isEqualTo("150.00");
         assertThat(steps.status(ticket)).isEqualTo("NEEDS_PERSON");
 
-        steps.stripeHas(providerRefund("re_rest", null, GatewayStatus.SUCCEEDED, "150.00"));
+        steps.stripeHas(providerRefund("re_rest", null, ProviderRefundState.SUCCEEDED, "150.00"));
         jdbc.update("DELETE FROM mails");
         Map<String, Object> all = new HashMap<>(WITH_DISPUTE);
         all.put("understood", true);
@@ -533,7 +533,7 @@ class RefundSettlementIntegrationTest {
     void disputeThatIsWonAfterItClosedTheRefundOpensItAgainOverWhatIsReallyOwed() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         steps.dispute(ticket, "dp_1", "lost", "15000 inr");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
         Map<String, Object> all = new HashMap<>(WITH_DISPUTE);
         all.put("understood", true);
         assertThat(settle(ticket, all).status()).isEqualTo(200);
@@ -567,7 +567,7 @@ class RefundSettlementIntegrationTest {
     @Test
     void oneYesDoesNotCoverTheOtherWarning() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
         steps.dispute(ticket, "needs_response");
 
         Answer withoutDispute = settle(ticket, BY_BANK_UNDERSTOOD);
@@ -650,7 +650,7 @@ class RefundSettlementIntegrationTest {
     void namedRefundThatIsKnownAlreadyIsNotCountedTwice() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         steps.dispute(ticket, "dp_1", "lost", "10000 inr");
-        steps.stripeHas(providerRefund("re_rest", null, GatewayStatus.SUCCEEDED, "150.00"));
+        steps.stripeHas(providerRefund("re_rest", null, ProviderRefundState.SUCCEEDED, "150.00"));
         jdbc.update("DELETE FROM mails");
 
         Answer settled = settle(
@@ -685,7 +685,7 @@ class RefundSettlementIntegrationTest {
     void partThatWasPaidAndADisputeAreNamedTogether() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         steps.dispute(ticket, "needs_response");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
 
         Answer warned = settle(ticket, BY_BANK);
 
@@ -714,7 +714,7 @@ class RefundSettlementIntegrationTest {
     @Test
     void namedRefundOverExactlyTheRestIsNoSurprise() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
         Answer settled =
                 settle(ticket, Map.of("how", "PROVIDER_DASHBOARD", "reference", "re_rest", "understood", true));
         assertThat(settled.status()).as("%s", settled.body()).isEqualTo(200);
@@ -733,7 +733,7 @@ class RefundSettlementIntegrationTest {
     @Test
     void namedRefundOverLessThanTheRestIsReported() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
         settle(ticket, Map.of("how", "PROVIDER_DASHBOARD", "reference", "re_rest", "understood", true));
         jdbc.update("DELETE FROM mails");
 
@@ -774,7 +774,7 @@ class RefundSettlementIntegrationTest {
     void wrongRefundOfTheDashboardSettlesNothing(String reference, String dispute) {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         steps.report(ticket, "re_failed", null, "failed");
-        steps.stripeHas(providerRefund("re_part", null, GatewayStatus.SUCCEEDED, "100.00"));
+        steps.stripeHas(providerRefund("re_part", null, ProviderRefundState.SUCCEEDED, "100.00"));
         if (!dispute.equals("none")) {
             steps.dispute(ticket, dispute);
         }
@@ -796,7 +796,7 @@ class RefundSettlementIntegrationTest {
     void nobodyIsToldToPayARestThatTheBankHasPaid() {
         Ticket ticket = needsPerson("REFUND_FAILED", "ADMIN");
         steps.dispute(ticket, "dp_1", "lost", "10000 inr");
-        steps.stripeHas(providerRefund("re_rest", null, GatewayStatus.SUCCEEDED, "150.00"));
+        steps.stripeHas(providerRefund("re_rest", null, ProviderRefundState.SUCCEEDED, "150.00"));
 
         Answer warned = settle(ticket, WITH_DISPUTE);
 

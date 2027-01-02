@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.cinema.PublicMovieResponse;
 import com.ticketledger.dto.common.ListResponse;
@@ -37,7 +37,7 @@ public interface MovieApi {
                     @RequestParam(required = false)
                     @NoControlCharacters
                     @Nullable String title,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Read a movie", description = "Also one without a coming show.")
     @ApiError(value = ErrorCode.MOVIE_NOT_FOUND, when = "the movie is unknown or was deleted")

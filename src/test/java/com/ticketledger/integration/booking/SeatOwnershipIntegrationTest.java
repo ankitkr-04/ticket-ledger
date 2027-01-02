@@ -33,24 +33,24 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.PaymentProvider;
 import com.ticketledger.domain.enums.PaymentStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.dto.payment.PaymentWebhookRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.BookingExpirationService;
-import com.ticketledger.service.booking.BookingPaymentService;
-import com.ticketledger.service.booking.BookingRefundService;
-import com.ticketledger.service.booking.BookingRefundService.Understood;
-import com.ticketledger.service.cinema.ShowtimeService;
+import com.ticketledger.service.cinema.ShowtimeStatusService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
 import com.ticketledger.service.gateway.RefundAnswer;
 import com.ticketledger.service.gateway.RefundAnswer.Accepted;
 import com.ticketledger.service.gateway.RefundAnswer.Refused;
 import com.ticketledger.service.gateway.RefundOrder;
+import com.ticketledger.service.payment.BookingPaymentService;
+import com.ticketledger.service.refund.AdminRefundService;
+import com.ticketledger.service.refund.AdminRefundService.Understood;
 import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
@@ -83,10 +83,10 @@ class SeatOwnershipIntegrationTest {
     private BookingExpirationService expirationService;
 
     @Autowired
-    private BookingRefundService refundService;
+    private AdminRefundService refundService;
 
     @Autowired
-    private ShowtimeService showtimeService;
+    private ShowtimeStatusService showtimeStatusService;
 
     @Autowired
     private PaymentGateway gateway;
@@ -422,7 +422,7 @@ class SeatOwnershipIntegrationTest {
     }
 
     private void pause() {
-        showtimeService.pauseShowtime(SHOWTIME, "The projector is broken", ADMIN, UUID.randomUUID());
+        showtimeStatusService.pauseShowtime(SHOWTIME, "The projector is broken", ADMIN, UUID.randomUUID());
     }
 
     private void refundsWork() {
@@ -434,7 +434,7 @@ class SeatOwnershipIntegrationTest {
                 "re_1",
                 order.refundId(),
                 order.providerTransactionId(),
-                GatewayStatus.SUCCEEDED,
+                ProviderRefundState.SUCCEEDED,
                 order.amount(),
                 null));
     }

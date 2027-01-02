@@ -38,9 +38,9 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.domain.event.AdminAlertEvent;
-import com.ticketledger.domain.event.BookingRefundEvent;
+import com.ticketledger.domain.event.BookingRefundedEvent;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.RefundAnswer.Unclear;
@@ -101,7 +101,7 @@ class RefundProcessingIntegrationTest {
     @Test
     void refundAfterATimeoutIsFoundAtStripeAndNotSentAgain() {
         Ticket ticket = refundWithUnclearAnswer();
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
 
         steps.runJobWhenDue();
 
@@ -110,7 +110,7 @@ class RefundProcessingIntegrationTest {
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
         assertThat(bookings.paymentStatus(ticket)).isEqualTo("REFUNDED");
         assertThat(bookings.seatStatus(ticket)).isEqualTo("AVAILABLE");
-        assertThat(events.stream(BookingRefundEvent.class))
+        assertThat(events.stream(BookingRefundedEvent.class))
                 .singleElement()
                 .satisfies(event -> assertThat(event.amount())
                         .isEqualTo(new Money(event.amount().amount(), "INR")))
@@ -123,7 +123,7 @@ class RefundProcessingIntegrationTest {
         Ticket ticket = refundWithUnclearAnswer();
         steps.runJobWhenDue();
         steps.runJobWhenDue();
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         var orders = ArgumentCaptor.forClass(RefundOrder.class);
@@ -187,7 +187,7 @@ class RefundProcessingIntegrationTest {
     void refundIsStillFoundAfterALongOutage() {
         Ticket ticket = refundWithUnclearAnswer();
         steps.letHoursPass(ticket, 72);
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
 
         steps.runJobWhenDue();
 
@@ -199,7 +199,7 @@ class RefundProcessingIntegrationTest {
     void refundThatWasNeverSentIsStillSentAfterALongOutage() {
         Ticket ticket = refundWithUnclearAnswer();
         reset(gateway);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         steps.letHoursPass(ticket, 72);
         jdbc.update("UPDATE refunds SET attempts = 0, first_sent_at = NULL");
 
@@ -211,14 +211,14 @@ class RefundProcessingIntegrationTest {
 
     @Test
     void pendingRefundIsAskedAboutUntilItSucceedsAndNeverSentAgain() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         steps.stripeListsNothing();
         steps.runJobWhenDue();
         assertThat(steps.status(ticket)).isEqualTo("PENDING");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         verify(gateway, times(1)).refund(any());
@@ -228,17 +228,17 @@ class RefundProcessingIntegrationTest {
 
     @Test
     void pendingRefundThatFailsMakesTheTicketValidAgain() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
-        steps.stripeLists(GatewayStatus.FAILED);
+        steps.stripeLists(ProviderRefundState.FAILED);
 
         steps.runJobWhenDue();
 
         assertThat(steps.status(ticket)).isEqualTo("REFUSED");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
         assertThat(bookings.ownerOfSeat(ticket)).isEqualTo(ticket.bookingId());
-        assertThat(events.stream(BookingRefundEvent.class)).isEmpty();
+        assertThat(events.stream(BookingRefundedEvent.class)).isEmpty();
         assertThat(events.stream(AdminAlertEvent.class))
                 .singleElement()
                 .satisfies(alert -> assertThat(alert.adminEmail()).isEqualTo(PaidBookings.ADMIN_EMAIL))
@@ -275,14 +275,14 @@ class RefundProcessingIntegrationTest {
     }
 
     private Ticket pendingRefund() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         return ticket;
     }
 
     private void assertRefusedAlertGoesTo(@Nullable String recipient, Ticket ticket) {
-        steps.stripeLists(GatewayStatus.FAILED);
+        steps.stripeLists(ProviderRefundState.FAILED);
         steps.runJobWhenDue();
 
         assertThat(steps.status(ticket)).isEqualTo("REFUSED");
@@ -293,8 +293,8 @@ class RefundProcessingIntegrationTest {
 
     @Test
     void pendingRefundAlertsOncePerPersonAfterADayAndGoesOn() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
-        steps.stripeLists(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
+        steps.stripeLists(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         steps.runJobWhenDue();
@@ -329,7 +329,7 @@ class RefundProcessingIntegrationTest {
         Ticket bad = refundWithUnclearAnswer();
         Ticket good = refundWithUnclearAnswer();
         jdbc.update("UPDATE bookings SET status = 'CONFIRMED' WHERE id = ?", bad.bookingId());
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
 
         steps.runJobWhenDue();
 
@@ -354,7 +354,7 @@ class RefundProcessingIntegrationTest {
         var inTransaction = new AtomicBoolean();
         when(gateway.findRefund(any())).thenAnswer(call -> {
             inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
-            return Optional.of(RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED));
+            return Optional.of(RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.SUCCEEDED));
         });
 
         steps.runJobWhenDue();
@@ -371,7 +371,7 @@ class RefundProcessingIntegrationTest {
         when(gateway.refund(any())).thenAnswer(call -> {
             stripeIsAsked.countDown();
             assertThat(stripeAnswers.await(10, TimeUnit.SECONDS)).isTrue();
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED);
+            return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.SUCCEEDED);
         });
         Ticket ticket = bookings.ticket();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -398,7 +398,7 @@ class RefundProcessingIntegrationTest {
         UUID refundId = steps.refundId(ticket);
         jdbc.update("UPDATE refunds SET next_attempt_at = now() - interval '1 second'");
         reset(gateway);
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 8; i++) {
@@ -407,7 +407,7 @@ class RefundProcessingIntegrationTest {
         }
 
         verify(gateway, times(1)).findRefund(any());
-        assertThat(events.stream(BookingRefundEvent.class).count()).isLessThanOrEqualTo(1);
+        assertThat(events.stream(BookingRefundedEvent.class).count()).isLessThanOrEqualTo(1);
         assertThat(steps.auditOf(ticket)).containsExactly("REFUND COMPLETED");
     }
 
@@ -420,7 +420,7 @@ class RefundProcessingIntegrationTest {
         assertThat(steps.status(ticket)).isEqualTo("OPEN");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_INITIATED");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
@@ -428,7 +428,7 @@ class RefundProcessingIntegrationTest {
 
     @Test
     void latePaymentIsRefundedAtOnce() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket late = bookings.tooLate();
         UUID owner = bookings.ownerOfSeat(late);
 
@@ -453,7 +453,7 @@ class RefundProcessingIntegrationTest {
         assertThat(steps.status(late)).isEqualTo("OPEN");
         assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         assertThat(bookings.bookingStatus(late)).isEqualTo("REFUNDED");
@@ -462,7 +462,7 @@ class RefundProcessingIntegrationTest {
 
     @Test
     void refundOfALatePaymentThatCouldNotBeSavedIsFoundAgain() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket late = bookings.tooLate();
         owner.execute("ALTER TABLE payments ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
         try {
@@ -476,7 +476,7 @@ class RefundProcessingIntegrationTest {
         }
         assertThat(bookings.bookingStatus(late)).isEqualTo("REFUND_REQUIRED");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         verify(gateway, times(1)).refund(any());
@@ -524,7 +524,7 @@ class RefundProcessingIntegrationTest {
         Ticket ticket = paidRefund();
         assertThat(daysUntilLook(ticket)).isEqualTo("7");
         letDaysPass(8);
-        steps.stripeLists(GatewayStatus.FAILED);
+        steps.stripeLists(ProviderRefundState.FAILED);
 
         scheduler.processDueRefunds();
 
@@ -559,7 +559,7 @@ class RefundProcessingIntegrationTest {
     @Test
     void refundThatIsStillPaidIsLookedAtTwiceAndThenNoMore() {
         Ticket ticket = paidRefund();
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         scheduler.processDueRefunds();
         verify(gateway, times(1)).findRefund(any()); // Before it was sent.
 
@@ -592,7 +592,7 @@ class RefundProcessingIntegrationTest {
                 doReturn(Optional.of(new Unclear("down"))).when(gateway).findRefund(any());
             case "error" ->
                 doThrow(new IllegalStateException("down")).when(gateway).findRefund(any());
-            default -> steps.stripeLists(GatewayStatus.PENDING);
+            default -> steps.stripeLists(ProviderRefundState.PENDING);
         }
 
         scheduler.processDueRefunds();
@@ -636,7 +636,8 @@ class RefundProcessingIntegrationTest {
         var inTransaction = new AtomicBoolean();
         doAnswer(call -> {
                     inTransaction.compareAndSet(false, TransactionSynchronizationManager.isActualTransactionActive());
-                    return Optional.of(RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED));
+                    return Optional.of(
+                            RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.SUCCEEDED));
                 })
                 .when(gateway)
                 .findRefund(any());
@@ -676,7 +677,7 @@ class RefundProcessingIntegrationTest {
     }
 
     private Ticket paidRefund() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         assertThat(steps.status(ticket)).isEqualTo("SUCCEEDED");
@@ -703,9 +704,9 @@ class RefundProcessingIntegrationTest {
         steps.letHoursPass(forAPerson, 25);
         jdbc.update("UPDATE refunds SET next_attempt_at = now() - interval '1 second'");
         processor.process(steps.refundId(forAPerson));
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         steps.refund(bookings.ticket());
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         steps.refund(bookings.ticket());
 
         assertThat(openRefunds("open")).isEqualTo(2);

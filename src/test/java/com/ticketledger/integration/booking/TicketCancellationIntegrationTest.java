@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
@@ -64,12 +64,12 @@ class TicketCancellationIntegrationTest {
     @BeforeEach
     void createAdmin() {
         bookings.createAdmin();
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
     }
 
     @Test
     void ticketIsGivenBackAndTheSeatIsFreeWhenTheMoneyIsPaid() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
 
         Answer cancelled = cancel(ticket);
@@ -83,7 +83,7 @@ class TicketCancellationIntegrationTest {
         assertThat(cancel(ticket).body()).isEqualTo(cancelled.body());
         assertThat(bookings.seatStatus(ticket)).isEqualTo("SOLD");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         Answer repeated = cancel(ticket);
@@ -179,7 +179,7 @@ class TicketCancellationIntegrationTest {
                 .contains("We have not paid any money back", "your ticket is valid", "Inception", "250.00 INR");
         assertThat(read(ticket).body().has("refund")).isFalse();
 
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         assertThat(cancel(ticket).status()).isEqualTo(200);
         awaitRefund(ticket, "SUCCEEDED");
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUNDED");
@@ -196,7 +196,7 @@ class TicketCancellationIntegrationTest {
                         jdbc.update("UPDATE refunds SET created_at = now() - interval '10 minutes'");
                         bookings.showBeganMinutesAgo(5);
                     }
-                    return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.FAILED);
+                    return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.FAILED);
                 })
                 .when(gateway)
                 .refund(any());

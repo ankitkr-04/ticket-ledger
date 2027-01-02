@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import com.ticketledger.annotation.BusinessMetric;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class BusinessMetricAspect {
 
     private final MeterRegistry meterRegistry;
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
 
     @Around("@annotation(metric)")
     public @Nullable Object measure(ProceedingJoinPoint call, BusinessMetric metric) throws Throwable {
@@ -40,7 +40,7 @@ public class BusinessMetricAspect {
 
     private void record(BusinessMetric metric, Timer.Sample sample, String status, String reason) {
         // Read after the call, because the theatre is only known once the showtime has been loaded.
-        String theater = requestContext.getTheaterTag();
+        String theater = currentRequest.getTheaterTag();
         meterRegistry
                 .counter(metric.name(), "status", status, "reason", reason, "theater_id", theater)
                 .increment();

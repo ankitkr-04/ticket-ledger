@@ -30,6 +30,7 @@ import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.gateway.PaymentGateways;
 import com.ticketledger.service.gateway.ProviderPayment;
+import com.ticketledger.service.payment.BookingPaymentService;
 import com.ticketledger.service.refund.RefundLedger;
 
 import lombok.RequiredArgsConstructor;

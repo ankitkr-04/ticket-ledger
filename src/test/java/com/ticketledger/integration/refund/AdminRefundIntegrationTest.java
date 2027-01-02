@@ -34,7 +34,7 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.support.DatabaseOwner;
 import com.ticketledger.support.IntegrationTest;
@@ -85,7 +85,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void finishedRefundIsRecordedEverywhere() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
 
         var answer = steps.refund(ticket);
@@ -125,7 +125,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void pendingIsNotPaid() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
 
         assertInProgress(steps.refund(ticket));
@@ -138,7 +138,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void refundThatSomebodyMadeInTheDashboardIsNotPaidAgain() {
-        steps.stripeLists(GatewayStatus.PENDING);
+        steps.stripeLists(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
 
         assertInProgress(steps.refund(ticket));
@@ -161,7 +161,7 @@ class AdminRefundIntegrationTest {
         assertThat(bookings.ownerOfSeat(ticket)).isEqualTo(ticket.bookingId());
         assertThat(steps.auditOf(ticket)).containsExactly("REFUND FAILED");
 
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         assertProblem(steps.refund(ticket, key), 502, "PAYMENT_GATEWAY_PERMANENT_ERROR");
         verify(gateway, times(1)).refund(any());
 
@@ -176,7 +176,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void refundThatFailsAtOnceIsNotPaid() {
-        steps.stripeAnswersARefundWith(GatewayStatus.FAILED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.FAILED);
         Ticket ticket = bookings.ticket();
 
         assertProblem(steps.refund(ticket), 502, "PAYMENT_GATEWAY_PERMANENT_ERROR");
@@ -210,7 +210,7 @@ class AdminRefundIntegrationTest {
         when(gateway.refund(any())).thenAnswer(call -> {
             jdbc.update("UPDATE refunds SET created_at = now() - interval '10 minutes'");
             bookings.showBeganMinutesAgo(5);
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.FAILED);
+            return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.FAILED);
         });
         Ticket ticket = bookings.ticket();
         String key = UUID.randomUUID().toString();
@@ -239,7 +239,7 @@ class AdminRefundIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void lateRefundNeedsAnAdminWhoHasReadTheWarning(boolean isCompleted) {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         if (isCompleted) {
             jdbc.update("UPDATE bookings SET status = 'COMPLETED' WHERE id = ?", ticket.bookingId());
@@ -278,7 +278,7 @@ class AdminRefundIntegrationTest {
         verify(gateway, times(1)).refund(any());
         verify(gateway, times(1)).findRefund(any());
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
         var finished = steps.refund(ticket, key);
         assertThat(finished.getStatus().value()).isEqualTo(200);
@@ -341,7 +341,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void sameRequestAtTheSameTimeIsPaidOnce() throws Exception {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         String key = UUID.randomUUID().toString();
 
@@ -355,7 +355,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void sameKeyForManyBookingsAtTheSameTimeRefundsOne() throws Exception {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         List<Ticket> tickets = tickets(6);
         String key = UUID.randomUUID().toString();
 
@@ -371,7 +371,7 @@ class AdminRefundIntegrationTest {
      */
     @Test
     void moreRefundsThanConnectionsAllSucceed() throws Exception {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         List<Ticket> tickets = tickets(12);
         var pool = dataSource.unwrap(HikariDataSource.class);
         assertThat(pool.getMaximumPoolSize()).isLessThan(tickets.size());
@@ -402,7 +402,7 @@ class AdminRefundIntegrationTest {
         var inTransaction = new AtomicBoolean();
         when(gateway.refund(any())).thenAnswer(call -> {
             inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED);
+            return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.SUCCEEDED);
         });
 
         steps.refund(bookings.ticket());
@@ -413,7 +413,7 @@ class AdminRefundIntegrationTest {
     /** Stripe has paid, but our database refuses to save it. */
     @Test
     void refundThatCouldNotBeSavedIsFoundAgain() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         owner.execute("ALTER TABLE bookings ADD CONSTRAINT saving_fails CHECK (status <> 'REFUNDED') NOT VALID");
         try {
@@ -426,7 +426,7 @@ class AdminRefundIntegrationTest {
         assertThat(bookings.paymentStatus(ticket)).isEqualTo("SUCCESS");
         assertThat(steps.auditOf(ticket)).containsExactly("REFUND INITIATED");
 
-        steps.stripeLists(GatewayStatus.SUCCEEDED);
+        steps.stripeLists(ProviderRefundState.SUCCEEDED);
         steps.runJobWhenDue();
 
         verify(gateway, times(1)).refund(any());
@@ -451,7 +451,7 @@ class AdminRefundIntegrationTest {
 
     @Test
     void showtimeCannotBePausedWhileARefundIsPending() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         steps.refund(bookings.ticket());
 
         assertProblem(pause(UUID.randomUUID().toString()), 409, "SHOWTIME_HAS_SOLD_TICKETS");

@@ -30,7 +30,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.domain.enums.BookingStatus;
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.support.ApiCalls;
 import com.ticketledger.support.ApiCalls.Answer;
 import com.ticketledger.support.AtOnce;
@@ -84,7 +84,7 @@ class CheckInIntegrationTest {
         api = new ApiCalls(client);
         bookings.createAdmin();
         admin = logins.tokenOf(PaidBookings.ADMIN_EMAIL);
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         showBeginsIn(30);
     }
 
@@ -302,7 +302,7 @@ class CheckInIntegrationTest {
 
     @Test
     void refusedRefundMakesTheSameCodeValidAgain() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         String code = codeOf(ticket);
         steps.refund(ticket);

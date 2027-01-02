@@ -20,9 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
-import com.ticketledger.domain.enums.GatewayStatus;
 import com.ticketledger.domain.enums.ProviderPaymentState;
-import com.ticketledger.service.cinema.ShowtimeService;
+import com.ticketledger.domain.enums.ProviderRefundState;
+import com.ticketledger.service.cinema.ShowtimeStatusService;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.scheduler.BookingCleanupScheduler;
 import com.ticketledger.service.scheduler.PaymentFollowUpScheduler;
@@ -53,7 +53,7 @@ class PaymentFollowUpIntegrationTest {
     private BookingCleanupScheduler cleanup;
 
     @Autowired
-    private ShowtimeService showtimeService;
+    private ShowtimeStatusService showtimeStatusService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -75,7 +75,7 @@ class PaymentFollowUpIntegrationTest {
 
     @Test
     void moneyThatCameDuringAPauseGoesBack() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket hold = bookings.opened(-5);
         pause();
         providerSays(hold, ProviderPaymentState.PAID, ProviderPaymentState.PAID);
@@ -89,7 +89,7 @@ class PaymentFollowUpIntegrationTest {
     @ParameterizedTest
     @CsvSource({"true, CONFIRMED", "false, REFUNDED"})
     void moneyThatASilentProviderReportsLaterIsNotLost(boolean seatIsFree, String expected) {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket hold = bookings.opened(6);
         providerSays(hold, ProviderPaymentState.UNKNOWN, ProviderPaymentState.UNKNOWN);
         cleanup.cleanupAndVerifyExpiredBookings();
@@ -186,7 +186,7 @@ class PaymentFollowUpIntegrationTest {
 
     private void pause() {
         bookings.createAdmin();
-        showtimeService.pauseShowtime(
+        showtimeStatusService.pauseShowtime(
                 PaidBookings.SHOWTIME, "The projector is broken", PaidBookings.ADMIN, UUID.randomUUID());
     }
 

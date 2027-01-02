@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.ticketledger.annotation.NoControlCharacters;
 import com.ticketledger.api.cinema.TheaterApi;
 import com.ticketledger.api.docs.ApiError;
-import com.ticketledger.api.rights.OwnerApi;
+import com.ticketledger.api.rights.OwnerRightsApi;
 import com.ticketledger.constant.RouteConstant;
 import com.ticketledger.dto.common.ListResponse;
 import com.ticketledger.dto.show.PublicShowtimeResponse;
@@ -54,7 +54,7 @@ public interface ShowtimeApi {
             @Parameter(description = "Shows that begin before this. Missing: no end.")
                     @RequestParam(required = false)
                     @Nullable Instant to,
-            @Parameter(description = OwnerApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
+            @Parameter(description = OwnerRightsApi.CURSOR) @RequestParam(required = false) @Nullable String cursor);
 
     @Operation(
             summary = "Read a show",

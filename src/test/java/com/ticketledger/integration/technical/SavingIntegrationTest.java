@@ -39,7 +39,7 @@ import com.ticketledger.dto.common.Money;
 import com.ticketledger.dto.payment.PaymentWebhookRequest;
 import com.ticketledger.service.booking.BookingCreationService;
 import com.ticketledger.service.booking.BookingExpirationService;
-import com.ticketledger.service.booking.BookingPaymentService;
+import com.ticketledger.service.payment.BookingPaymentService;
 import com.ticketledger.support.Cinema;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;

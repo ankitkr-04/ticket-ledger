@@ -45,7 +45,7 @@ import com.ticketledger.dto.booking.CreateBookingRequest;
 import com.ticketledger.dto.common.Money;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
-import com.ticketledger.service.context.BookingRequestContext;
+import com.ticketledger.service.context.CurrentRequest;
 import com.ticketledger.service.context.IdempotencyService;
 import com.ticketledger.util.Constraints;
 import com.ticketledger.util.CryptoUtil;
@@ -74,7 +74,7 @@ public class BookingCreationService {
 
     private final IdempotencyService idempotencyService;
     private final JsonMapper jsonMapper;
-    private final BookingRequestContext requestContext;
+    private final CurrentRequest currentRequest;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Retryable(
@@ -119,7 +119,7 @@ public class BookingCreationService {
     }
 
     private void setTheaterContext(UUID showtimeId) {
-        showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(requestContext::setTheaterId);
+        showtimeRepository.findTheaterIdOfVisible(showtimeId).ifPresent(currentRequest::setTheaterId);
     }
 
     /** Locked before the seats, so that the showtime cannot be paused between this check and our commit. */

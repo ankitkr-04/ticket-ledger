@@ -42,7 +42,7 @@ public final class LockSwitchRun {
                     List.of(LAST_MOMENT, "booking.TicketCancellation")),
             new Try(
                     new Place("BookingCreationService.lockBookableShowtime", "from showtimes"),
-                    List.of(LAST_MOMENT, "show.ShowtimeRace", "booking.Concurrency")),
+                    List.of(LAST_MOMENT, "show.ShowtimeRace", "booking.BookingRace")),
             new Try(
                     new Place("RefundLedger.canTicketComeBack", "from showtimes"),
                     List.of(

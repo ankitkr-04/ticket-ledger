@@ -23,10 +23,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.stripe.Stripe;
-import com.ticketledger.domain.enums.GatewayStatus;
-import com.ticketledger.service.booking.PaymentOpeningService;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.PaymentGateway;
+import com.ticketledger.service.payment.PaymentOpeningService;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.PaidBookings;
 import com.ticketledger.support.PaidBookings.Ticket;
@@ -102,7 +102,7 @@ class RefundEventIntegrationTest {
         Ticket ticket = bookings.ticket();
         when(gateway.refund(any())).thenAnswer(call -> {
             steps.report(ticket, "re_1", steps.refundId(ticket), "succeeded");
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.PENDING);
+            return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.PENDING);
         });
 
         assertThat(steps.refund(ticket).getStatus().value()).isEqualTo(200);
@@ -116,7 +116,7 @@ class RefundEventIntegrationTest {
         Ticket ticket = bookings.ticket();
         when(gateway.refund(any())).thenAnswer(call -> {
             steps.report(ticket, "re_1", steps.refundId(ticket), "failed");
-            return RefundSteps.accepted(call.getArgument(0), "re_1", GatewayStatus.SUCCEEDED);
+            return RefundSteps.accepted(call.getArgument(0), "re_1", ProviderRefundState.SUCCEEDED);
         });
 
         assertThat(steps.refund(ticket).getStatus().value()).isEqualTo(502);
@@ -373,7 +373,7 @@ class RefundEventIntegrationTest {
     }
 
     private Ticket pendingRefund() {
-        steps.stripeAnswersARefundWith(GatewayStatus.PENDING);
+        steps.stripeAnswersARefundWith(ProviderRefundState.PENDING);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         verify(gateway, times(1)).refund(any());
@@ -381,7 +381,7 @@ class RefundEventIntegrationTest {
     }
 
     private Ticket finishedRefund() {
-        steps.stripeAnswersARefundWith(GatewayStatus.SUCCEEDED);
+        steps.stripeAnswersARefundWith(ProviderRefundState.SUCCEEDED);
         Ticket ticket = bookings.ticket();
         steps.refund(ticket);
         return ticket;

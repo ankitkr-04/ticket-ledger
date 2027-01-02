@@ -16,7 +16,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.ticketledger.domain.enums.GatewayStatus;
+import com.ticketledger.domain.enums.ProviderRefundState;
 import com.ticketledger.service.gateway.OpeningAnswer;
 import com.ticketledger.service.gateway.PaymentGateway;
 import com.ticketledger.service.gateway.ProviderRefund;
@@ -272,7 +272,7 @@ class ApiShapeIntegrationTest {
         when(paymentGateway.refund(any())).thenAnswer(call -> {
             RefundOrder order = call.getArgument(0);
             return new Accepted(new ProviderRefund(
-                    "re_1", order.refundId(), "pi_1", GatewayStatus.SUCCEEDED, order.amount(), null));
+                    "re_1", order.refundId(), "pi_1", ProviderRefundState.SUCCEEDED, order.amount(), null));
         });
         logins.confirmEmail("adminb@example.com");
         String token = client.post()

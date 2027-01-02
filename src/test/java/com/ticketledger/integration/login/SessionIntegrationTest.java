@@ -41,7 +41,7 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.ticketledger.dto.login.AuthResponse;
-import com.ticketledger.security.CustomUserDetailsService;
+import com.ticketledger.security.AccountDetailsService;
 import com.ticketledger.service.login.SessionService;
 import com.ticketledger.support.BookingRequests;
 import com.ticketledger.support.IntegrationTest;
@@ -75,7 +75,7 @@ class SessionIntegrationTest {
     private SessionService sessionService;
 
     @Autowired
-    private CustomUserDetailsService accounts;
+    private AccountDetailsService accounts;
 
     @Autowired
     private JwtEncoder jwtEncoder;
