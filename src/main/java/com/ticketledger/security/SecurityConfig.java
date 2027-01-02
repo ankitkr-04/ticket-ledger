@@ -64,7 +64,7 @@ public class SecurityConfig {
         "/v3/api-docs/**",
     };
 
-    /** Only GET. Each path is written out, so that a new one below them is not open by accident. */
+    /** Only GET and HEAD. Each path is written out, so that a new one below them is not open by accident. */
     static final String[] PUBLIC_TO_READ = {
         RouteConstant.CITY_PATH,
         RouteConstant.THEATER_PATH,
@@ -91,8 +91,9 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain publicChain(HttpSecurity http) {
-        return stateless(http.securityMatchers(requests ->
-                        requests.requestMatchers(PUBLIC_PATHS).requestMatchers(HttpMethod.GET, PUBLIC_TO_READ)))
+        return stateless(http.securityMatchers(requests -> requests.requestMatchers(PUBLIC_PATHS)
+                        .requestMatchers(HttpMethod.GET, PUBLIC_TO_READ)
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_TO_READ)))
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .build();
     }

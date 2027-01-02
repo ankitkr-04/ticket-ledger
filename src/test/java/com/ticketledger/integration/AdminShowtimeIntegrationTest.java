@@ -26,7 +26,7 @@ import com.ticketledger.domain.repository.AdminAuditLogRepository;
 import com.ticketledger.domain.repository.BookingRepository;
 import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
-import com.ticketledger.dto.ShowtimePauseResponse;
+import com.ticketledger.dto.ShowtimeStatusResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.support.IntegrationTest;
 import com.ticketledger.support.Logins;
@@ -80,7 +80,7 @@ class AdminShowtimeIntegrationTest {
         String idempotencyKey = UUID.randomUUID().toString();
         UpdateShowtimeStatusRequest request =
                 new UpdateShowtimeStatusRequest(ShowtimeStatus.PAUSED, "Test pause with HELD bookings");
-        ShowtimePauseResponse response = restClient
+        ShowtimeStatusResponse response = restClient
                 .patch()
                 .uri("/api/v1/admin/showtimes/{id}/status", SHOWTIME_WITH_HELD_ID)
                 .header("Authorization", "Bearer " + adminToken)
@@ -90,7 +90,7 @@ class AdminShowtimeIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(new ParameterizedTypeReference<ShowtimePauseResponse>() {})
+                .expectBody(new ParameterizedTypeReference<ShowtimeStatusResponse>() {})
                 .returnResult()
                 .getResponseBody();
         assertThat(response).isNotNull();

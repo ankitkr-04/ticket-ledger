@@ -15,8 +15,8 @@ import com.ticketledger.dto.ChangeBlockedSeatsRequest;
 import com.ticketledger.dto.ChangeShowtimePricesRequest;
 import com.ticketledger.dto.ChangeShowtimeRequest;
 import com.ticketledger.dto.ShowtimeDetailsResponse;
-import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.ShowtimeResponse;
+import com.ticketledger.dto.ShowtimeStatusResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -37,7 +37,7 @@ public class AdminShowtimeController implements AdminShowtimeApi {
     private final AdminAuthorizationService authorization;
 
     @Override
-    public ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
+    public ResponseEntity<ShowtimeStatusResponse> updateShowtimeStatus(
             UUID showtimeId, UpdateShowtimeStatusRequest request, UUID idempotencyKey) {
         TheaterAction action =
                 request.status() == ShowtimeStatus.PAUSED ? TheaterAction.PAUSE_SHOWTIME : TheaterAction.EDIT_SHOWS;

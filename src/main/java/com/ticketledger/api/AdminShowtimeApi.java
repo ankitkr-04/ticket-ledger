@@ -26,8 +26,8 @@ import com.ticketledger.dto.ChangeBlockedSeatsRequest;
 import com.ticketledger.dto.ChangeShowtimePricesRequest;
 import com.ticketledger.dto.ChangeShowtimeRequest;
 import com.ticketledger.dto.ShowtimeDetailsResponse;
-import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.ShowtimeResponse;
+import com.ticketledger.dto.ShowtimeStatusResponse;
 import com.ticketledger.dto.UpdateShowtimeStatusRequest;
 import com.ticketledger.exception.ErrorCode;
 
@@ -63,7 +63,7 @@ public interface AdminShowtimeApi {
     @ApiError(value = ErrorCode.INVALID_STATUS_TRANSITION, when = "the status DRAFT or CANCELLED was asked for")
     @ApiError(value = ErrorCode.CONCURRENCY_FAILURE, when = LOCKED)
     @PatchMapping("/{showtimeId}/status")
-    ResponseEntity<ShowtimePauseResponse> updateShowtimeStatus(
+    ResponseEntity<ShowtimeStatusResponse> updateShowtimeStatus(
             @PathVariable UUID showtimeId,
             @Valid @RequestBody UpdateShowtimeStatusRequest request,
             @Parameter(description = "Choose a new UUID for each change and repeat it when you retry.")

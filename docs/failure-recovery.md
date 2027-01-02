@@ -257,6 +257,7 @@ The 30 seconds that we wait after a hold ran out exist to make this rare. The re
 | `AccountDeletionIntegrationTest`, `UserBlockingIntegrationTest` | Deleting against booking and paying, what keeps an account, blocked customers |
 | `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest` | Another email, the proof, the last way to log in, at once |
 | `ShowCancellationIntegrationTest`, `CancelledShowIntegrationTest` | A cancelled show with bookings in every state, a job that fails or runs twice, late money, and that it is final |
+| `ShowChangeInTheLastMomentIntegrationTest` | A new booking, a late payment, a customer who cancels, a refused refund and the completing job, while the show is paused or cancelled |
 | `BlockedSeatsIntegrationTest`, `ShowtimeRaceIntegrationTest` | Blocked seats, and admins who change a show while somebody books it |
 | `PressureIntegrationTest`, `RetryingLockProviderTest` | No free connection, also when a job ends, and admins who wait for a busy show |
 | `WorkAfterCommitTest`, `LogIdIntegrationTest` | A server that stops during work after a commit, more work than places, the ID on each log line |

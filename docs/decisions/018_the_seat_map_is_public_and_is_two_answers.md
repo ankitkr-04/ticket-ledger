@@ -50,4 +50,4 @@ Before somebody books, they want to see the room: where the seats are, what they
 
 ## How it is kept
 
-`PublicShowtimeService` builds both answers, and `ShowtimeController` adds the headers. The public paths are written out one by one in `SecurityConfig`, for `GET` only, so a new path below them is not open by accident. `PublicSeatsIntegrationTest` checks that blocked looks like sold, that the taken seats need one query, and that an answer is sent again only after a change.
+`PublicShowtimeService` builds both answers, and `ShowtimeController` adds the headers. The public paths are written out one by one in `SecurityConfig`, for `GET` and `HEAD` only, so a new path below them is not open by accident. `PublicSeatsIntegrationTest` checks that blocked looks like sold, that the taken seats need one query, and that an answer is sent again only after a change.

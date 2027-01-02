@@ -201,6 +201,7 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 | `SeatOwnershipIntegrationTest` | Late payments, seats during a refund, pausing against booking, lock order, the database guard |
 | `BookingCancellationIntegrationTest` | Cancelling against a webhook, a job and the opening of the payment, late money |
 | `TicketCancellationIntegrationTest`, `ShowCancellationIntegrationTest` | Customers and theatres cancel: at once, with a refused refund, with a job that stops or runs twice |
+| `ShowChangeInTheLastMomentIntegrationTest` | A show that is paused or cancelled while somebody decides about a booking |
 | `CheckInIntegrationTest`, `BookingCompletionIntegrationTest` | One ticket at several doors, an entry against a refund, bookings after the show |
 | `AccountDeletionIntegrationTest`, `EmailChangeIntegrationTest`, `OwnAccountIntegrationTest`, `UserBlockingIntegrationTest` | Deleting against booking and paying, another email, the last way to log in, blocked customers |
 | `RefundSettlementIntegrationTest`, `ReportIntegrationTest` | Refunds settled by hand, and who may read what |
@@ -211,11 +212,12 @@ More than 1,000 tests. Integration tests run against real PostgreSQL through Tes
 | `ShowtimePlanningIntegrationTest`, `ShowtimeRaceIntegrationTest` | Drafts, copies, overlaps, admins against bookings |
 | `PriceLineTest`, `PriceListIntegrationTest`, `SeatPlanIntegrationTest` | Which price counts, wrong plans and lists, two admins at once |
 | `PublicShowsIntegrationTest`, `PublicSeatsIntegrationTest` | What visitors see, and what they never see |
-| `ForeignTheaterIntegrationTest` | Goes through every admin endpoint with an admin of another theatre |
+| `RouteTableIntegrationTest` | One table of all routes: who may call each, which right it asks for, whether it needs a fresh code |
+| `ForeignTheaterIntegrationTest`, `ForeignCustomerIntegrationTest` | Every endpoint with an ID, called by an admin of another theatre or by another customer |
 | `BookingCleanupIntegrationTest`, `EndOfHoldIntegrationTest` | Expired holds, asking Stripe first, the extra minutes, the 30-second buffer |
 | `PaymentOpeningIntegrationTest`, `PaymentFollowUpIntegrationTest` | Opening a payment, a silent provider, payments that are not surely closed |
 | `SecondChargeIntegrationTest` | A second charge never touches the ticket |
-| `EndpointAccessIntegrationTest` | Goes through every endpoint: without a login, with too few rights, without the authenticator app |
+| `EndpointAccessIntegrationTest` | Every closed endpoint without the authenticator app, paths without an endpoint, and `HEAD` |
 | `RegistrationIntegrationTest`, `ForgottenPasswordIntegrationTest`, `CodeLimitsIntegrationTest` | Codes by mail: foreign emails, five tries, at once, limits |
 | `SecondFactorIntegrationTest`, `GoogleLoginIntegrationTest`, `GoogleTokensTest` | Authenticator apps, recovery codes, tokens of Google |
 | `LoginProtectionIntegrationTest`, `PasswordIntegrationTest` | Pauses after wrong passwords, leaked passwords |

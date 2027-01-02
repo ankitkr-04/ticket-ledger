@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -40,6 +41,7 @@ class LoginProtectionIntegrationTest {
     private static final String ANNA = "anna@example.com";
     private static final String PASSWORD = "Secure Pass 12345";
     private static final String WRONG = "a wrong password";
+    private static final String QUICK_HASH = "$2a$04$" + "a".repeat(53);
 
     @LocalServerPort
     private int port;
@@ -251,29 +253,34 @@ class LoginProtectionIntegrationTest {
     }
 
     /**
-     * Takes all places with slow checks of an old hash. In threads of their own, because a hash never lets go of a virtual
-     * thread, and then nothing else would run.
+     * The places are held until the test lets them go. Slow hashes would not do: on a fast computer they end before the
+     * login has waited long enough.
      */
     @Test
     void tooManyPasswordChecksAtTheSameTimeAreRefusedAndHoldNoConnection() throws Exception {
-        String slowHash = "$2a$15$" + "a".repeat(53);
         var pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+        var allTaken = new CountDownLatch(4);
+        var letGo = new CountDownLatch(1);
 
         int looks = 0;
         int busy = 0;
         EntityExchangeResult<JsonNode> refused;
         try (ExecutorService executor = Executors.newCachedThreadPool()) {
-            for (int i = 0; i < 4; i++) {
-                executor.execute(() -> passwordEncoder.matches(PASSWORD, slowHash));
+            try {
+                for (int i = 0; i < 4; i++) {
+                    executor.execute(() -> passwordEncoder.matches(new HeldPassword(allTaken, letGo), QUICK_HASH));
+                }
+                assertThat(allTaken.await(10, TimeUnit.SECONDS)).isTrue();
+                Future<EntityExchangeResult<JsonNode>> login = executor.submit(() -> login(eve, ANNA, PASSWORD));
+                while (!login.isDone()) {
+                    looks++;
+                    busy += pool.getActiveConnections() > 0 ? 1 : 0;
+                    Thread.sleep(10);
+                }
+                refused = login.get();
+            } finally {
+                letGo.countDown();
             }
-            Thread.sleep(200);
-            Future<EntityExchangeResult<JsonNode>> login = executor.submit(() -> login(eve, ANNA, PASSWORD));
-            while (!login.isDone()) {
-                looks++;
-                busy += pool.getActiveConnections() > 0 ? 1 : 0;
-                Thread.sleep(10);
-            }
-            refused = login.get();
         }
 
         assertProblem(refused, 503, "SERVER_BUSY");
@@ -296,6 +303,36 @@ class LoginProtectionIntegrationTest {
             other.createStatement().execute("SELECT 1 FROM login_attempts FOR UPDATE");
 
             assertProblem(login(eve, ANNA, PASSWORD), 503, "CONCURRENCY_FAILURE");
+        }
+    }
+
+    /** Whoever reads this password waits, and so keeps the place in the encoder. */
+    private record HeldPassword(CountDownLatch taken, CountDownLatch letGo) implements CharSequence {
+
+        @Override
+        public int length() {
+            return PASSWORD.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            return PASSWORD.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return PASSWORD.subSequence(start, end);
+        }
+
+        @Override
+        public String toString() {
+            taken.countDown();
+            try {
+                letGo.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return PASSWORD;
         }
     }
 

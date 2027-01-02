@@ -26,8 +26,8 @@ import com.ticketledger.domain.repository.SeatRepository;
 import com.ticketledger.domain.repository.ShowtimeRepository;
 import com.ticketledger.dto.CancelledShowtimeResponse;
 import com.ticketledger.dto.NamedSeatType;
-import com.ticketledger.dto.ShowtimePauseResponse;
 import com.ticketledger.dto.ShowtimeResponse;
+import com.ticketledger.dto.ShowtimeStatusResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
 import com.ticketledger.service.booking.SeatOwnershipService;
@@ -62,11 +62,11 @@ public class ShowtimeService {
             delay = 100,
             jitter = 50,
             multiplier = 2)
-    public ShowtimePauseResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
+    public ShowtimeStatusResponse pauseShowtime(UUID showtimeId, String reason, UUID adminId, UUID idempotencyKey) {
         String requestHash =
                 CryptoUtil.sha256(String.join("|", "pause", adminId.toString(), showtimeId.toString(), reason));
         if (!idempotencyService.lock(idempotencyKey, adminId, requestHash)) {
-            return storedResponse(idempotencyKey, ShowtimePauseResponse.class);
+            return storedResponse(idempotencyKey, ShowtimeStatusResponse.class);
         }
 
         log.info("Pausing showtime: {}", showtimeId);
@@ -109,8 +109,8 @@ public class ShowtimeService {
         adminAuditLogService.logShowtimeStopped(
                 AdminLogAction.PAUSE_SHOWTIME, showtime, adminId, reason, idempotencyKey);
 
-        ShowtimePauseResponse response =
-                new ShowtimePauseResponse(showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased);
+        ShowtimeStatusResponse response = new ShowtimeStatusResponse(
+                showtimeId, ShowtimeStatus.PAUSED.name(), heldBookings.size(), seatsReleased);
         idempotencyService.saveResponse(idempotencyKey, HttpStatus.OK.value(), jsonMapper.valueToTree(response));
         return response;
     }
@@ -159,11 +159,11 @@ public class ShowtimeService {
 
     /** From now on customers find it and can book. For a draft, or again after a pause. */
     @Transactional
-    public ShowtimePauseResponse startSale(UUID showtimeId, UUID adminId, UUID idempotencyKey) {
+    public ShowtimeStatusResponse startSale(UUID showtimeId, UUID adminId, UUID idempotencyKey) {
         String requestHash =
                 CryptoUtil.sha256(String.join("|", "start-sale", adminId.toString(), showtimeId.toString()));
         if (!idempotencyService.lock(idempotencyKey, adminId, requestHash)) {
-            return storedResponse(idempotencyKey, ShowtimePauseResponse.class);
+            return storedResponse(idempotencyKey, ShowtimeStatusResponse.class);
         }
 
         Showtime showtime = cinemaLocks.showtime(showtimeId);
@@ -187,7 +187,7 @@ public class ShowtimeService {
                 Map.of("status", before),
                 Map.of("status", ShowtimeStatus.ACTIVE));
 
-        ShowtimePauseResponse response = new ShowtimePauseResponse(showtimeId, ShowtimeStatus.ACTIVE.name(), 0, 0);
+        ShowtimeStatusResponse response = new ShowtimeStatusResponse(showtimeId, ShowtimeStatus.ACTIVE.name(), 0, 0);
         idempotencyService.saveResponse(idempotencyKey, HttpStatus.OK.value(), jsonMapper.valueToTree(response));
         return response;
     }

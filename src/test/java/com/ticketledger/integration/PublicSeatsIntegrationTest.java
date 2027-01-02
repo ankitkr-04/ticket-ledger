@@ -132,6 +132,29 @@ class PublicSeatsIntegrationTest {
                 .isEmpty();
     }
 
+    /** Spring looks at the method of every request from another origin, not only of the question before it. */
+    @Test
+    void appOnAnAllowedOriginMayAskWithHeadToo() throws Exception {
+        var seats = URI.create("http://localhost:" + port + "/api/v1/showtimes/" + cinema.onSale(inDays(2)) + "/seats");
+
+        var allowed = http.send(
+                HttpRequest.newBuilder(seats)
+                        .HEAD()
+                        .header("Origin", "http://localhost:3000")
+                        .build(),
+                BodyHandlers.ofByteArray());
+        var stranger = http.send(
+                HttpRequest.newBuilder(seats)
+                        .HEAD()
+                        .header("Origin", "http://stranger.test")
+                        .build(),
+                BodyHandlers.ofByteArray());
+
+        assertThat(allowed.statusCode()).isEqualTo(200);
+        assertThat(header(allowed, "Access-Control-Allow-Origin")).isEqualTo("http://localhost:3000");
+        assertThat(stranger.statusCode()).isEqualTo(403);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/seats", "/seats/taken"})
     void whoeverHasTheAnswerAlreadyGetsItOnlyAfterAChange(String path) throws Exception {

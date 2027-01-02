@@ -55,7 +55,7 @@ dependencies {
 	testImplementation libs.bundles.boot.starters.test
 	testImplementation libs.bundles.testcontainers
 	testImplementation libs.awaitility
-	testRuntimeOnly libs.junit.platform.launcher
+	testImplementation libs.junit.platform.launcher // LockSwitchRun starts tests by itself.
 
 	testCompileOnly libs.lombok
 	testAnnotationProcessor bootBom
@@ -96,6 +96,16 @@ tasks.named('test') {
 	useJUnitPlatform()
 	// All integration tests share one application, so a second JVM would only start it twice.
 	jvmArgs '-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC' // Short run: a quick start matters more than top speed.
+	maxHeapSize = '768m'
+}
+
+// A tool, not a part of the check: which test notices that a lock is gone?
+tasks.register('lockSwitch', JavaExec) {
+	group = 'verification'
+	description = 'Takes one lock after the other out of the SQL and lists the tests that notice it.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.ticketledger.support.LockSwitchRun'
+	jvmArgs '-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'
 	maxHeapSize = '768m'
 }
 

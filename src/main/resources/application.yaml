@@ -223,7 +223,7 @@ ticketledger:
 
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:} # Empty: no browser on another origin may call the API.
-    allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+    allowed-methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS
     allowed-headers: "*"
     allow-credentials: true
 

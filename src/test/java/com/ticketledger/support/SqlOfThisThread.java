@@ -18,11 +18,12 @@ public class SqlOfThisThread {
     @Bean
     HibernatePropertiesCustomizer statementsOfTests() {
         StatementInspector inspector = sql -> {
+            String sent = LockSwitch.change(sql);
             List<String> statements = STATEMENTS.get();
             if (statements != null) {
-                statements.add(sql);
+                statements.add(sent);
             }
-            return sql;
+            return sent;
         };
         return properties -> properties.put(JdbcSettings.STATEMENT_INSPECTOR, inspector);
     }
