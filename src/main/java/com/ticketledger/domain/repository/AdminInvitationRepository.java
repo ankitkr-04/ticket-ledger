@@ -1,5 +1,6 @@
 package com.ticketledger.domain.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,4 +28,12 @@ public interface AdminInvitationRepository extends JpaRepository<AdminInvitation
 
     @Query("SELECT i FROM AdminInvitation i WHERE i.id < :before ORDER BY i.id DESC")
     List<AdminInvitation> findPage(@Param("before") UUID before, Limit limit);
+
+    /** What {@link AdminInvitation#isOpen} says. */
+    @Query("""
+            SELECT i FROM AdminInvitation i
+            WHERE i.id < :before AND i.acceptedAt IS NULL AND i.revokedAt IS NULL AND i.expiresAt > :now
+            ORDER BY i.id DESC
+            """)
+    List<AdminInvitation> findOpenPage(@Param("now") Instant now, @Param("before") UUID before, Limit limit);
 }

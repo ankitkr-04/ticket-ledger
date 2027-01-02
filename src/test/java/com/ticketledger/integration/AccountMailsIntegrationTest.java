@@ -128,7 +128,7 @@ class AccountMailsIntegrationTest {
     @Test
     void removedAdmin() {
         assertThat(api.delete(owner, "/api/v1/owner/admins/" + ADMIN_A).status())
-                .isEqualTo(204);
+                .isEqualTo(200);
 
         assertOnlyMail("ADMIN_RIGHTS_TAKEN", ADMIN_A_EMAIL, "no longer an admin");
     }

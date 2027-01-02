@@ -56,6 +56,9 @@ public interface OwnerApi {
     @Operation(summary = "List invitations", description = "Newest first, at most 100 at a time, without the codes.")
     @GetMapping("/invitations")
     ResponseEntity<ListResponse<InvitationResponse>> listInvitations(
+            @Parameter(description = "true: only those that somebody can still accept")
+                    @RequestParam(defaultValue = "false")
+                    boolean open,
             @Parameter(description = CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Revoke an invitation", description = "The code stops working. Repeating it does no harm.")
@@ -78,12 +81,13 @@ public interface OwnerApi {
     @Operation(
             summary = "Remove an admin",
             description = "The person becomes a customer again, loses all theatres and is logged out. Bookings and the "
-                    + "audit log stay.")
+                    + "audit log stay. Invitations made until now do not work for this person any more. The answer lists "
+                    + "those that are still open, newest first, because another account could accept them: revoke what "
+                    + "you do not want.")
     @ApiError(value = ErrorCode.USER_NOT_FOUND, when = "the user is unknown")
     @ApiError(value = ErrorCode.USER_IS_NOT_ADMIN, when = "the user is a customer or an owner")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
     @DeleteMapping("/admins/{userId}")
-    ResponseEntity<Void> removeAdmin(
+    ResponseEntity<ListResponse<InvitationResponse>> removeAdmin(
             @PathVariable UUID userId, @Parameter(hidden = true) AuthenticatedUser currentUser);
 
     @Operation(
@@ -102,7 +106,9 @@ public interface OwnerApi {
 
     @Operation(
             summary = "Take access to a theatre away",
-            description = "Counts from the next request of that person. Repeating it does no harm.")
+            description =
+                    "Counts from the next request of that person. Invitations made until now do not work for them "
+                            + "any more, also those for other theatres. Repeating it does no harm.")
     @ApiError(value = ErrorCode.THEATER_NOT_FOUND, when = "the theatre is unknown")
     @ApiError(value = ErrorCode.USER_NOT_FOUND, when = "the user is unknown")
     @ResponseStatus(HttpStatus.NO_CONTENT)

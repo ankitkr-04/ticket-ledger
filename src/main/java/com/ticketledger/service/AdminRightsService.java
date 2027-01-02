@@ -21,11 +21,13 @@ import com.ticketledger.domain.entity.User;
 import com.ticketledger.domain.enums.SecurityEventKind;
 import com.ticketledger.domain.enums.SessionEndReason;
 import com.ticketledger.domain.enums.UserRole;
+import com.ticketledger.domain.repository.AdminInvitationRepository;
 import com.ticketledger.domain.repository.AdminTheaterAccessRepository;
 import com.ticketledger.domain.repository.TheaterRepository;
 import com.ticketledger.domain.repository.UserRepository;
 import com.ticketledger.dto.AdminResponse;
 import com.ticketledger.dto.AdminResponse.TheaterName;
+import com.ticketledger.dto.InvitationResponse;
 import com.ticketledger.dto.ListResponse;
 import com.ticketledger.exception.ApplicationException;
 import com.ticketledger.exception.ErrorCode;
@@ -45,6 +47,7 @@ public class AdminRightsService {
     private final UserRepository userRepository;
     private final TheaterRepository theaterRepository;
     private final AdminTheaterAccessRepository accessRepository;
+    private final AdminInvitationRepository invitationRepository;
     private final SessionService sessionService;
     private final SecurityEvents securityEvents;
     private final AccountMails accountMails;
@@ -87,7 +90,7 @@ public class AdminRightsService {
         giveMissing(user, Set.of(theaterId), ownerId);
     }
 
-    /** Taking it again changes nothing. */
+    /** Taking it again changes nothing. Otherwise older invitations of this person end too, also for other theatres. */
     @Transactional
     public void take(UUID theaterId, UUID userId, UUID ownerId) {
         User user = lockUser(userId);
@@ -97,22 +100,32 @@ public class AdminRightsService {
                 .filter(access -> access.getTheater().getId().equals(theaterId))
                 .forEach(access -> {
                     revoke(access, userId, ownerId);
+                    user.setRightsEndedAt(Instant.now());
                     accountMails.writeRightsTaken(user.getEmail(), access.getTheater());
                 });
     }
 
-    /** The person becomes a customer again. What they did as an admin stays in the audit log. */
+    /**
+     * The person becomes a customer again. What they did as an admin stays in the audit log.
+     *
+     * @return the invitations that are still open. They do not work for this person any more, but for every other
+     *     account.
+     */
     @Transactional
-    public void removeAdmin(UUID userId, UUID ownerId) {
+    public ListResponse<InvitationResponse> removeAdmin(UUID userId, UUID ownerId) {
         User user = lockUser(userId);
         if (user.getRole() != UserRole.ADMIN) {
             throw new ApplicationException(ErrorCode.USER_IS_NOT_ADMIN);
         }
         user.setRole(UserRole.CUSTOMER);
+        user.setRightsEndedAt(Instant.now());
         accessRepository.findActiveOfUser(userId).forEach(access -> revoke(access, userId, ownerId));
         sessionService.endAllOfLockedUser(userId, SessionEndReason.RIGHTS_CHANGED);
         securityEvents.record(SecurityEventKind.ADMIN_REMOVED, ownerId, userId, null, null);
         accountMails.writeNoLongerAdmin(user.getEmail());
+
+        Instant now = Instant.now();
+        return InvitationResponse.page(invitationRepository.findOpenPage(now, Pages.before(null), Pages.LIMIT), now);
     }
 
     /** The caller holds the lock on the user. */
