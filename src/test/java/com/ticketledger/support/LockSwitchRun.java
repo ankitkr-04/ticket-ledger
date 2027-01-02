@@ -2,22 +2,26 @@ package com.ticketledger.support;
 
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import org.junit.platform.launcher.Launcher;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.junit.platform.launcher.listeners.TestExecutionSummary;
+import org.junit.platform.launcher.listeners.TestExecutionSummary.Failure;
 
 import com.ticketledger.support.LockSwitch.Place;
 import com.ticketledger.support.LockSwitch.Strength;
 
 /**
- * Run it with {@code ./gradlew lockSwitch} after a change of locks; a word behind {@code --args} chooses the places that
- * contain it. A line without a failed test is a lock that no test needs, and a line with one must be read: it counts
- * only if the message is about wrong data and not about broken SQL or {@code @Version}. If no statement was changed, the
- * tests do not reach the place, or the lock has no weaker kind.
+ * Run it with {@code ./gradlew lockSwitch} after a change of locks; words behind {@code --args} choose the places that
+ * contain one of them. The tests of each place run once unchanged, and what fails there is not counted again. A change
+ * without a failed test is a lock that no test needs. One with a failed test must be read: it counts only if the message
+ * is about wrong data and not about broken SQL or {@code @Version}. If no statement was changed, the tests do not reach
+ * the place, or the lock has no weaker kind.
  */
 public final class LockSwitchRun {
 
@@ -52,44 +56,58 @@ public final class LockSwitchRun {
     public static void main(String[] words) throws ClassNotFoundException {
         var report = new StringBuilder("\n");
         for (Try next : TRIES) {
-            if (words.length > 0 && !next.place().method().contains(words[0])) {
+            String method = next.place().method();
+            if (words.length > 0 && Arrays.stream(words).noneMatch(method::contains)) {
                 continue;
             }
+            TestExecutionSummary unchanged = run(next.tests());
+            Set<String> failAnyway =
+                    unchanged.getFailures().stream().map(LockSwitchRun::idOf).collect(Collectors.toSet());
+            report.append("%n%s %s%n".formatted(method, next.place().sqlPart()))
+                    .append(line("unchanged", unchanged, Set.of()));
             for (Strength strength : Strength.values()) {
-                report.append(run(next, strength));
+                LockSwitch.turnOn(next.place(), strength);
+                TestExecutionSummary changed = run(next.tests());
+                int statements = LockSwitch.turnOff();
+                report.append(line("%s, %d statements".formatted(strength, statements), changed, failAnyway));
             }
         }
         System.out.println(report);
         System.exit(0); // The program under test still runs.
     }
 
-    private static String run(Try next, Strength strength) throws ClassNotFoundException {
+    private static TestExecutionSummary run(List<String> tests) throws ClassNotFoundException {
         var request = LauncherDiscoveryRequestBuilder.request();
-        for (String test : next.tests()) {
+        for (String test : tests) {
             request.selectors(selectClass(Class.forName("com.ticketledger.integration." + test + "IntegrationTest")));
         }
         var listener = new SummaryGeneratingListener();
-        Launcher launcher = LauncherFactory.create();
-        LockSwitch.turnOn(next.place(), strength);
-        launcher.execute(request.build(), listener);
-        int changed = LockSwitch.turnOff();
+        LauncherFactory.create().execute(request.build(), listener);
+        return listener.getSummary();
+    }
 
-        TestExecutionSummary summary = listener.getSummary();
-        var text = new StringBuilder("%n%s %s %s: %d statements changed, %d of %d tests failed, %d s%n"
+    /** @param known fail without a change too, so they say nothing about the lock */
+    private static String line(String name, TestExecutionSummary summary, Set<String> known) {
+        List<Failure> news = summary.getFailures().stream()
+                .filter(failure -> !known.contains(idOf(failure)))
+                .toList();
+        var text = new StringBuilder("  %s: %d failed of %d tests, %d skipped, %d aborted, %d s%n"
                 .formatted(
-                        next.place().method(),
-                        next.place().sqlPart(),
-                        strength,
-                        changed,
-                        summary.getTestsFailedCount(),
+                        name,
+                        news.size(),
                         summary.getTestsFoundCount(),
+                        summary.getTestsSkippedCount(),
+                        summary.getTestsAbortedCount(),
                         (summary.getTimeFinished() - summary.getTimeStarted()) / 1000));
-        summary.getFailures()
-                .forEach(failure -> text.append("    %s: %s%n"
-                        .formatted(
-                                failure.getTestIdentifier().getDisplayName(),
-                                shortened(String.valueOf(failure.getException())))));
+        news.forEach(failure -> text.append("    %s: %s%n"
+                .formatted(
+                        failure.getTestIdentifier().getDisplayName(),
+                        shortened(String.valueOf(failure.getException())))));
         return text.toString();
+    }
+
+    private static String idOf(Failure failure) {
+        return failure.getTestIdentifier().getUniqueId();
     }
 
     /** Start and end, because a captured log stands between them. */

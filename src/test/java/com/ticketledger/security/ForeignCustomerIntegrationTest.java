@@ -2,10 +2,13 @@ package com.ticketledger.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -152,6 +155,23 @@ class ForeignCustomerIntegrationTest {
         assertThat(routesWithAnId()).containsAll(OF_NO_CUSTOMER).containsAll(ABOUT_A_CODE.keySet());
     }
 
+    private record OneId(UUID ticketId) {}
+
+    private record ListOfIds(List<UUID> tickets) {}
+
+    private record ListOfRecords(String note, List<OneId> tickets) {}
+
+    private record OptionalRecord(Optional<ListOfRecords> group) {}
+
+    private record NoId(String note, List<String> seats) {}
+
+    @Test
+    void idsAreFoundWhereverTheyStandInABody() {
+        assertThat(List.of(OneId.class, ListOfIds.class, ListOfRecords.class, OptionalRecord.class))
+                .allMatch(ForeignCustomerIntegrationTest::namesAnId);
+        assertThat(namesAnId(NoId.class)).isFalse();
+    }
+
     private UUID code(String purpose, String belonging) {
         UUID id = UUID.randomUUID();
         jdbc.update(
@@ -196,14 +216,19 @@ class ForeignCustomerIntegrationTest {
     private static boolean bodyNamesAnId(HandlerMethod method) {
         return Arrays.stream(method.getMethodParameters())
                 .filter(parameter -> parameter.hasParameterAnnotation(RequestBody.class))
-                .anyMatch(parameter -> namesAnId(parameter.getParameterType()));
+                .anyMatch(parameter -> namesAnId(parameter.getGenericParameterType()));
     }
 
-    private static boolean namesAnId(Class<?> type) {
-        return type.isRecord()
-                && Arrays.stream(type.getRecordComponents())
-                        .anyMatch(part -> part.getGenericType().getTypeName().contains(UUID.class.getName())
-                                || namesAnId(part.getType()));
+    /** Also inside of other records, lists and optional fields. */
+    private static boolean namesAnId(Type type) {
+        return switch (type) {
+            case ParameterizedType full ->
+                Arrays.stream(full.getActualTypeArguments()).anyMatch(ForeignCustomerIntegrationTest::namesAnId);
+            case Class<?> plain
+            when plain.isRecord() ->
+                Arrays.stream(plain.getRecordComponents()).anyMatch(part -> namesAnId(part.getGenericType()));
+            default -> type == UUID.class;
+        };
     }
 
     private static String withoutIds(Answer answer) {

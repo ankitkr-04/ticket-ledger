@@ -2,6 +2,8 @@ package com.ticketledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
+
 import javax.sql.DataSource;
 
 import org.awaitility.Awaitility;
@@ -32,6 +34,7 @@ import com.ticketledger.support.Unfinished;
 @Sql("/sql/seed_test_data.sql")
 class ShowChangeInTheLastMomentIntegrationTest {
 
+    private static final UUID OTHER_SHOW = UUID.fromString("01937b5c-a444-7000-8000-444444444444");
     private static final String OF_THE_SHOW = " WHERE id = '" + PaidBookings.SHOWTIME + "'";
     private static final String PAUSE = "UPDATE showtimes SET status = 'PAUSED'" + OF_THE_SHOW;
     private static final String CANCEL =
@@ -129,14 +132,18 @@ class ShowChangeInTheLastMomentIntegrationTest {
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("REFUND_FAILED");
     }
 
+    /** The other show ended too, so its ticket proves that the job was at work. */
     @Test
     void ticketIsNotCompleted() throws Exception {
         Ticket ticket = bookings.ticket();
-        jdbc.update("""
-                UPDATE showtimes SET start_time = now() - interval '3 hours', end_time = now() - interval '1 second',
-                                     free_at = now()
-                WHERE id = ?
-                """, PaidBookings.SHOWTIME);
+        endShow(PaidBookings.SHOWTIME, 1);
+        endShow(OTHER_SHOW, 300);
+        UUID other = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO bookings (id, user_id, showtime_id, status)"
+                        + " SELECT ?, id, ?, 'CONFIRMED' FROM users WHERE email = 'test@example.com'",
+                other,
+                OTHER_SHOW);
 
         Unfinished.change(dataSource, CANCEL, () -> {
             completion.completeTickets();
@@ -144,6 +151,16 @@ class ShowChangeInTheLastMomentIntegrationTest {
         });
 
         assertThat(bookings.bookingStatus(ticket)).isEqualTo("CONFIRMED");
+        assertThat(bookings.text("SELECT status::text FROM bookings WHERE id = ?", other))
+                .isEqualTo("COMPLETED");
+    }
+
+    private void endShow(UUID show, int minutesAgo) {
+        jdbc.update("""
+                UPDATE showtimes SET start_time = now() - make_interval(hours => 2, mins => ?),
+                                     end_time = now() - make_interval(mins => ?), free_at = now() - make_interval(mins => ?)
+                WHERE id = ?
+                """, minutesAgo, minutesAgo, minutesAgo, show);
     }
 
     private int count(String rows) {

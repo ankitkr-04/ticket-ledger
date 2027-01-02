@@ -26,6 +26,9 @@ final class RouteCalls {
     private static final String SEAT_TYPE = "01937b5c-5555-7000-8000-00000000000b";
     private static final String SHOWTIME = "01937b5c-6666-7000-8000-00000000000b";
     private static final String MOVIE = "01937b5c-1111-7000-8000-111111111111";
+    /** Also in cinema B. Not in the seed: a test that resumes it makes it first. */
+    static final String PAUSED_SHOW = "01937b5c-aaaa-7000-8000-000000000004";
+
     private static final Map<String, String> PRICE = Map.of("amount", "200.00", "currency", "INR");
     private static final Map<String, ?> NO_BODY = Map.of();
 
@@ -96,6 +99,7 @@ final class RouteCalls {
             entry("POST /admin/showtimes/{showtimeId}/cancel", Map.of("reason", "TECHNICAL_PROBLEM")),
             entry("PATCH /admin/showtimes/{showtimeId}/status pause", Map.of("status", "PAUSED", "reason", "Mine")),
             entry("PATCH /admin/showtimes/{showtimeId}/status open", Map.of("status", "ACTIVE")),
+            entry("PATCH /admin/showtimes/{showtimeId}/status resume", Map.of("status", "ACTIVE")),
             entry("PATCH /admin/theaters/{theaterId}", Map.of("version", 0, "breakMinutes", 5)),
             entry("PUT /admin/theaters/{theaterId}/prices", Map.of("version", 0, "lines", List.of())),
             entry("POST /admin/theaters/{theaterId}/screens", Map.of("name", "Mine")),
@@ -148,6 +152,10 @@ final class RouteCalls {
 
     static String path(String path, UnaryOperator<String> idOf) {
         return VARIABLE.matcher(path).replaceAll(match -> idOf.apply(match.group(1))) + QUERIES.getOrDefault(path, "");
+    }
+
+    static String pathOf(Route route) {
+        return "resume".equals(route.variant()) ? path(route.path(), name -> PAUSED_SHOW) : path(route.path());
     }
 
     /** With IDs of rows that exist, as far as the seed has them. */

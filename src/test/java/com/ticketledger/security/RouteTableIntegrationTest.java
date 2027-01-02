@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,19 +33,12 @@ import com.ticketledger.support.Logins;
 @Sql("/sql/seed_admin_security.sql")
 class RouteTableIntegrationTest {
 
-    /**
-     * Answers that come from the login, the role or the app, or from an address without a route. Not INTERNAL_ERROR: the
-     * apps of {@link Logins} have no secret, so looking at a code of theirs fails, and that is behind the door.
-     */
-    private static final List<String> REFUSALS = List.of(
-            "UNAUTHORIZED",
-            "ACCESS_DENIED",
-            "SECOND_FACTOR_REQUIRED",
-            "PROOF_REQUIRED",
-            "RESOURCE_NOT_FOUND",
-            "METHOD_NOT_ALLOWED",
-            "INVALID_REQUEST",
-            "MALFORMED_REQUEST");
+    /** Answers with another status than 401 or 403 that a call gets before the work behind the route. */
+    private static final List<String> REFUSALS =
+            List.of("RESOURCE_NOT_FOUND", "METHOD_NOT_ALLOWED", "INVALID_REQUEST", "MALFORMED_REQUEST");
+
+    /** The apps of {@link Logins} have no secret, so comparing a code with theirs fails. That is behind the door. */
+    private static final Set<String> COMPARES_A_CODE_OF_THE_APP = Set.of("POST /api/v1/auth/second-factor");
 
     private static final String ADMIN_OF_A = "admina@example.com";
     private static final String ADMIN_OF_B = "adminb@example.com";
@@ -93,6 +87,13 @@ class RouteTableIntegrationTest {
                         + " SELECT ?::uuid, 'hash', id, now() + interval '1 day' FROM users WHERE email = ?",
                 RouteCalls.IDS.get("invitationId"),
                 OWNER);
+        jdbc.update(
+                "INSERT INTO showtimes (id, movie_id, screen_id, start_time, end_time, free_at, language, format, status)"
+                        + " SELECT ?::uuid, movie_id, screen_id, start_time + interval '3 days',"
+                        + " end_time + interval '3 days', free_at + interval '3 days', language, format, 'PAUSED'"
+                        + " FROM showtimes WHERE id = ?::uuid",
+                RouteCalls.PAUSED_SHOW,
+                RouteCalls.IDS.get("showtimeId"));
     }
 
     @Test
@@ -161,13 +162,15 @@ class RouteTableIntegrationTest {
             case FRESH, FRESH_WITH_AN_APP, FRESH_AS_PROOF -> showCodeSecondsAgo(280);
         }
         Answer yes = call(route, mayCall.getFirst());
-        assertThat(yes.status() < 400 ? String.valueOf(yes.status()) : yes.code())
-                .as("%s", yes.body())
-                .isEqualTo(route.yes());
+        assertThat(resultOf(yes)).as("%s", yes.body()).isEqualTo(route.yes());
         mayCall.stream().skip(1).forEach(token -> {
             Answer answer = call(route, token);
-            if (!route.yes().equals(answer.code())) {
+            if (!route.yes().equals(resultOf(answer))) {
+                assertThat(answer.status()).as("%s", answer.body()).isNotIn(401, 403);
                 assertThat(answer.code()).as("%s", answer.body()).isNotIn(REFUSALS);
+                if (!COMPARES_A_CODE_OF_THE_APP.contains(route.name())) {
+                    assertThat(answer.status()).as("%s", answer.body()).isLessThan(500);
+                }
             }
         });
     }
@@ -190,6 +193,11 @@ class RouteTableIntegrationTest {
         });
     }
 
+    /** The status, or the code of an error. */
+    private static String resultOf(Answer answer) {
+        return answer.status() < 400 ? String.valueOf(answer.status()) : answer.code();
+    }
+
     private void refuses(Route route, String token, String code) {
         Answer answer = call(route, token);
         assertThat(answer.code()).as("%s", answer.body()).isEqualTo(code);
@@ -197,7 +205,7 @@ class RouteTableIntegrationTest {
     }
 
     private Answer call(Route route, String token) {
-        return api.send(route.method(), token, RouteCalls.path(route.path()), RouteCalls.bodyFor(route.call()));
+        return api.send(route.method(), token, RouteCalls.pathOf(route), RouteCalls.bodyFor(route.call()));
     }
 
     private void showCodeSecondsAgo(int seconds) {

@@ -130,8 +130,12 @@ final class RouteTable {
             cinema(DELETE, "/admin/showtimes/{showtimeId}", EDIT_SHOWS, "SHOWTIME_HAS_BOOKINGS"),
             cinema(PATCH, "/admin/showtimes/{showtimeId}/status", PAUSE_SHOWTIME, "200")
                     .when("pause"),
+            // The same status begins the sale of a draft and ends a pause. It is decided that ending a pause will need
+            // PAUSE_SHOWTIME, as soon as rights differ. Today an access row allows both.
             cinema(PATCH, "/admin/showtimes/{showtimeId}/status", EDIT_SHOWS, "SHOWTIME_NOT_DRAFT")
                     .when("open"),
+            cinema(PATCH, "/admin/showtimes/{showtimeId}/status", EDIT_SHOWS, "200")
+                    .when("resume"),
             cinema(POST, "/admin/showtimes/{showtimeId}/cancel", CANCEL_SHOWTIME, "200")
                     .asking(FRESH),
             cinema(PUT, "/admin/showtimes/{showtimeId}/prices", EDIT_PRICES, "INVALID_PRICES"),
