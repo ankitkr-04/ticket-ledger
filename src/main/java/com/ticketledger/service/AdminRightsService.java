@@ -125,7 +125,7 @@ public class AdminRightsService {
         accountMails.writeNoLongerAdmin(user.getEmail());
 
         Instant now = Instant.now();
-        return InvitationResponse.page(invitationRepository.findOpenPage(now, Pages.before(null), Pages.LIMIT), now);
+        return InvitationResponse.page(invitationRepository.findPage(true, now, Pages.before(null), Pages.LIMIT), now);
     }
 
     /** The caller holds the lock on the user. */

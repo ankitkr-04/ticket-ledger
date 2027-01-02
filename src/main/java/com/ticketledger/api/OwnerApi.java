@@ -56,9 +56,11 @@ public interface OwnerApi {
     @Operation(summary = "List invitations", description = "Newest first, at most 100 at a time, without the codes.")
     @GetMapping("/invitations")
     ResponseEntity<ListResponse<InvitationResponse>> listInvitations(
-            @Parameter(description = "true: only those that somebody can still accept")
-                    @RequestParam(defaultValue = "false")
-                    boolean open,
+            @Parameter(
+                            description =
+                                    "true: only those that somebody can still accept. false: only the others. Missing: all.")
+                    @RequestParam(required = false)
+                    @Nullable Boolean open,
             @Parameter(description = CURSOR) @RequestParam(required = false) @Nullable UUID cursor);
 
     @Operation(summary = "Revoke an invitation", description = "The code stops working. Repeating it does no harm.")

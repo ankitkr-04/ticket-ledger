@@ -3,7 +3,6 @@ package com.ticketledger.service;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -73,17 +72,14 @@ public class InvitationService {
     }
 
     /**
-     * @param onlyOpen without those that are accepted, revoked or expired
+     * @param open null for all
      * @param cursor the last ID of the page before, or null
      */
     @Transactional(readOnly = true)
-    public ListResponse<InvitationResponse> list(boolean onlyOpen, @Nullable UUID cursor) {
+    public ListResponse<InvitationResponse> list(@Nullable Boolean open, @Nullable UUID cursor) {
         Instant now = Instant.now();
-        UUID before = Pages.before(cursor);
-        List<AdminInvitation> found = onlyOpen
-                ? invitationRepository.findOpenPage(now, before, Pages.LIMIT)
-                : invitationRepository.findPage(before, Pages.LIMIT);
-        return InvitationResponse.page(found, now);
+        return InvitationResponse.page(
+                invitationRepository.findPage(open, now, Pages.before(cursor), Pages.LIMIT), now);
     }
 
     /** Revoking it again changes nothing. */

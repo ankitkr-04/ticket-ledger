@@ -305,8 +305,12 @@ class InvitationIntegrationTest {
         assertThat(removed.body().path("items").findValuesAsString("id")).containsExactly(second.id(), first.id());
         assertThat(removed.body().toString()).doesNotContain("code");
         assertThat(api.get(owner, INVITATIONS + "?open=true").body()).isEqualTo(removed.body());
-        assertThat(api.get(owner, INVITATIONS + "?open=false").body().path("items"))
-                .hasSize(5);
+        assertThat(api.get(owner, INVITATIONS + "?open=false")
+                        .body()
+                        .path("items")
+                        .findValuesAsString("status"))
+                .containsExactly("EXPIRED", "REVOKED", "ACCEPTED");
+        assertThat(api.get(owner, INVITATIONS).body().path("items")).hasSize(5);
         assertThat(accept(
                                 logins.tokenOf("adminb@example.com"),
                                 first.body().path("code").asString())

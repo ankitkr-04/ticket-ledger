@@ -39,7 +39,8 @@ public class OwnerController implements OwnerApi {
     }
 
     @Override
-    public ResponseEntity<ListResponse<InvitationResponse>> listInvitations(boolean open, @Nullable UUID cursor) {
+    public ResponseEntity<ListResponse<InvitationResponse>> listInvitations(
+            @Nullable Boolean open, @Nullable UUID cursor) {
         return ResponseEntity.ok(invitationService.list(open, cursor));
     }
 
