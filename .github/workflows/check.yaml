@@ -1,0 +1,63 @@
+name: Check
+
+on:
+  push:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE*"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push makes the older run of the same branch useless. On main each commit gets its answer.
+  group: check-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'newest' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # Pinned by commit, because a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic # The default one is not open source.
+      # The tests start PostgreSQL and a mailbox in Docker, which the runner has. They need no secrets.
+      - run: ./gradlew check
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: |
+            build/reports/tests
+            build/test-results/test/*.xml
+          retention-days: 7
+
+  # GitHub cannot read the libraries of a Gradle build by itself. With this list it warns about unsafe ones.
+  libraries:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # Needed to send the list. This job runs no tests.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          dependency-graph: generate-and-submit
