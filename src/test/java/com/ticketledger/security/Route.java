@@ -74,6 +74,7 @@ record Route(
     static List<String> namesIn(RequestMappingHandlerMapping mapping) {
         return mapping.getHandlerMethods().keySet().stream()
                 .flatMap(info -> namesOf(info).stream())
+                .distinct()
                 .toList();
     }
 

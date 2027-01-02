@@ -130,6 +130,9 @@ final class RouteCalls {
             entry("POST /owner/users/{userId}/enable", NO_BODY),
             entry("POST /owner/refunds/{refundId}/settle", Map.of("how", "BANK_TRANSFER")));
 
+    private static final Map<String, String> QUERIES =
+            Map.of("/api/v1/showtimes", "?movieId=" + MOVIE, "/api/v1/owner/users", "?email=" + CUSTOMER);
+
     private static final Pattern VARIABLE = Pattern.compile("\\{(\\w+)}");
 
     private RouteCalls() {}
@@ -144,7 +147,7 @@ final class RouteCalls {
     }
 
     static String path(String path, UnaryOperator<String> idOf) {
-        return VARIABLE.matcher(path).replaceAll(match -> idOf.apply(match.group(1)));
+        return VARIABLE.matcher(path).replaceAll(match -> idOf.apply(match.group(1))) + QUERIES.getOrDefault(path, "");
     }
 
     /** With IDs of rows that exist, as far as the seed has them. */

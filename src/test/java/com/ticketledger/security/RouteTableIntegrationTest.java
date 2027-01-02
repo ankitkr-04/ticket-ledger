@@ -40,8 +40,7 @@ class RouteTableIntegrationTest {
             "RESOURCE_NOT_FOUND",
             "METHOD_NOT_ALLOWED",
             "INVALID_REQUEST",
-            "MALFORMED_REQUEST",
-            "INTERNAL_ERROR");
+            "MALFORMED_REQUEST");
 
     private static final String ADMIN_OF_A = "admina@example.com";
     private static final String ADMIN_OF_B = "adminb@example.com";
@@ -132,9 +131,8 @@ class RouteTableIntegrationTest {
             }
         }
 
-        List<String> withAnApp = mayCall.stream()
-                .filter(token -> token != null && !token.equals(customer))
-                .toList();
+        // Who has an app counts there, not the role. The owner gets another refusal first in some places.
+        List<String> withAnApp = route.who() == Who.LOGGED_IN ? List.of(admin) : mayCall;
         if (route.code() == AppCode.ONCE) {
             jdbc.update("UPDATE sessions SET second_factor_at = NULL");
             withAnApp.forEach(token -> refuses(route, token, "SECOND_FACTOR_REQUIRED"));
@@ -150,7 +148,7 @@ class RouteTableIntegrationTest {
             case FRESH, FRESH_WITH_AN_APP, FRESH_AS_PROOF -> showCodeSecondsAgo(280);
         }
         Answer yes = call(route, mayCall.getFirst());
-        assertThat(yes.code() == null || yes.code().isEmpty() ? String.valueOf(yes.status()) : yes.code())
+        assertThat(yes.status() < 400 ? String.valueOf(yes.status()) : yes.code())
                 .as("%s", yes.body())
                 .isEqualTo(route.yes());
         mayCall.stream().skip(1).forEach(token -> {

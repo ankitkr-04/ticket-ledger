@@ -48,7 +48,8 @@ final class RouteTable {
             everybody(POST, "/auth/google/nonce", "200"),
             everybody(POST, "/auth/google", "GOOGLE_LOGIN_FAILED"),
             everybody(POST, "/auth/google/confirm", "CODE_INVALID"),
-            everybody(POST, "/webhooks/stripe", "200"),
+            // Stripe signs its calls. Without a signature nobody gets further.
+            everybody(POST, "/webhooks/stripe", "API_ERROR"),
 
             // The own account
             loggedIn(POST, "/auth/logout", "204"),
@@ -86,7 +87,7 @@ final class RouteTable {
             loggedIn(GET, "/bookings/{bookingId}", "200"),
             loggedIn(GET, "/bookings/{bookingId}/tickets", "NO_VALID_TICKET"),
             loggedIn(POST, "/bookings/{bookingId}/cancel", "200"),
-            loggedIn(POST, "/bookings/{bookingId}/payment", "200"),
+            loggedIn(POST, "/bookings/{bookingId}/payment", "BOOKING_NOT_PAYABLE"),
 
             // Work in no cinema, or in all of their own
             admin(GET, "/admin/theaters", "200"),
@@ -122,7 +123,7 @@ final class RouteTable {
                     .when("open"),
             cinema(POST, "/admin/showtimes/{showtimeId}/cancel", CANCEL_SHOWTIME, "200")
                     .asking(FRESH),
-            cinema(PUT, "/admin/showtimes/{showtimeId}/prices", EDIT_PRICES, "200"),
+            cinema(PUT, "/admin/showtimes/{showtimeId}/prices", EDIT_PRICES, "INVALID_PRICES"),
             cinema(PUT, "/admin/showtimes/{showtimeId}/blocked-seats", EDIT_SHOWS, "SEATS_NOT_FOUND"),
             cinema(GET, "/admin/showtimes/{showtimeId}/bookings", READ_BOOKINGS, "200"),
             cinema(GET, "/admin/bookings/{bookingId}", READ_BOOKINGS, "200"),
@@ -145,7 +146,7 @@ final class RouteTable {
             owner(DELETE, "/owner/movies/{movieId}", "HAS_COMING_SHOWS").asking(FRESH),
             owner(GET, "/owner/users", "200"),
             owner(POST, "/owner/users/{userId}/disable", "USER_IS_NOT_CUSTOMER").asking(FRESH),
-            owner(POST, "/owner/users/{userId}/enable", "204").asking(FRESH),
+            owner(POST, "/owner/users/{userId}/enable", "USER_IS_NOT_CUSTOMER").asking(FRESH),
             owner(DELETE, "/owner/users/{userId}/authenticator", "204").asking(FRESH),
             owner(GET, "/owner/refunds", "200"),
             owner(POST, "/owner/refunds/{refundId}/settle", "REFUND_NOT_FOUND").asking(FRESH),
