@@ -59,7 +59,7 @@ class AsyncFailureIntegrationTest {
 
         @Bean
         public WorkAfterCommitProperties workAfterCommitProperties() {
-            return new WorkAfterCommitProperties(1, Duration.ofSeconds(1));
+            return new WorkAfterCommitProperties(1, 1, Duration.ofSeconds(1));
         }
 
         @Bean

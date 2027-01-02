@@ -93,8 +93,11 @@ ticketledger:
     last-try-before-end: 10s # Of lock-at-most-for. Longer than connection-timeout and lock_timeout above together.
 
   work-after-commit: # Mails, refunds and the bookings of a cancelled show, at once and in the background.
-    parallel: 10 # Half of the connections. What gets no place is done by its job, at most a minute later.
-    wait-at-stop: 20s # For what runs then. A server must give the application longer than this; Docker gives only 10 s.
+    parallel: 10 # Half of the connections.
+    # Tasks in memory, until one of the places above is free: about all customers of the largest show. Further ones are
+    # left to their job, which does only 50 mails or refunds in a minute.
+    waiting: 1000
+    wait-at-stop: 20s # For what runs then. What waits is left to its job. A server must give the application longer than this; Docker gives only 10 s.
 
   jwt:
     secret: ${JWT_SECRET}

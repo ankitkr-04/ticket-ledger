@@ -12,10 +12,14 @@ import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
-/** The limit is in LogIdIntegrationTest. */
+/** The limits are in LogIdIntegrationTest. */
 @Timeout(20)
+@ExtendWith(OutputCaptureExtension.class)
 class WorkAfterCommitTest {
 
     private final List<String> events = Collections.synchronizedList(new ArrayList<>());
@@ -44,6 +48,26 @@ class WorkAfterCommitTest {
     }
 
     @Test
+    void stopDoesNotBeginWhatWaitsAndSaysSoOnce(CapturedOutput output) throws Exception {
+        var application = start(Duration.ofSeconds(10));
+        var work = application.getBean(WorkAfterCommit.class);
+        work.runOrDrop(() -> work(Duration.ofMillis(500)));
+        running.await();
+        for (int i = 0; i < 5; i++) {
+            work.runOrDrop(() -> events.add("began after the stop"));
+        }
+
+        application.close();
+
+        assertThat(events).containsExactly("work done", "pool closed");
+        assertThat(output.toString().lines())
+                .filteredOn(line -> line.contains("left to"))
+                .singleElement()
+                .asString()
+                .contains("5 tasks after a commit are left to their jobs");
+    }
+
+    @Test
     void stopWaitsNoLongerThanItsLimit() throws Exception {
         var application = start(Duration.ofMillis(300));
         application.getBean(WorkAfterCommit.class).runOrDrop(() -> work(Duration.ofMinutes(1)));
@@ -58,7 +82,8 @@ class WorkAfterCommitTest {
 
     private AnnotationConfigApplicationContext start(Duration waitAtStop) {
         var application = new AnnotationConfigApplicationContext();
-        application.registerBean(WorkAfterCommitProperties.class, () -> new WorkAfterCommitProperties(1, waitAtStop));
+        application.registerBean(
+                WorkAfterCommitProperties.class, () -> new WorkAfterCommitProperties(1, 5, waitAtStop));
         application.registerBean(WorkAfterCommit.class);
         // Made last, so as a bean it is closed first.
         application.registerBean(Pool.class, () -> new Pool(events));
