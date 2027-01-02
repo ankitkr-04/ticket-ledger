@@ -16,7 +16,7 @@ Pick the page that matches what you want to do. These pages describe the code as
 
 ## Design documents
 
-[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 015 and 017 to 020 are newer and right. 016 is agreed but not built. Known differences:
+[architecture/](architecture) and [decisions/](decisions) hold the design that was written before the code, including features that do not exist yet. They are good for reasons and plans. **Where they differ from the pages above, the pages above are right.** Decisions 008 to 015 and 017 to 021 are newer and right. 016 is agreed but not built. Known differences:
 
 | Document | What is different today |
 |---|---|
