@@ -10,9 +10,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -24,6 +28,18 @@ class WorkAfterCommitTest {
 
     private final List<String> events = Collections.synchronizedList(new ArrayList<>());
     private final CountDownLatch running = new CountDownLatch(1);
+    private final LoggingSystem logging = LoggingSystem.get(WorkAfterCommitTest.class.getClassLoader());
+
+    /** Another class in the same run may have set another level. */
+    @BeforeEach
+    void showInformation() {
+        logging.setLogLevel(WorkAfterCommit.class.getName(), LogLevel.INFO);
+    }
+
+    @AfterEach
+    void levelAsBefore() {
+        logging.setLogLevel(WorkAfterCommit.class.getName(), null);
+    }
 
     /** In place of the connection pool. */
     private record Pool(List<String> events) implements AutoCloseable {
