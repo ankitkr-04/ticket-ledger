@@ -391,18 +391,23 @@ class ReportIntegrationTest {
 
     private void manyRefundsOfTwoTheaters(Ticket ticket) {
         jdbc.update("""
-                WITH charges AS (
-                    INSERT INTO payments (booking_id, amount, currency, provider, status, attempt_number)
-                    SELECT ?, 250, 'INR', 'STRIPE', 'SUCCESS', n + 1 FROM generate_series(1, 40000) n
-                    RETURNING id, attempt_number - 1 AS n)
+                WITH tickets AS (
+                    INSERT INTO bookings (id, user_id, showtime_id, status)
+                    SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, user_id, showtime_id, 'CONFIRMED'
+                    FROM bookings, generate_series(1, 40000) n WHERE id = ?
+                    RETURNING id),
+                charges AS (
+                    INSERT INTO payments (booking_id, amount, currency, provider, status)
+                    SELECT id, 250, 'INR', 'STRIPE', 'SUCCESS' FROM tickets
+                    RETURNING id, booking_id, right(booking_id::text, 12)::int AS n)
                 INSERT INTO refunds (id, theater_id, booking_id, payment_id, amount, currency, kind, reason,
                                      booking_status_before, status, provider_idempotency_key)
-                SELECT ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid,
-                       CASE WHEN n <= 4000 THEN ?::uuid ELSE ? END, ?, id, 250, 'INR', 'DUPLICATE_PAYMENT', 'Twice',
-                       'CONFIRMED', 'SUCCEEDED', 'key-' || n
+                SELECT booking_id, CASE WHEN n <= 4000 THEN ?::uuid ELSE ? END, booking_id, id, 250, 'INR',
+                       'DUPLICATE_PAYMENT', 'Twice', 'CONFIRMED', 'SUCCEEDED', 'key-' || n
                 FROM charges
-                """, ticket.bookingId(), THEATER, OTHER_THEATER, ticket.bookingId());
-        jdbc.execute("ANALYZE refunds");
+                """, ticket.bookingId(), THEATER, OTHER_THEATER);
+        // PostgreSQL may have counted the rows by itself during the insert, and then it believes that there are none.
+        jdbc.execute("ANALYZE bookings, payments, refunds");
     }
 
     @Test
